@@ -1,0 +1,105 @@
+    // Presets change presentation only. Keep the last manual combination separate.
+    enum ViewMode { Manual, Classic, Modern };
+    ViewMode viewMode=Manual;
+    json manualView=json::object();
+    bool eco=true;
+    bool touchOn=true,useTouchSize=false,useTouchAlpha=false,useTouchY=false;
+
+    json picture()const{
+        return {{"vsync",vsync},{"aspect",aspect},{"crt",crt},{"crtStrength",crtStrength}};
+    }
+    void loadPicture(const json& data){
+        vsync=data.value("vsync",true);
+        aspect=std::clamp(data.value("aspect",0),0,4);
+        crt=data.value("crt",false);
+        crtStrength=std::clamp(data.value("crtStrength",25),0,100);
+    }
+    void syncView(){
+        SDL_SetRenderVSync(renderer,vsync?1:0);
+    }
+    void editPicture(){
+        viewMode=Manual;
+        manualView=picture();
+        syncView();store();
+    }
+    void selectView(ViewMode next){
+        if(next==viewMode)return;
+        if(viewMode==Manual)manualView=picture();
+        if(next==Manual)loadPicture(manualView);
+        else{
+            vsync=true;
+            aspect=next==Modern?4:0;
+            crt=false;
+            crtStrength=25;
+        }
+        viewMode=next;
+        syncView();store();
+    }
+    void quickSetup(){
+        SeparatorText(tr("quick"));
+        const char* names[]={tr("classic"),tr("modern"),tr("custom")};
+        const ViewMode modes[]={Classic,Modern,Manual};
+        float width=(GetContentRegionAvail().x-2*GetStyle().ItemSpacing.x)/3;
+        for(int i=0;i<3;i++){
+            if(i)SameLine();
+            bool selected=viewMode==modes[i];
+            if(selected){
+                PushStyleColor(ImGuiCol_Button,ImVec4(.10f,.39f,.35f,1));
+                PushStyleColor(ImGuiCol_ButtonHovered,ImVec4(.14f,.45f,.40f,1));
+            }
+            if(Button(names[i],{width,38}))selectView(modes[i]);
+            modeButtons[i]=GetItemRectMin();modeButtons[i].x+=10;modeButtons[i].y+=10;
+            if(selected){
+                auto a=GetItemRectMin(),b=GetItemRectMax();
+                GetWindowDrawList()->AddLine({a.x+5,b.y-2},{b.x-5,b.y-2},IM_COL32(139,237,207,255),2);
+                PopStyleColor(2);
+            }
+        }
+        TextWrapped("%s",tr(viewMode==Classic?"classicHint":viewMode==Modern?"modernHint":"manualHint"));
+        Spacing();
+    }
+    bool optionalPercent(const char* key,bool& enabled,int& value,int low,int high){
+        bool changed=Checkbox(tr(key),&enabled);
+        if(enabled){
+            SetNextItemWidth(-1);
+            Str id=Str("##")+key;
+            changed|=SliderInt(id.c_str(),&value,low,high,"%d%%",ImGuiSliderFlags_AlwaysClamp);
+        }
+        return changed;
+    }
+    void verifyModes(){
+        auto before=picture();
+        auto oldView=viewMode;
+        auto oldManual=manualView;
+        auto savedVolume=volume;
+        auto savedKeys=keys;
+        auto savedLanguage=language;
+        auto shared=state["slots"];
+        auto check=[](bool ok){if(!ok)throw std::runtime_error("Quick setup regression");};
+        selectView(Manual);
+        aspect=3;crt=true;crtStrength=48;
+        editPicture();
+        auto customView=picture();
+        selectView(Classic);
+        check(aspect==0&&!crt);
+        selectView(Modern);
+        check(aspect==4&&!crt);
+        auto modern=picture();
+        check(command("init"));
+        cfg=state["config"];readDisplay();
+        check(viewMode==Modern && picture()==modern);
+        selectView(Manual);
+        check(picture()==customView);
+        selectView(Modern);
+        for(auto [flag,key]:std::initializer_list<std::pair<bool*,const char*>>{
+            {&vsync,"vsync"},{&crt,"crt"}}){
+            *flag=!*flag;editPicture();
+            auto expected=modern;
+            expected[key]=*flag;
+            check(viewMode==Manual&&picture()==expected);
+            *flag=!*flag;editPicture();
+        }
+        check(keys==savedKeys&&volume==savedVolume&&language==savedLanguage&&state["slots"]==shared);
+        loadPicture(before);manualView=oldManual;viewMode=oldView;syncView();store();
+        std::cout<<"PASS classic, modern, custom restore, persistence and independent switches\n";
+    }

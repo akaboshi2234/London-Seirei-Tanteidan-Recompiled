@@ -1,0 +1,13 @@
+{
+  "name": "Português brasileiro",
+  "description": "Legendas locais",
+  "version": "0.1",
+  "author": "London Recompiled",
+  "compatible": [
+    "SLPS01787"
+  ],
+  "priority": 0,
+  "dependencies": [],
+  "subtitles": "lines.json",
+  "locale": "pt-BR"
+}

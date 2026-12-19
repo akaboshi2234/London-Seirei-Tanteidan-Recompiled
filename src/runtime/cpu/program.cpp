@@ -1,0 +1,278 @@
+#include "state.hpp"
+#include <climits>
+#include <initializer_list>
+#include <cstdio>
+#include <memory>
+#include <vector>
+#include <cstring>
+#include <algorithm>
+struct Machine;
+static void observePacket(const Machine&);
+static thread_local const uint16_t* textureSource=nullptr;
+
+using U = uint32_t;
+using I = int32_t;
+enum Result { Running, Missing, Unknown, Syscall, Break, Address, Overflow, Limit, Stop, Host };
+
+struct Machine {
+    U r[32], hi, lo, pc, next, pending, value, bad, count;
+    uint8_t ram[0x200000], scratch[1024];
+    U after, dest, result, delayed, data;
+    int fault;
+    U heap, heapSize, hook, enabled, mask, irq, dpcr, dicr;
+    U autoPad, autoTimer[4];
+    uint8_t spu[0x200];
+    U timer1, origin, gpu, commands, lastGP0;
+
+    U eventId,eventSpec,eventMode,eventFunc,eventState;
+    U dma[28],gpuRead,display,rangeX,rangeY;
+    U cop0[32],gte[32],control[32],env[8],packet[16],used,needed;
+#include "../gpu/commands.inc"
+    U pad,handler,mdec,table[64];
+    U spuDelay;
+    uint8_t audioRam[524288];
+    U card; // HLE state
+#include "../gpu/mdec.inc"
+#include "../gte/transform.inc"
+#include "../spu/mixer.inc"
+    bool service(){
+        if(pc==0xb0 && r[9]==0x4a){card=1;r[2]=1;}
+        else if(pc==0xb0 && r[9]==0x4b && card){card=2;r[2]=1;}
+        else if(pc==0xa0 && r[9]==0x70 && card){card=3;}
+        else
+        if(pc==0xb0 && r[9]==7 && r[4]==eventId && r[5]==eventSpec){
+            if(eventState==2)eventState=3;
+            r[2]=1;
+        }else if(pc==0xb0 && r[4]==0xf1000000 && (r[9]==9 || r[9]==11 || r[9]==13)){
+            r[2]=r[9]==11?eventState==3:1;
+            if(r[9]==9)eventState=0;
+            else if(r[9]==13)eventState=1;
+            else if(eventState==3)eventState=2;
+        }else if(pc==0xb0 && r[9]==0x18){
+            hook=0;
+        }else if(pc==0xb0 && r[9]==0x14){
+            pad=0;
+        }else if(pc==0xa0 && r[9]==0x71){
+            // CD-ROM host is already synchronous.
+        }else
+ if(pc==0xc0 && r[4]==1 && (r[9]==2 || r[9]==3)){
+            handler=r[9]==2?r[5]:0;
+            r[2]=0;
+        }else if(pc==0xb0 && r[9]==0x15){
+            pad=r[5];store(pad,4,~0u);mask|=1;r[2]=2;
+        }else if(pc==0xb0 && r[9]==0x16){
+            r[2]=pad?read(pad,4):~0u;
+        }else
+ if(pc==0xb0 && r[9]==8 && !eventState){
+            eventId=r[4];eventSpec=r[5];eventMode=r[6];eventFunc=r[7];eventState=1;
+            r[2]=0xf1000000;
+        }else if(pc==0xb0 && r[9]==12 && r[4]==0xf1000000 && eventState){
+            eventState=2;r[2]=1;
+        }else if(pc==0xa0 && r[9]==0x49){
+            store(0x1f801810,4,r[4]);
+        }else
+ if(pc==0xa0 && r[9]==0x39){
+            heap=r[4]; heapSize=r[5];
+        }else if(pc==0xb0 && r[9]==0x5b){
+            r[2]=autoPad;autoPad=r[4];
+        }else if(pc==0xc0 && r[9]==10 && r[4]<4){
+            r[2]=autoTimer[r[4]];autoTimer[r[4]]=r[5];
+        }else if(pc==0xb0 && r[9]==0x35 && r[4]==1){
+            if((r[5]&0x1fffffff)>=0x800000 || r[6]>0x200000-(r[5]&0x1fffff))return false;
+            fwrite(ram+(r[5]&0x1fffff),1,r[6],stderr);
+            r[2]=r[6];
+        }else if(pc==0xb0 && r[9]==0x19){
+            hook=r[4];
+        }else if(pc==0xa0 && r[9]==0x72){
+            // No BIOS CD-ROM handler is installed in the isolated runtime.
+        }else return false;
+        pc=r[31];next=pc+4;return true;
+    }
+
+    void write(U reg,U v){ dest=reg; result=v; }
+    void load(U reg,U v){ delayed=reg; data=v; }
+    U checked(U a,U b,bool sub){
+        int64_t v=int64_t(I(a))+(sub?-int64_t(I(b)):int64_t(I(b)));
+        if(v>INT32_MAX || v<INT32_MIN) fault=Overflow;
+        return U(v);
+    }
+    void muldiv(U a,U b,U op){
+        if(op<26){
+            uint64_t v=op==24 ? uint64_t(int64_t(I(a))*I(b)) : uint64_t(a)*b;
+            hi=U(v>>32); lo=U(v);
+        }else if(!b){
+            hi=a; lo=op==26 && I(a)<0 ? 1u : ~0u;
+        }else if(op==26){
+            hi=U(int64_t(I(a))%I(b)); lo=U(int64_t(I(a))/I(b));
+        }else{hi=a%b;lo=a/b;}
+    }
+    uint8_t* map(U a,U width){
+        U p=a&0x1fffffff;
+        if(!(a&(width-1)) && (a<0x20000000 || (a>=0x80000000 && a<0xc0000000))){
+            if(p>=0x1f801080 && p<0x1f8010f0)return reinterpret_cast<uint8_t*>(dma)+(p-0x1f801080);
+            if(p>=0x1f801c00 && p<0x1f801e00 && width==2)return spu+(p-0x1f801c00);
+            if(p<0x800000) return ram+(p&0x1fffff);
+            if(p>=0x1f800000 && p<0x1f800400 && a<0xa0000000) return scratch+(p-0x1f800000);
+        }
+        fault=Address;bad=a;return nullptr;
+    }
+    U read(U a,U n,bool sign=false){
+        switch(a&0x1fffffff){
+            case 0x1f801110:return ((count-origin)/2150)&65535;
+            case 0x1f801114:return timer1;
+            case 0x1f801014:return spuDelay;
+            case 0x1f801824:return 0x8000ffff;
+            case 0x1f801814:return gpu;
+            case 0x1f801810:return gpuRead;
+            case 0x1f801070:return irq;
+            case 0x1f801074:return mask;
+            case 0x1f8010f0:return dpcr;
+            case 0x1f8010f4:return dicr;
+        }
+        auto p=map(a,n);
+        if(!p)return 0;
+        U v=0;
+        for(U i=0;i<n;i++)v|=U(p[i])<<(i*8);
+        if(sign && n==1)return U(int8_t(v));
+        if(sign && n==2)return U(int16_t(v));
+        return v;
+    }
+    void store(U a,U n,U v){
+        switch(a&0x1fffffff){
+            case 0x1f801114:timer1=v;origin=count;return;
+            case 0x1f801800:case 0x1f801803:
+                if(v){bad=a;fault=Address;}
+                return;
+            case 0x1f801014:spuDelay=v;return;
+            case 0x1f8010c8:{
+                dma[18]=v;
+                if(!(v&0x1000000))return;
+                U len=(dma[17]>>16)*(dma[17]&65535);
+                if(len>0x20000){bad=a;fault=Address;return;}
+                U dest=read(0x1f801da6,2)*8;
+                for(U j=0;j<len*4;j++){
+                    auto& sample=audioRam[(dest+j)&0x7ffff];
+                    auto& source=ram[(dma[16]+j)&0x1fffff];
+                    if(v&1)sample=source;else source=sample;
+                }
+                dma[18]&=~0x1000000;
+                if(dicr&(1u<<20))dicr|=1u<<28;
+                return;
+            }
+            case 0x1f801824:if(v>>31)mdec=0;return;
+            case 0x1f801820:mdec=v;return;
+            case 0x1f801098:decode(v);return;
+            case 0x1f801088:
+                dma[2]=v;
+                if(!(v&0x1000000))return;
+                if((mdec>>29)==1){
+                    cursor=dma[0];remaining=(mdec&65535)*2;
+                    dma[2]&=~0x1000000;
+                }else if(((mdec>>29)==2 || (mdec>>29)==3) && dma[1]==0x10020){
+                    for(U j=0;j<32;j++)table[(mdec>>29)==2?j:j+32]=read((dma[0]+4*j)&0x1ffffc,4);
+                    dma[2]&=~0x1000000;
+                }else{fault=Address;bad=a;}
+                return;
+            case 0x1f801810:gp0(v);return;
+            case 0x1f8010a8:transfer(v);return;
+            case 0x1f8010e8:
+                dma[26]=v;
+                if(v==0x11000002){
+                    U a=dma[24]&0x1ffffc, length=dma[25]&65535;
+                    if(!length)length=65536;
+                    while(length--){
+                        U prior=(a-4)&0x1ffffc;
+                        store(a,4,length?prior:0xffffff);
+                        a=prior;
+                    }
+                    dma[24]=a;dma[26]=2;
+                }else if(v&0x1000000){bad=a;fault=Address;}
+                return;
+            case 0x1f801814:
+                switch(v>>24){
+                    case 0:gpu=0x14802000;break;
+                    case 1:break;
+                    case 2:gpu&=~(1u<<24);break;
+                    case 3:gpu=(gpu&~(1u<<23))|((v&1)<<23);break;
+                    case 4:gpu=(gpu&~(3u<<29))|((v&3)<<29);break;
+                    case 5:display=v&0x7ffff;break;
+                    case 6:rangeX=v&0xffffff;break;
+                    case 7:rangeY=v&0xfffff;break;
+                    case 16:
+                        if((v&15)==7)gpuRead=2;
+                        else if((v&15)>=2 && (v&15)<=5)gpuRead=env[v&7];
+                        else {fault=Address;bad=a;}
+                        break;
+                    case 8:gpu=(gpu&~0x7f0000)|((v&63)<<17)|((v&64)<<10);break;
+                    default:fault=Address;bad=a;break;
+                }
+                return;
+            case 0x1f801070:irq&=v;return;
+            case 0x1f801074:mask=v&0x7ff;return;
+            case 0x1f8010f0:dpcr=v;return;
+            case 0x1f8010f4:dicr=(dicr&~v&0x7f000000)|(v&0xffffff);return;
+        }
+        U physical=a&0x1fffffff;
+        if(n==2 && physical>=0x1f801d88 && physical<=0x1f801d8e && !(physical&1))
+            key(physical&0x1ff,v);
+        auto p=map(a,n);
+        if(p)for(U i=0;i<n;i++)p[i]=uint8_t(v>>(8*i));
+    }
+    void merge(U a,U t,U op){
+        U shift=(a&3)*8, word=read(a&~3u,4);
+        if(fault)return;
+        U v=(pending==t && t)?value:r[t];
+        if(op==34)load(t,(v&~(~0u<<(24-shift)))|(word<<(24-shift)));
+        if(op==38)load(t,(v&~(~0u>>shift))|(word>>shift));
+        if(op==42)store(a&~3u,4,(word&~(~0u>>(24-shift)))|(r[t]>>(24-shift)));
+        if(op==46)store(a&~3u,4,(word&~(~0u<<shift))|(r[t]<<shift));
+    }
+#include "program.inc"
+    int run(U budget,U stop){
+        if(pending>=32)return Address;
+        r[0]=0;
+        while(budget--){
+            if(pc==stop)return Stop;
+            if(((dicr&(1u<<28)) || ((dicr&(1u<<25)) && I(count-completion)>=0)) && enabled && (mask&8))return 10;
+            // SDK attempts to patch C0 ROM service code. No guest kernel in HLE.
+            switch(pc){
+                case 0x8007b0cc: case 0x8070b2c8: case 0x8070b2b4: case 0x8070b350:
+                case 0x8007e91c: case 0x8007e8a4: case 0x8007e890:
+                case 0x80090d24: case 0x80090db8: case 0x80090e5c:
+                    pc=r[31];next=pc+4;continue;
+            }
+            switch(pc){
+                case 0x8070714c: case 0x80701040: case 0x8007b498: case 0x80706c20: case 0x80708c80:
+                case 0x80706edc: case 0x80709c90: case 0x80709d90:
+                case 0x8007b1dc: case 0x8007d23c: case 0x8007b5d4:
+                case 0x8007b430: case 0x8007e1dc: case 0x8007e2dc:
+                    return Host;
+            }
+            if(pc<0x100 && service())continue;
+            after=next+4; dest=delayed=0; fault=0;
+            int status=step();
+            if(status==Syscall && (r[4]==1 || r[4]==2)){
+                if(r[4]==1)write(2,enabled);
+                enabled=r[4]==2;
+            }else if(status)return status;
+            if(pending)r[pending]=value;
+            if(dest)r[dest]=result;
+            pending=delayed;value=data;pc=next;next=after;count++;
+        }
+        return Limit;
+    }
+};
+EXPORT int execute(Machine* cpu,U budget,U stop){return cpu->run(budget,stop);}
+EXPORT U machine_size(){return sizeof(Machine);}
+
+EXPORT void rgb(Machine* m,uint8_t* output){
+    U origin=m->display;
+    for(U y=0;y<240;y++)for(U x=0;x<320;x++){
+        U c=m->vram[((((origin>>10)+y)&511)*1024)+((origin+x)&1023)];
+        for(U k=0;k<15;k+=5)*output++=uint8_t(((c>>k)&31)*255/31);
+    }
+}
+
+EXPORT void audio_frame(Machine* m,int16_t* samples){m->mix(samples,735);}
+
+#include "../gpu/panorama.inc"

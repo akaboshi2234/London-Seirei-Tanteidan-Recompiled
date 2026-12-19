@@ -1,0 +1,791 @@
+#include <SDL3/SDL.h>
+#include "imgui.h"
+#include "imgui_impl_sdl3.h"
+#include "imgui_impl_sdlrenderer3.h"
+#include "json.hpp"
+#include <array>
+#include <vector>
+#include <algorithm>
+#include <fstream>
+#include <filesystem>
+#include <iostream>
+#include <map>
+#include <string>
+#include <mutex>
+#include <cmath>
+
+namespace fs=std::filesystem;
+using json=nlohmann::json;
+using namespace ImGui;
+using Host=int(*)(const char*,const char*,int,void*,void*,char*);
+using Str=std::string;
+static std::mutex lockPath;
+static Str picked;
+static void SDLCALL selected(void*,const char* const* files,int){
+    std::lock_guard guard(lockPath);
+    if(files && *files) picked=*files;
+}
+
+struct App {
+    Host host;
+    SDL_Window* win{};
+    SDL_Renderer* renderer{};
+    SDL_Texture *screen{},*preview{};
+    SDL_AudioStream* sound{};
+    SDL_AudioDeviceID device{};
+    SDL_Gamepad* pad{};
+    std::array<unsigned char,230400> rgb{};
+    std::array<short,1470> pcm{};
+    char output[65536]{};
+    json state, cfg, english, lang;
+    std::map<Str,json> locales;
+    Str error, notice, page="home", language;
+    int slot=0, capture=-1;
+    bool playing=false, running=true, hasPreview=false;
+    std::array<int,14> keys{SDL_SCANCODE_Z,SDL_SCANCODE_X,SDL_SCANCODE_S,SDL_SCANCODE_A,
+        SDL_SCANCODE_UP,SDL_SCANCODE_DOWN,SDL_SCANCODE_LEFT,SDL_SCANCODE_RIGHT,
+        SDL_SCANCODE_RETURN,SDL_SCANCODE_BACKSPACE,SDL_SCANCODE_Q,SDL_SCANCODE_W,SDL_SCANCODE_1,SDL_SCANCODE_2};
+    static constexpr int masks[]{32,64,16,128,4096,16384,32768,8192,2048,256,4,8,1,2};
+    std::array<int,14> buttons{SDL_GAMEPAD_BUTTON_EAST,SDL_GAMEPAD_BUTTON_SOUTH,
+        SDL_GAMEPAD_BUTTON_NORTH,SDL_GAMEPAD_BUTTON_WEST,SDL_GAMEPAD_BUTTON_DPAD_UP,
+        SDL_GAMEPAD_BUTTON_DPAD_DOWN,SDL_GAMEPAD_BUTTON_DPAD_LEFT,SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
+        SDL_GAMEPAD_BUTTON_START,SDL_GAMEPAD_BUTTON_BACK,SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
+        SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,100,101};
+    const std::array<int,14> defaultKeys=keys,defaultButtons=buttons;
+    json profiles=json::object();
+    int profile=1;
+    std::array<int,2> custom{1280,960},editSize{1280,960};
+    int volume=80, mode=0, size=0, dead=22;
+    bool vsync=true, crt=false;
+    int aspect=0;
+    SDL_Texture* landscape{};
+    std::vector<unsigned char> widePixels;
+    bool command(const char* op,Str arg="0"){
+        if(host(op,arg.c_str(),0,rgb.data(),pcm.data(),output)<0){ error=output; return false; }
+        state=json::parse(output);
+        if(!state["error"].get<Str>().empty()) error=state["error"];
+        return true;
+    }
+    const char* tr(const Str& k){
+        auto& t=lang.contains(k)?lang:english;
+        return t.at(k).get_ref<const Str&>().c_str();
+    }
+    void languages(){
+        locales.clear();
+        for(auto& file:fs::directory_iterator("locales")){
+            if(file.path().extension()!=".json") continue;
+            std::ifstream in(file.path());
+            auto j=json::parse(in,nullptr,false);
+            if(j.is_object() && j.contains("name") && std::all_of(j.begin(),j.end(),[](auto& v){return v.is_string();}))
+                locales[file.path().stem().string()]=j;
+        }
+        english=locales.at("en-US");
+        Str match=language;
+        if(match.empty()){
+            int n=0;
+            auto list=SDL_GetPreferredLocales(&n);
+            if(n){
+                Str code=list[0]->language;
+                match=code+"-"+(list[0]->country?list[0]->country:"");
+                if(!locales.contains(match))
+                    for(auto& [id,t]:locales) if(id.starts_with(code+"-")){match=id;break;}
+            }
+            SDL_free(list);
+        }
+        lang=locales.contains(match)?locales.at(match):english;
+    }
+#include "presets.inc"
+#include "display.inc"
+    void store(){
+        profiles[std::to_string(profile)]={{"keys",keys},{"buttons",buttons},{"dead",dead}};
+        cfg={{"profile",profile},{"profiles",profiles},{"language",language},{"volume",volume},{"mode",mode},{"size",size},{"custom",custom},
+             {"viewMode",int(viewMode)},{"manualView",manualView},{"eco",eco},{"touchOn",touchOn},
+             {"useTouchSize",useTouchSize},{"useTouchAlpha",useTouchAlpha},{"useTouchY",useTouchY},
+             {"touchSize",touchSize},{"touchAlpha",touchAlpha},{"touchY",touchY},
+             {"dead",dead},
+             {"keys",keys},{"buttons",buttons}};
+        cfg.update(picture());
+        command("settings",cfg.dump());
+    }
+    void audio(SDL_AudioDeviceID id){
+        if(sound) SDL_DestroyAudioStream(sound);
+        SDL_AudioSpec spec{SDL_AUDIO_S16,2,44100};
+        sound=SDL_OpenAudioDeviceStream(id,&spec,nullptr,nullptr);
+        device=id;
+        if(sound){
+            SDL_SetAudioStreamGain(sound,volume/100.f);
+            SDL_ResumeAudioStreamDevice(sound);
+        }else error=SDL_GetError();
+    }
+    void video(){
+#ifndef __ANDROID__
+        static const int heights[]{720,240,720,1080,1440,2160};
+        SDL_SetWindowFullscreen(win,mode==1);
+        if(mode!=1){
+            SDL_SetWindowBordered(win,mode==0);
+            int h=size==6?custom[1]:heights[size];
+            SDL_SetWindowSize(win,size==6?custom[0]:size?h*16/9:1040,h);
+            SDL_SetWindowPosition(win,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED);
+        }
+#endif
+        SDL_SetRenderVSync(renderer,vsync?1:0);
+    }
+    void init(bool smoke){
+        if(!command("init")) throw std::runtime_error(error);
+        cfg=state["config"];
+        readDisplay();
+        profile=std::clamp(cfg.value("profile",1),1,4);
+        profiles=cfg.value("profiles",json::object());
+        language=cfg.value("language","");
+        mode=std::clamp(cfg.value("mode",0),0,2);
+        size=std::clamp(cfg.value("size",0),0,6);
+        custom=cfg.value("custom",custom);
+        custom[0]=std::clamp(custom[0],400,7680);
+        custom[1]=std::clamp(custom[1],240,4320);
+        editSize=custom;
+        volume=std::clamp(cfg.value("volume",80),0,100);
+        dead=std::clamp(cfg.value("dead",22),0,90);
+
+        keys=cfg.value("keys",keys); buttons=cfg.value("buttons",buttons);
+        languages();
+        win=SDL_CreateWindow("London Seirei Tanteidan Recompiled",1040,720,
+            SDL_WINDOW_RESIZABLE|(smoke?SDL_WINDOW_HIDDEN:0));
+        if(win)SDL_SetWindowMinimumSize(win,400,240);
+        if(!win || !(renderer=SDL_CreateRenderer(win,nullptr))) throw std::runtime_error(SDL_GetError());
+        screen=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,320,240);
+        preview=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,320,240);
+        if(!screen || !preview) throw std::runtime_error(SDL_GetError());
+        SDL_SetTextureScaleMode(screen,SDL_SCALEMODE_NEAREST);
+        SDL_SetTextureScaleMode(preview,SDL_SCALEMODE_NEAREST);
+        audio(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
+        video();
+        CreateContext();
+        auto& io=GetIO();
+        io.IniFilename=nullptr;
+        io.ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard|ImGuiConfigFlags_NavEnableGamepad;
+        bool first=true;
+        for(auto file:{"assets/fonts/ui.ttf","C:/Windows/Fonts/segoeui.ttf",
+                       "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","C:/Windows/Fonts/msyh.ttc",
+                       "C:/Windows/Fonts/msgothic.ttc","C:/Windows/Fonts/malgun.ttf","/system/fonts/Roboto-Regular.ttf","/system/fonts/NotoSansCJK-Regular.ttc","/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"}){
+            if(!fs::exists(file)) continue;
+            ImFontConfig fc;fc.MergeMode=!first;
+            io.Fonts->AddFontFromFileTTF(file,19,&fc);
+            first=false;
+        }
+        auto& s=GetStyle();
+        s.FrameRounding=6; s.FramePadding={12,8}; s.ItemSpacing={10,9};
+        s.Colors[ImGuiCol_WindowBg]={.046f,.085f,.11f,1};
+        s.Colors[ImGuiCol_Button]={.095f,.19f,.23f,1};
+        s.Colors[ImGuiCol_ButtonHovered]={.13f,.32f,.35f,1};
+        s.Colors[ImGuiCol_ButtonActive]={.18f,.42f,.43f,1};
+        s.Colors[ImGuiCol_CheckMark]={1,.76f,.4f,1};
+        if(!ImGui_ImplSDL3_InitForSDLRenderer(win,renderer)||!ImGui_ImplSDLRenderer3_Init(renderer))
+            throw std::runtime_error("ImGui");
+        ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual,nullptr,0);
+        if(!state["ready"].get<bool>()) page="import";
+    }
+    void pause(){
+        playing=false; page="home";
+        navArmed=false;GetIO().ClearInputKeys();GetIO().ClearEventsQueue();
+        if(sound) SDL_ClearAudioStream(sound);
+#ifdef __ANDROID__
+        fingers.clear();
+#endif
+    }
+    bool start(bool load,int index){
+        notifyUntil=0;
+        if(!command(load?"load":"new",std::to_string(index))) return false;
+        playing=true; error.clear(); notice.clear();
+        if(sound) SDL_ClearAudioStream(sound);
+        return true;
+    }
+    Uint64 notifyUntil=0;
+    void save(int i){
+        if(command("save",std::to_string(i))){
+            notice=tr("saved");notifyUntil=SDL_GetTicks()+1800;
+        }
+    }
+    void thumbnail(){
+        hasPreview=host("preview",std::to_string(slot).c_str(),0,rgb.data(),pcm.data(),output)==0;
+        if(hasPreview) SDL_UpdateTexture(preview,nullptr,rgb.data(),960);
+    }
+#include "touch.inc"
+    int input(){
+        const bool* held=SDL_GetKeyboardState(nullptr);
+        int result=0;
+#ifdef __ANDROID__
+        for(auto [id,mask]:fingers)result|=mask;
+#endif
+        for(int i=0;i<14;i++){
+            int b=buttons[i];
+            bool down=keys[i]>0 && keys[i]<SDL_SCANCODE_COUNT && held[keys[i]];
+            if(pad){
+                if(b>=0 && b<SDL_GAMEPAD_BUTTON_COUNT) down|=SDL_GetGamepadButton(pad,SDL_GamepadButton(b));
+                if(b==100 || b==101) down|=SDL_GetGamepadAxis(pad,b==100?SDL_GAMEPAD_AXIS_LEFT_TRIGGER:SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)>16000;
+            }
+            if(down)result|=masks[i];
+        }
+        if(pad){
+            int x=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTX),y=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTY);
+            int threshold=32767*dead/100;
+            if(abs(x)>threshold) result|=x<0?32768:8192;
+            if(abs(y)>threshold) result|=y<0?4096:16384;
+        }
+        return result;
+    }
+    void events(){
+        SDL_Event e;
+        while(SDL_PollEvent(&e)){
+            if((!playing && capture<0)||e.type==SDL_EVENT_KEY_UP||e.type==SDL_EVENT_MOUSE_BUTTON_UP)
+                ImGui_ImplSDL3_ProcessEvent(&e);
+#ifdef __ANDROID__
+            if(e.type==SDL_EVENT_FINGER_DOWN||e.type==SDL_EVENT_FINGER_MOTION){
+                int w=0,h=0;SDL_GetWindowSize(win,&w,&h);
+                auto safe=safeArea(w,h);
+                e.tfinger.x=(e.tfinger.x*w-safe.x)/std::max(1,safe.w);
+                e.tfinger.y=(e.tfinger.y*h-safe.y)/std::max(1,safe.h);
+            }
+            touchEvent(e);
+#endif
+            if(e.type==SDL_EVENT_QUIT) running=false;
+            if(e.type==SDL_EVENT_GAMEPAD_ADDED && !pad) pad=SDL_OpenGamepad(e.gdevice.which);
+            if(e.type==SDL_EVENT_GAMEPAD_REMOVED && pad && SDL_GetGamepadID(pad)==e.gdevice.which){
+                SDL_CloseGamepad(pad);pad=nullptr;
+            }
+            if(e.type==SDL_EVENT_WINDOW_FOCUS_LOST && playing) pause();
+            if(e.type==SDL_EVENT_DROP_FILE && e.drop.data && !playing && !state["active"].get<bool>()){
+                page="import"; command("import",e.drop.data);
+            }
+            if(capture>=0){
+                if(e.type==SDL_EVENT_KEY_DOWN && !e.key.repeat){
+                    if(e.key.key!=SDLK_ESCAPE)keys[capture]=e.key.scancode;
+                    capture=-1; store();
+                }else if(e.type==SDL_EVENT_GAMEPAD_BUTTON_DOWN){
+                    buttons[capture]=e.gbutton.button;capture=-1;store();
+                }else if(e.type==SDL_EVENT_GAMEPAD_AXIS_MOTION && e.gaxis.axis>=SDL_GAMEPAD_AXIS_LEFT_TRIGGER && e.gaxis.value>22000){
+                    buttons[capture]=e.gaxis.axis==SDL_GAMEPAD_AXIS_LEFT_TRIGGER?100:101;capture=-1;store();
+                }
+                continue;
+            }
+            if(playing && e.type==SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button==SDL_GAMEPAD_BUTTON_GUIDE)pause();
+            if(e.type!=SDL_EVENT_KEY_DOWN || e.key.repeat)continue;
+            if(e.key.key==SDLK_ESCAPE || e.key.key==SDLK_AC_BACK){
+                if(playing)pause();
+                else if(page!="home")page="home";
+                else if(state["active"].get<bool>())playing=true;
+            }else if(playing){
+                switch(e.key.key){
+                case SDLK_F8:if(command("export"))notice=tr("saved");break;
+                case SDLK_F5:save(0);break;
+                case SDLK_F6:save(1);break;
+                case SDLK_F9:start(true,0);break;
+                case SDLK_F10:start(true,1);break;
+                case SDLK_F11:mode=mode==1?0:1;video();store();break;
+                }
+                if(!error.empty())pause();
+            }
+        }
+        std::lock_guard guard(lockPath);
+        if(!picked.empty()){command("import",picked);picked.clear();}
+    }
+    bool action(const char* key){return Button(tr(key),{-1,40});}
+    void options(){
+        quickSetup();
+        if(BeginTabBar("adjustments")){
+            if(BeginTabItem(tr("display"))){
+                videoOptions();EndTabItem();
+            }
+            if(BeginTabItem(tr("soundTab"))){
+                audioOptions();EndTabItem();
+            }
+            EndTabBar();
+        }
+        if(action("resetPicture")){
+            loadPicture(json::object());editPicture();
+        }
+    }
+    void videoOptions(){
+        bool changed=false;
+#ifndef __ANDROID__
+        const char* modes[]={tr("window"),tr("full"),tr("borderless")};
+        const char* sizes[]={"1040 × 720","426 × 240","1280 × 720","1920 × 1080","2560 × 1440","3840 × 2160",tr("custom")};
+        changed|=Combo(tr("display"),&mode,modes,3);
+        BeginDisabled(mode==1);
+        changed|=Combo(tr("resolution"),&size,sizes,7);
+        if(size==6){
+            InputInt2("##pixels",editSize.data());
+            SameLine();
+            BeginDisabled(editSize[0]<400||editSize[0]>7680||editSize[1]<240||editSize[1]>4320);
+            if(Button(tr("apply"))){custom=editSize;changed=true;}
+            EndDisabled();
+        }
+        EndDisabled();
+        if(changed){video();store();}
+        changed=false;
+#endif
+        const char* ratios[]={"4:3","16:9","16:10","21:9",tr("adaptive")};
+        changed|=Combo(tr("aspect"),&aspect,ratios,5);
+        if(aspect)TextWrapped("%s",tr("aspectHint"));
+        changed|=Checkbox("VSync",&vsync);
+        changed|=Checkbox("CRT",&crt);
+        if(crt)changed|=percent("crtStrength",crtStrength,0,100);
+
+        if(changed)editPicture();
+        if(Checkbox(tr("eco"),&eco))store();
+    }
+    void audioOptions(){
+        if(SliderInt(tr("volume"),&volume,0,100,"%d%%")){
+            if(sound) SDL_SetAudioStreamGain(sound,volume/100.f);
+            store();
+        }
+        const char* current=device==SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK?tr("auto"):SDL_GetAudioDeviceName(device);
+        if(BeginCombo(tr("audio"),current?current:tr("auto"))){
+            if(Selectable(tr("auto")))audio(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
+            int count=0;
+            auto ids=SDL_GetAudioPlaybackDevices(&count);
+            for(int i=0;i<count;i++){
+                auto name=SDL_GetAudioDeviceName(ids[i]);
+                if(name && Selectable(name)) audio(ids[i]);
+            }
+            SDL_free(ids);EndCombo();
+        }
+    }
+    void controls(){
+#ifdef __ANDROID__
+        bool changed=Checkbox(tr("touchOn"),&touchOn);
+        BeginDisabled(!touchOn);
+        changed|=optionalPercent("touchSize",useTouchSize,touchSize,65,105);
+        changed|=optionalPercent("touchAlpha",useTouchAlpha,touchAlpha,20,100);
+        changed|=optionalPercent("touchY",useTouchY,touchY,-12,7);
+        EndDisabled();
+        if(changed)store();
+#endif
+        int id=profile;
+        if(SliderInt(tr("profile"),&id,1,4)){
+            capture=-1;
+            profile=id;
+            const auto q=profiles.value(std::to_string(id),json::object());
+            keys=q.value("keys",defaultKeys);
+            buttons=q.value("buttons",defaultButtons);
+            dead=q.value("dead",22);
+            store();
+        }
+        if(SliderInt(tr("dead"),&dead,0,90,"%d%%"))store();
+        if(capture>=0)TextUnformatted(tr("press"));
+        const char* labels[]={"○","×","△","□","↑","↓","←","→","Start","Select","L1","R1","L2","R2"};
+        for(int i=0;i<14;i++){
+            PushID(i);
+            if(Button(labels[i],{-1,35}))capture=i;
+            PopID();
+        }
+    }
+    // Sample the active controller only. A held direction must return to
+    // neutral before another step, including after a mouse click or page change.
+    bool navArmed=false;
+    ImGuiKey navStep(){
+        if(!pad||capture>=0){navArmed=false;return ImGuiKey_None;}
+        int x=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTX);
+        int y=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTY);
+        int limit=std::max(16000,dead*32767/100);
+        bool up=SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_DPAD_UP);
+        bool down=SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+        bool left=SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+        bool right=SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        if(!up&&!down&&!left&&!right&&std::max(abs(x),abs(y))<limit*3/4){
+            navArmed=true;return ImGuiKey_None;
+        }
+        if(!navArmed)return ImGuiKey_None;
+        if(!up&&!down&&!left&&!right){
+            if(std::max(abs(x),abs(y))<limit)return ImGuiKey_None;
+            if(abs(x)>abs(y)){left=x<0;right=x>0;}
+            else{up=y<0;down=y>0;}
+        }
+        navArmed=false;
+        return up?ImGuiKey_GamepadDpadUp:down?ImGuiKey_GamepadDpadDown:
+               left?ImGuiKey_GamepadDpadLeft:ImGuiKey_GamepadDpadRight;
+    }
+    void menuPad(){
+        auto& io=GetIO();
+        if(pad)io.BackendFlags|=ImGuiBackendFlags_HasGamepad;
+        if(page!=lastPage||SDL_GetMouseState(nullptr,nullptr))navArmed=false;
+        auto step=navStep();
+        for(auto k:{ImGuiKey_GamepadDpadUp,ImGuiKey_GamepadDpadDown,ImGuiKey_GamepadDpadLeft,ImGuiKey_GamepadDpadRight})
+            io.AddKeyEvent(k,k==step);
+        auto map=[&](ImGuiKey key,SDL_GamepadButton button){
+            io.AddKeyEvent(key,pad&&capture<0&&SDL_GetGamepadButton(pad,button));
+        };
+        map(ImGuiKey_GamepadFaceDown,SDL_GAMEPAD_BUTTON_SOUTH);
+        map(ImGuiKey_GamepadFaceRight,SDL_GAMEPAD_BUTTON_EAST);
+        map(ImGuiKey_GamepadFaceLeft,SDL_GAMEPAD_BUTTON_WEST);
+        map(ImGuiKey_GamepadFaceUp,SDL_GAMEPAD_BUTTON_NORTH);
+        map(ImGuiKey_GamepadL1,SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+        map(ImGuiKey_GamepadR1,SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    }
+    Str lastPage;
+    bool goHome=false;
+    ImVec2 backCenter{},modeButtons[3]{},homeButtons[6]{};
+    bool quitFocused=false;
+    void menu(int click=-1){
+        if(state["busy"].get<bool>()){
+            command("poll");
+            if(!state["busy"].get<bool>() && state["ready"].get<bool>() && error.empty()){
+                page="home";notice=tr("ready");
+            }
+        }
+        ImGui_ImplSDLRenderer3_NewFrame();ImGui_ImplSDL3_NewFrame();
+        if(page!=lastPage)GetIO().ClearInputKeys();
+        menuPad();
+        if(click>=0){
+            auto point=click>=8?homeButtons[(click-8)/2]:click>=2?modeButtons[click/2-1]:backCenter;
+            GetIO().AddMousePosEvent(point.x,point.y);
+            GetIO().AddMouseButtonEvent(0,click%2==1);
+        }
+        NewFrame();
+        auto dim=GetIO().DisplaySize;
+        auto area=safeArea(int(dim.x),int(dim.y));
+        dim={float(area.w),float(area.h)};
+        SetNextWindowPos({float(area.x),float(area.y)});SetNextWindowSize(dim);
+        Begin("London",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoSavedSettings);
+        float w=std::min(555.f,dim.x-36);
+        bool compact=page=="settings";
+        SetCursorPos({(dim.x-w)/2,std::max(10.f,(dim.y-(compact?690:610))/2)});
+        // Each page owns its scroll and navigation state.
+        const Str shown=page;
+        BeginChild(shown.c_str(),{w,-5});
+        if(lastPage!=shown){
+            SetScrollY(0);
+            lastPage=shown;
+        }
+        ImVec4 gold{1,.77f,.44f,1};
+        if(!compact){
+            TextColored(gold,"L O N D O N    /    S L P S   0 1 7 8 7");
+            PushFont(nullptr,dim.x<600?21:29);
+            TextUnformatted("London Seirei Tanteidan");
+            PopFont();
+            TextDisabled("R E C O M P I L E D");
+            Spacing(); Separator(); Spacing();
+        }
+        bool active=state["active"], ready=state["ready"], busy=state["busy"];
+        if(!error.empty()){
+            TextWrapped("%s",error.c_str());
+            if(Button("OK"))error.clear();
+        }
+        if(!notice.empty())TextColored(gold,"%s",notice.c_str());
+        if(page!="home"){
+            const bool back=Button(tr("back"));
+            backCenter=GetItemRectMin();backCenter.x+=6;backCenter.y+=6;
+            if(back){capture=-1;goHome=true;}
+            else {SameLine();TextColored(gold,"%s",tr(page));}
+        }
+        if(page=="home"){
+            if(state.value("portuguese",false))TextColored(gold,"Português (Brasil)   /   Demo");
+            if(state["english"].get<bool>())TextColored(gold,"English   /   Cabal Translations");
+            if(state["english"].get<bool>()&&!state["available"].get<bool>())TextWrapped("%s",tr("missingEn"));
+            BeginDisabled(!ready||busy);
+            PushStyleColor(ImGuiCol_Button,ImVec4(.15f,.37f,.35f,1));
+            if(action(active?"resume":"play")){
+                if(active) playing=true;
+                else start(false,0);
+            }
+            PopStyleColor();
+            if(active){
+                if(action("stop"))command("stop");
+            }else{
+                BeginDisabled(state["slots"][0]=="");
+                if(action("continue"))start(true,0);
+                EndDisabled();
+            }
+            EndDisabled();
+            int row=0;
+            for(auto name:{"import","settings","controls","language","saves","about"}){
+                if(action(name)){page=name;notice.clear();if(page=="saves")thumbnail();}
+                auto pos=GetItemRectMin();
+                homeButtons[row++]={pos.x+10,pos.y+10};
+            }
+            if(action("quit"))running=false;
+            quitFocused=IsItemFocused();
+        }else if(page=="import"){
+            TextWrapped("%s",tr("hint"));
+            if(ready)TextColored(gold,"%s",tr("ready"));
+            if(busy)ProgressBar(state["progress"].get<float>());
+            BeginDisabled(active||busy);
+            if(state["local"].get<bool>() && action("local"))command("import","local");
+            if(action("browse")){
+                static const SDL_DialogFileFilter filter{"PlayStation","cue;iso"};
+                SDL_ShowOpenFileDialog(selected,nullptr,win,&filter,1,nullptr,false);
+            }
+            EndDisabled();
+            if(active)TextWrapped("%s",tr("stop"));
+        }else if(page=="settings")options();
+        else if(page=="controls")controls();
+        else if(page=="language"){
+            TextColored(gold,"%s",tr("gameLanguage"));
+            bool englishGame=state["english"];
+            bool pt=state.value("portuguese",false);
+            if(RadioButton("日本語",!englishGame&&!pt))command("edition","ja");
+            SameLine();
+            BeginDisabled(!state["available"].get<bool>());
+            if(RadioButton("English   /   Cabal Translations",englishGame))command("edition","en");
+            EndDisabled();
+            if(state.value("ptCount",0)>0){
+                if(RadioButton("Português (Brasil)   /   Demo",pt))command("edition","pt-BR");
+                if(state.value("portuguese",false)){
+                    TextWrapped("%s",tr("ptDemoHint"));
+                    TextColored(gold,"%s  (%d)",tr("subtitles"),state.value("ptCount",0));
+                    TextWrapped("%s",state.at("ptSample").get_ref<const Str&>().c_str());
+                }
+            }
+            TextWrapped("%s",tr("sharedSave"));
+            if(!state["available"].get<bool>())TextWrapped("%s",tr("missingEn"));
+            TextColored(gold,"Cabal Translations   /   English patch 1.2.2");
+            TextUnformatted("aishsha  /  JP-EN         bigbanana23  /  Hacking & ASM");
+            TextWrapped("Cash Ogawa, Ryusui, TheMajinZenki  /  Spot translations");
+            TextWrapped("Pennywise  /  Editing & testing         vervalkon  /  Graphics");
+            if(SmallButton("GitHub  /  bigbanana23/london-seirei-tanteidan"))
+                SDL_OpenURL("https://github.com/bigbanana23/london-seirei-tanteidan");
+            Separator();
+            TextColored(gold,"%s",tr("uiLanguage"));
+            if(action("auto")){language.clear();languages();store();}
+            for(auto& [id,item]:locales){
+                if(Selectable(item["name"].get_ref<const Str&>().c_str(),language==id,0,{0,30})){
+                    language=id;lang=item;store();
+                }
+            }
+            if(action("reload"))languages();
+        }else if(page=="saves"){
+            for(int i=0;i<int(state["slots"].size());i++){
+                Str label=std::to_string(i+1)+"     "+state["slots"][i].get<Str>();
+                if(Selectable(label.c_str(),slot==i,0,{0,26})){slot=i;thumbnail();}
+            }
+            if(hasPreview)Image((ImTextureID)(intptr_t)preview,{160,120});
+            BeginDisabled(!active);
+            if(action("save")){save(slot);thumbnail();}
+            EndDisabled();
+            BeginDisabled(!ready||busy||state["slots"][slot]=="");
+            if(action("load"))start(true,slot);
+            EndDisabled();
+        }else if(page=="about"){
+            TextWrapped("%s",tr("info"));
+            TextUnformatted("SDL 3.2.28    /    Dear ImGui 1.92.5");
+            TextUnformatted("Esc   ·   F5 / F9   ·   F6 / F10   ·   F11");
+        }
+        EndChild();End();Render();
+        if(goHome){page="home";goHome=false;}
+        ImGui_ImplSDLRenderer3_RenderDrawData(GetDrawData(),renderer);
+    }
+    SDL_Rect safeArea(int w,int h){
+        SDL_Rect bounds{0,0,w,h};
+#ifdef __ANDROID__
+        SDL_Rect safe{};
+        int logicalW=0,logicalH=0;
+        if(SDL_GetWindowSafeArea(win,&safe)&&SDL_GetWindowSize(win,&logicalW,&logicalH)&&
+           logicalW>0&&logicalH>0&&safe.w>0&&safe.h>0){
+            bounds={safe.x*w/logicalW,safe.y*h/logicalH,safe.w*w/logicalW,safe.h*h/logicalH};
+        }
+#endif
+        return bounds;
+    }
+    static int viewWidth(int choice,int w,int h){
+        if(choice==4)return std::clamp(int(std::lround(240.0*w/std::max(1,h))),320,560);
+        constexpr int widths[]={320,427,384,560};
+        return widths[choice];
+    }
+    bool frame(){
+        int outputW=0,outputH=0;
+        SDL_GetRenderOutputSize(renderer,&outputW,&outputH);
+        auto safe=safeArea(outputW,outputH);
+        int w=safe.w,h=safe.h;
+        int requested=viewWidth(aspect,w,h);
+        if(requested>320 && !landscape){
+            landscape=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,560,240);
+            if(landscape){
+                widePixels.resize(560*240*3);
+                SDL_SetTextureScaleMode(landscape,SDL_SCALEMODE_NEAREST);
+            }else{error=SDL_GetError();aspect=0;requested=320;}
+        }
+        auto* pixels=requested>320?widePixels.data():rgb.data();
+        int result=host("tick",std::to_string(requested).c_str(),input(),pixels,pcm.data(),output);
+        if(result<0){error=output;pause();return false;}
+        if(sound){
+            if((result&1) || SDL_GetAudioStreamQueued(sound)>2940*6)SDL_ClearAudioStream(sound);
+            if(SDL_GetAudioStreamQueued(sound)==0){
+                static const short silence[1470]{};
+                SDL_PutAudioStreamData(sound,silence,sizeof silence);
+            }
+            SDL_PutAudioStreamData(sound,pcm.data(),2940);
+        }
+
+        int width=(result&2)?requested:320;
+        float scale=std::min(float(w)/width,h/240.f);
+        scale=pixelScale(scale);
+        SDL_FRect dest{safe.x+(w-width*scale)/2,safe.y+(h-240*scale)/2,width*scale,240*scale};
+        SDL_Rect update{0,0,width,240};
+        SDL_FRect source{0,0,float(width),240};
+        auto* texture=width==320?screen:landscape;
+        SDL_UpdateTexture(texture,&update,pixels,width*3);
+        SDL_RenderTexture(renderer,texture,&source,&dest);
+        scanlines(dest,scale);
+#ifdef __ANDROID__
+        SDL_SetRenderViewport(renderer,&safe);
+        touchDraw(w,h);
+        SDL_SetRenderViewport(renderer,nullptr);
+#endif
+        bool hasSubtitle=output[0]!=0;
+        if(hasSubtitle || SDL_GetTicks()<notifyUntil){
+            ImGui_ImplSDLRenderer3_NewFrame();ImGui_ImplSDL3_NewFrame();NewFrame();
+            auto dim=GetIO().DisplaySize;
+            auto area=safeArea(int(dim.x),int(dim.y));
+            float captionWidth=std::min(area.w*.90f,860.f);
+            SetNextWindowPos({area.x+area.w/2.f,area.y+area.h*.96f},{},{.5f,1});
+            SetNextWindowSize({captionWidth,0});
+            PushStyleColor(ImGuiCol_WindowBg,ImVec4(0,0,0,.94f));
+            Begin("##captions",nullptr,ImGuiWindowFlags_NoInputs|ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoSavedSettings);
+            PushFont(nullptr,std::clamp(area.h/27.f,16.f,36.f));
+            TextWrapped("%s",hasSubtitle?output:notice.c_str());
+            PopFont();
+            End();PopStyleColor();Render();
+            ImGui_ImplSDLRenderer3_RenderDrawData(GetDrawData(),renderer);
+        }
+        return true;
+    }
+    void verifyPad(){
+        SDL_VirtualJoystickDesc desc;
+        SDL_INIT_INTERFACE(&desc);
+        desc.type=SDL_JOYSTICK_TYPE_GAMEPAD;
+        desc.naxes=SDL_GAMEPAD_AXIS_COUNT;
+        desc.nbuttons=SDL_GAMEPAD_BUTTON_COUNT;
+        desc.name="London input test";
+        auto id=SDL_AttachVirtualJoystick(&desc);
+        pad=SDL_OpenGamepad(id);
+        if(!pad)throw std::runtime_error(SDL_GetError());
+        auto stick=SDL_GetGamepadJoystick(pad);
+        SDL_SetJoystickVirtualButton(stick,SDL_GAMEPAD_BUTTON_EAST,true);
+        SDL_SetJoystickVirtualAxis(stick,SDL_GAMEPAD_AXIS_LEFTX,-30000);
+        SDL_UpdateJoysticks();
+        if((input()&0x8020)!=0x8020)throw std::runtime_error("Gamepad mapping failed");
+        SDL_SetJoystickVirtualButton(stick,SDL_GAMEPAD_BUTTON_EAST,false);
+        SDL_SetJoystickVirtualAxis(stick,SDL_GAMEPAD_AXIS_LEFTX,400);
+        SDL_UpdateJoysticks();
+        if(input()&0x8020)throw std::runtime_error("Gamepad dead zone failed");
+        navArmed=false;
+        SDL_SetJoystickVirtualAxis(stick,SDL_GAMEPAD_AXIS_LEFTY,30000);
+        SDL_UpdateJoysticks();
+        if(navStep()!=ImGuiKey_None)throw std::runtime_error("Unarmed menu movement");
+        SDL_SetJoystickVirtualAxis(stick,SDL_GAMEPAD_AXIS_LEFTY,0);
+        SDL_UpdateJoysticks();navStep();
+        SDL_SetJoystickVirtualButton(stick,SDL_GAMEPAD_BUTTON_DPAD_DOWN,true);
+        SDL_UpdateJoysticks();
+        if(navStep()!=ImGuiKey_GamepadDpadDown)throw std::runtime_error("Missing menu step");
+        for(int i=0;i<90;i++)if(navStep()!=ImGuiKey_None)throw std::runtime_error("Repeated menu movement");
+        SDL_CloseGamepad(pad);pad=nullptr;
+        SDL_DetachVirtualJoystick(id);
+        std::cout<<"PASS virtual gamepad, dead zone and single-step menu navigation\n";
+    }
+    void run(bool smoke){
+        if(smoke){
+            if(viewWidth(4,1920,1080)!=427 || viewWidth(4,1920,1200)!=384 ||
+               viewWidth(4,2520,1080)!=560 || viewWidth(4,400,900)!=320)
+                throw std::runtime_error("Adaptive aspect");
+            if(state.value("ptCount",0)>0){
+                Str previous=state.value("portuguese",false)?"pt-BR":state["english"].get<bool>()?"en":"ja";
+                if(!command("edition","pt-BR")||!state.value("portuguese",false)||state["english"].get<bool>())
+                    throw std::runtime_error("pt-BR selection");
+                page="language";menu();page="home";
+                if(!command("edition","ja")||state.value("portuguese",false)||!command("edition",previous))
+                    throw std::runtime_error("Language restore");
+                std::cout<<"PASS pt-BR demo selection and return to Japanese\n";
+            }
+            verifyPad();verifyModes();verifyDisplay();verifyTouch();
+            volume=63;
+            store();
+            page="settings";menu();menu();
+            auto manual=picture();
+            for(int i=0;i<3;i++){
+                int up=2*(i+1);
+                menu(up);menu(up+1);menu(up);menu();
+                if(viewMode!=std::array{Classic,Modern,Manual}[i])
+                    throw std::runtime_error("Quick setup button "+std::to_string(i));
+            }
+            if(picture()!=manual)throw std::runtime_error("Custom view lost");
+            std::cout<<"PASS quick setup buttons and manual restore\n";
+            page="home";menu();menu();
+            int click=8;
+            for(auto target:{"import","settings","controls","language","saves","about"}){
+                menu(click);menu(click+1);menu(click);
+                if(page!=target)throw std::runtime_error(Str("Open failed: ")+target);
+                click+=2;
+                menu();menu(0);menu(1);menu(0);
+                if(page!="home" || !running)throw std::runtime_error(Str("Back failed: ")+target);
+                menu();menu();
+                if(quitFocused||!running)throw std::runtime_error("Focus jumped to Quit");
+            }
+            if(!command("init") || state["config"]["volume"]!=63)
+                throw std::runtime_error("Settings did not persist");
+            std::cout<<"PASS clicks and Back on six menus without focusing Quit, saved volume\n";
+        }
+        Uint64 next=SDL_GetTicksNS();
+        for(int n=0;running;n++){
+            events();
+            SDL_SetRenderDrawColor(renderer,0,0,0,255);
+            SDL_RenderClear(renderer);
+            if(smoke){
+                if(n<6)page=std::array{"home","settings","language","controls","saves","import"}[n];
+                if(n==6){
+                    page="about";
+                    if(!command("toggle","pt-BR") || !command("toggle","pt-BR"))throw std::runtime_error(error);
+                    store();
+                }
+                if(n==7 && !start(false,0))throw std::runtime_error(error);
+                if(n==100){slot=2;save(slot);thumbnail();if(!hasPreview||!start(true,2))throw std::runtime_error(error);}
+                if(n==160){
+                    if(!sound||!playing||!error.empty()||std::all_of(rgb.begin(),rgb.end(),[](auto x){return x==0;}))
+                        throw std::runtime_error("Smoke failed: "+error);
+                    std::cout<<"PASS SDL renderer, audio stream, 153 ticks, slot and preview\n";break;
+                }
+            }
+            if(playing)frame();else menu();
+            if(smoke && (n==0 || n==1 || n==2 || n==6 || n==159)){
+                auto surf=SDL_RenderReadPixels(renderer,nullptr);
+                if(!surf)throw std::runtime_error(SDL_GetError());
+                SDL_SaveBMP(surf,("generated/ui-"+std::to_string(n)+".bmp").c_str());
+                SDL_DestroySurface(surf);
+            }
+            SDL_RenderPresent(renderer);
+            // Only idle UI frames are throttled. Preserve the game tick rate.
+            next+=1000000000ull/((playing||smoke||!eco)?60:30);
+            auto now=SDL_GetTicksNS();
+            if(next>now)SDL_DelayPrecise(next-now);
+            else if(now-next>33333334)next=now;
+        }
+    }
+    ~App(){
+        if(GetCurrentContext()){
+            if(GetIO().BackendRendererUserData)ImGui_ImplSDLRenderer3_Shutdown();
+            if(GetIO().BackendPlatformUserData)ImGui_ImplSDL3_Shutdown();
+            DestroyContext();
+        }
+        if(pad)SDL_CloseGamepad(pad);
+        if(sound)SDL_DestroyAudioStream(sound);
+        if(landscape)SDL_DestroyTexture(landscape);
+        if(screen)SDL_DestroyTexture(screen);
+        if(preview)SDL_DestroyTexture(preview);
+        if(renderer)SDL_DestroyRenderer(renderer);
+        if(win)SDL_DestroyWindow(win);
+        SDL_Quit();
+    }
+};
+#ifdef _WIN32
+#define LONDON_EXPORT __declspec(dllexport)
+#else
+#define LONDON_EXPORT __attribute__((visibility("default")))
+#endif
+extern "C" LONDON_EXPORT int launch(Host host,int smoke){
+    try{
+        App app{host};
+        if(smoke)SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
+        if(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO|SDL_INIT_GAMEPAD))throw std::runtime_error(SDL_GetError());
+        app.init(smoke);
+        app.run(smoke);
+        return 0;
+    }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
+}

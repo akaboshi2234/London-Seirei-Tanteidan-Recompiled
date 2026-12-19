@@ -1,0 +1,12 @@
+/build*/
+*.bin
+*.cue
+*.iso
+*.xdelta
+*.apk
+*.jks
+*.lstr
+/private/
+/generated/
+*.inc.partial
+program.inc
