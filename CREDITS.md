@@ -1,17 +1,24 @@
-# London Seirei Tanteidan Recompiled
+# Credits
 
-## Tradução inglesa · Cabal Translations 1.2.2
+## English translation by Cabal Translations
 
-- aishsha — tradução do japonês para o inglês
-- bigbanana23 — programação e ASM
-- Cash Ogawa, Ryusui e TheMajinZenki — traduções complementares
-- Pennywise — edição e testes
-- vervalkon — gráficos
+The build uses [patch v1.2.2](https://github.com/bigbanana23/london-seirei-tanteidan/releases/tag/1.2.2) from the [original translation project](https://github.com/bigbanana23/london-seirei-tanteidan).
 
-[Projeto e créditos originais](https://github.com/bigbanana23/london-seirei-tanteidan) · [Patch oficial](https://github.com/bigbanana23/london-seirei-tanteidan/releases/tag/1.2.2)
+| Contributor | Work |
+| --- | --- |
+| aishsha | Japanese-to-English translation |
+| bigbanana23 | Programming and assembly |
+| Cash Ogawa, Ryusui and TheMajinZenki | Additional translations |
+| Pennywise | Editing and testing |
+| vervalkon | Graphics |
 
-Uso da tradução com atribuição conforme autorização informada pelo responsável pelo projeto. Mantenha estes créditos e os créditos no menu de idiomas. A autorização não abrange o jogo original.
+The project maintainer reports permission to use the translation with attribution. Keep these credits and those in the launcher's language menu. This permission does not cover the original game.
 
-## Dependências
+## Dependencies
 
-SDL3 3.2.28 (zlib, vendor/SDL3/LICENSE.txt), Dear ImGui 1.92.5 (MIT, vendor/imgui/LICENSE.txt), PicoSHA2 (MIT, cabeçalho vendor/picosha2.h), nlohmann/json 3.12.0 (MIT, JSON-LICENSE.txt). Os direitos do jogo permanecem com seus titulares.
+- SDL 3.2.28 — [zlib license](vendor/SDL3/LICENSE.txt)
+- Dear ImGui 1.92.5 — [MIT license](vendor/imgui/LICENSE.txt)
+- PicoSHA2 — [MIT license in the header](vendor/picosha2.h)
+- nlohmann/json 3.12.0 — [MIT license](JSON-LICENSE.txt)
+
+The original game remains the property of its respective rights holders.

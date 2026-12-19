@@ -1,79 +1,75 @@
 # London Seirei Tanteidan Recompiled
 
-Kit experimental de compilação local. Cada jogador fornece sua cópia do disco japonês SLPS-01787. Não inclui o jogo, BIOS, tradução aplicada, código recompilado nem saves. A compilação e o jogo usam C++20, sem Python.
+An experimental static recompilation of the Japanese PlayStation game *London Seirei Tanteidan*. The build tools turn code from your own disc into native Windows modules.
 
-**Tradução inglesa por Cabal Translations.** Consulte [créditos completos](CREDITS.md). O CMake obtém o [patch 1.2.2](https://github.com/bigbanana23/london-seirei-tanteidan/releases/tag/1.2.2) diretamente da equipe. Para instalar offline no Windows, coloque o patch com o nome `english.xdelta` ao lado de Build.cmd. As duas edições são preparadas juntas.
+**Active platform: Windows 10 and 11 (x64).** Linux and Android development and testing are on hold. Their source files remain in the repository.
 
-## v0.1
+[Download the v0.1 build kit](https://github.com/thiagorowvy-pixel/London-Seirei-Tanteidan-Recompiled/releases/download/v0.1/London-Seirei-Tanteidan-Recompiled-v0.1.zip) · [Release notes](https://github.com/thiagorowvy-pixel/London-Seirei-Tanteidan-Recompiled/releases/tag/v0.1) · [Credits](CREDITS.md)
 
-Primeira prévia pública do kit. Inclui launcher em dez idiomas, saves compartilhados entre japonês e inglês e widescreen experimental. A campanha completa e os dispositivos Linux e Android ainda precisam de validação. Para relatar um problema, informe plataforma, idioma, cena e passos para reproduzir. Não anexe arquivos do jogo ou chaves de perfil.
+The download contains a **local build kit**. You need your own disc image and a C++ toolchain. The kit includes no game, BIOS, precompiled game modules or saves. The full campaign has yet to be verified.
 
-## Entrada
+## What you need
 
-Use o BIN original limpo do conjunto BIN/CUE, com 273721056 bytes e SHA-256 `c0924299959a03393bab8d0aa986456135a098d9b3a402ba8a9347cdcc1eab5f`. O patch depende dos setores brutos. Uma ISO de 2048 bytes por setor não serve para essa etapa. A verificação falha em revisões incompatíveis. Reserve alguns GB de espaço e memória para preparação e compilação.
+- Windows 10 or 11 x64 with several GB of free disk space.
+- Visual Studio Build Tools with the x64 C++ tools and Windows SDK.
+- CMake 3.22 or later and Ninja, both available on your PATH. Python is unnecessary.
+- An unmodified BIN from the Japanese **SLPS-01787** BIN/CUE set. The English patch requires raw sectors. A converted 2048-byte-sector ISO will fail this step.
 
-## Windows 10 e 11 x64
+| Disc check | Expected value |
+| --- | --- |
+| BIN size | 273,721,056 bytes |
+| SHA-256 | `c0924299959a03393bab8d0aa986456135a098d9b3a402ba8a9347cdcc1eab5f` |
 
-1. Extraia o kit em uma pasta gravável. Instale Visual Studio Build Tools com C++ x64, Windows SDK, CMake 3.22+ e Ninja.
-2. Arraste o BIN sobre **Build.cmd** ou execute no terminal de desenvolvimento x64 os comandos abaixo.
-3. Nas próximas sessões, abra `build-fast/windows/play/LondonRecompiled.exe`. Escolha o disco da pasta no launcher para importar os dados locais. Preserve a pasta play inteira.
+To verify your copy in PowerShell, run `Get-FileHash "C:\Discs\Japan.bin" -Algorithm SHA256` with the path to your BIN.
+
+## Build and play
+
+1. Extract the kit into a writable folder.
+2. Drag your BIN onto **Build.cmd**. The script prepares both game editions, builds the launcher and opens it. Keep the console open until the build finishes.
+3. If prompted to import the game, choose **Use local disc**.
+4. For later sessions, open `build-fast\windows\play\LondonRecompiled.exe`. Keep the entire `play` folder together.
+
+CMake downloads the [English patch v1.2.2 by Cabal Translations](https://github.com/bigbanana23/london-seirei-tanteidan/releases/tag/1.2.2). For an offline build, put the patch next to `Build.cmd` and name it `english.xdelta`.
+
+<details>
+<summary>Build from an x64 Developer PowerShell instead</summary>
+
+Run these commands from the extracted folder, replacing the example path.
 
 ```powershell
-cmake -S . -B build-fast/windows -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TRY_COMPILE_CONFIGURATION=Release "-DBIN=C:/Discos/Japan.bin"
+cmake -S . -B build-fast/windows -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TRY_COMPILE_CONFIGURATION=Release "-DBIN=C:/Discs/Japan.bin"
 cmake --build build-fast/windows --parallel 4
+.\build-fast\windows\play\LondonRecompiled.exe
 ```
 
-## Linux x86-64 e ARM64
+</details>
 
-Use um compilador C++20 recente, CMake, Ninja, SDL3 de desenvolvimento 3.2 ou posterior, fontes DejaVu e Noto CJK. Compile diretamente na arquitetura de destino.
+## Language and saves
 
-```sh
-cmake -S . -B build-fast/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DBIN="$HOME/Discos/Japan.bin"
-cmake --build build-fast/linux --parallel 4
-./build-fast/linux/play/LondonRecompiled
-```
+The launcher supports ten languages and follows your system language by default. The game starts in English unless Japanese is your primary system language. Choose **Language → Game language** to override this. The English and Japanese editions share save slots. A language change can take effect at the next area transition.
 
-## Android ARM64 e x86-64
+Back up the entire `%LOCALAPPDATA%\LondonRecompiled\SLPS01787` folder, including `profile.key`. The public kit does not include the Brazilian Portuguese dialogue demo.
 
-A preparação é feita primeiro no Windows. Use PowerShell 7, Android NDK r27d em build-fast/android-ndk-r27d, SDK em build-fast/sdk com plataforma 35 e Build Tools 35.0.0 e JDK 17 em build-fast/jdk-17.0.21.1+2. Use os pacotes oficiais após aceitar os termos dos respectivos fornecedores. O CMake obtém o SDL 3.2.28 e verifica o arquivo por SHA-256.
+| Action | Default keys |
+| --- | --- |
+| Start from the title screen | Enter, then Down, then Z |
+| Return to the launcher | Esc |
+| Save / load the first slot | F5 / F9 |
+| Save / load the backup slot | F6 / F10 |
+| Toggle fullscreen | F11 |
 
-```powershell
-foreach ($abi in 'arm64-v8a','x86_64') {
-  cmake -S . -B "build-fast/android-$abi" -G Ninja "-DCMAKE_TOOLCHAIN_FILE=$PWD/build-fast/android-ndk-r27d/build/cmake/android.toolchain.cmake" "-DANDROID_ABI=$abi" -DANDROID_PLATFORM=android-26 -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DCMAKE_BUILD_TYPE=Release "-DLOCAL=$PWD/build-fast/windows/private"
-  if ($LASTEXITCODE) { throw 'CMake' }
-  cmake --build "build-fast/android-$abi" --parallel 4
-  if ($LASTEXITCODE) { throw 'NDK' }
-}
-./scripts/package-android.ps1
-```
+Use **Controls** to remap the keyboard or gamepad. The labels follow the PlayStation button layout.
 
-Instale o APK de desenvolvimento gerado em build-fast no seu dispositivo e selecione LondonData.zip sem extraí-lo. O botão II pausa o jogo. Preserve a chave de desenvolvimento local para suas atualizações. A instalação diretamente do BIN no celular ainda não está implementada.
+## Display settings
 
-## Uso e limites
+- **Classic** keeps the original 4:3 framing.
+- **Modern** automatically expands compatible maps to fit the window, up to 21:9. [Experimental widescreen details](docs/WIDESCREEN.md)
+- **Custom** restores your last manual picture settings.
 
-Enter, seta para baixo e Z no título. Esc retorna ao menu. F5 e F9 salvam e restauram o primeiro espaço. F6 e F10 usam a reserva. O jogo inicia em inglês, exceto em sistemas com japonês como idioma principal. O menu Idioma permite mudar e salvar a preferência independentemente do idioma do launcher. Uma cena em andamento pode manter o texto anterior até a próxima transição. Guarde uma cópia do perfil completo, incluindo profile.key.
+All modes use integer scaling when the native image fits. This can leave black borders. Under **Settings → Display**, choose an aspect ratio, adjust the optional CRT effect or set a custom window size. Changing the preset leaves audio, controls, languages and saves intact.
 
-Para diagnóstico no desktop, execute o programa com `--smoke` e depois `--verify` usando um perfil de teste separado automaticamente. A campanha completa e o funcionamento em dispositivos Android e Linux permanecem em validação.
+## Testing and reporting issues
 
-**Mantenha privados** o BIN, o diretório build-fast inteiro, as imagens, o código gerado, os módulos compilados, o APK local e o pacote LondonData.zip. Consulte LICENSE e CREDITS.md antes de compartilhar o kit.
+Run the executable with `--smoke` to check the launcher or `--verify` to check replay and save restoration. Both use a separate test profile. When reporting an issue, include the Windows version, game language, scene and steps to reproduce it.
 
-## Imagem e acessibilidade
-
-Abra **Configurações**. Em **Exibição**, ajuste a intensidade do CRT. A imagem mantém os pixels originais em todos os modos. Em Proporção, escolha 4:3, 16:9, 16:10, 21:9 ou Adaptativa. A expansão é experimental e depende do mapa.
-
-No desktop, a resolução personalizada define o tamanho da janela. Escolha Personalizada, informe largura e altura e pressione Aplicar. Em tela cheia o aplicativo usa o tamanho da tela.
-
-As legendas disponíveis aparecem automaticamente. Os controles usam as referências do PlayStation e aceitam remapeamento por teclado e gamepad. Em **Controles** no Android, ajuste tamanho, opacidade e posição vertical dos botões.
-
-
-
-## Configuração rápida
-
-Em **Configurações**, escolha uma configuração. As mudanças são salvas automaticamente e podem ser feitas com a partida pausada.
-
-- **Clássico** preserva 4:3.
-- **Moderno** adapta a proporção à janela nos mapas compatíveis, até 21:9.
-- **Personalizada** restaura a última combinação manual de imagem. Todos os modos usam escala inteira quando a imagem cabe na tela.
-
-Os dois modos usam VSync por padrão. CRT e proporção são opções individuais. A janela, o áudio, os controles, a economia de energia do menu, os idiomas e as partidas salvas são independentes da configuração rápida. Em Android é possível ocultar os botões de jogo e manter o botão de pausa acessível.
-
+Keep your disc image, profile keys, saves, locally generated code and the entire `build-fast` folder private. See [LICENSE](LICENSE) and [third-party credits](CREDITS.md).

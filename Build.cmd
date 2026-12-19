@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 if "%~1"=="" (
- echo Arraste o arquivo BIN japones original para Build.cmd.
+ echo Drag the original Japanese BIN file onto Build.cmd.
  pause
  exit /b 1
 )
