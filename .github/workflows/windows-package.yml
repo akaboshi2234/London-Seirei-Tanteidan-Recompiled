@@ -67,6 +67,7 @@ jobs:
 
       - name: Smoke test packaged launcher
         run: |
+          Start-Transcript -Path (Join-Path $env:RUNNER_TEMP 'smoke-transcript.log') -Force | Out-Null
           $ErrorActionPreference = 'Stop'
           $stage = 'start'
           try {
@@ -101,10 +102,31 @@ jobs:
             "### Smoke test`n- stage: $stage`n- exit code: $code`n- output: $flat" | Out-File -Append -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8
             if ($code -eq 0) { throw 'A non-disc file was accepted as the Japanese BIN' }
             if ("$text" -notmatch 'wrong-input game') { throw "Launcher did not report the invalid BIN (exit $code)" }
+            Stop-Transcript | Out-Null
           } catch {
             "::error title=Smoke test::$stage : $($_.Exception.Message)" | Write-Output
+            Stop-Transcript | Out-Null
             throw
           }
+
+      - name: Publish diagnostics (failure only)
+        if: failure()
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $dir = Join-Path $env:RUNNER_TEMP 'ci-diag'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          foreach ($f in 'smoke-transcript.log', 'smoke.log') {
+            $src = Join-Path $env:RUNNER_TEMP $f
+            if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $dir $f) }
+          }
+          "RUNNER_TEMP=$env:RUNNER_TEMP`nPACKAGE_NAME=$env:PACKAGE_NAME" | Out-File (Join-Path $dir 'env.txt')
+          Get-ChildItem -Force (Join-Path $env:RUNNER_TEMP 'smoke') -ErrorAction SilentlyContinue | Select-Object -First 40 | Out-File (Join-Path $dir 'smoke-dir.txt')
+          Push-Location $dir
+          git init -q
+          git symbolic-ref HEAD refs/heads/ci-diagnostics
+          git add -A
+          git -c user.name=ci -c user.email=ci@example.invalid commit -q -m "ci diagnostics"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-diagnostics
 
       - name: Upload ZIP artifact
         uses: actions/upload-artifact@v4
