@@ -68,7 +68,7 @@ cmake --build build-fast/windows --parallel 4
 
 The launcher supports ten languages and follows your system language by default. The game starts in English unless Japanese is your primary system language. Choose **Language → Game language** to override this. The English and Japanese editions share save slots. A language change can take effect at the next area transition.
 
-Back up `recompdata/profile` for portable installs, including all profile keys. The public kit does not include the Brazilian Portuguese dialogue demo.
+Back up `recompdata/profile` for portable installs, including all profile keys. The v0.3 release packages include an experimental Brazilian Portuguese dialogue translation (about 75% of the lines); pick Português (Brasil) in the launcher. Menus and the remaining lines are still in progress.
 
 | Action | Default keys |
 | --- | --- |
