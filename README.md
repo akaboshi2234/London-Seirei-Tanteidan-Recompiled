@@ -2,7 +2,7 @@
 
 An experimental static recompilation of the Japanese PlayStation game *London Seirei Tanteidan*. The build tools turn code from your own disc into native Windows modules.
 
-**Active platform: Windows 10 and 11 (x64).** Linux and Android development and testing are on hold. Their source files remain in the repository.
+**Windows 10 and 11 (x64)** is the release platform. [Linux builds from source](docs/LINUX.md) support BIN and CHD images. Android development remains on hold.
 
 [Download v0.3 for Windows x64](https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/download/v0.3/London-Recompiled-v0.3-Windows-x64.zip) · [Credits](CREDITS.md)
 
