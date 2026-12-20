@@ -16,6 +16,8 @@ using U=uint32_t;
 using S=string;
 using J=nlohmann::json;
 using Bytes=vector<unsigned char>;
+static void (*stageHook)(float,const char*)=nullptr;
+static void stage(float fraction,const char* code){if(stageHook)stageHook(fraction,code);}
 static void check(bool ok,const S& what){if(!ok)throw runtime_error(what);}
 static S pathUtf8(const fs::path& path){auto u=path.u8string();return S((const char*)u.data(),u.size());}
 static Bytes readInput(fs::path path,size_t size,const S& expected){
@@ -50,6 +52,7 @@ static Bytes translate(const Bytes& src,const Bytes& patch){
     for(int m=0;m<9;++m)for(U a=1;a<=4;++a)
         for(U i=4;i<=(m<6?6:4);++i)table.push_back({{-1,a},{m,i}});
     for(int m=0;m<9;++m)table.push_back({{m,4},{-1,1}});
+    stage(0.0f,"translate");
     Stream f{patch,5,patch.size()};
     f.take(f.number());
     Bytes out;out.reserve(src.size());
@@ -87,7 +90,9 @@ static Bytes translate(const Bytes& src,const Bytes& patch){
             }
         }
         check(out.size()-start==size,"Incomplete translation");
+        stage(float(f.i)/float(f.end),"translate");
     }
+    stage(1.0f,"translate");
     return out;
 }
 static S emit(U pc,U w){
@@ -204,7 +209,10 @@ static void analyze(Code& result,const Bytes& exe,const Code& overlay){
 static void generate(const Code& code,fs::path dest){
     ofstream out(dest);
     set<U> pages;
+    size_t done=0,total=code.size()?code.size():1;
+    stage(0.80f,"source");
     for(auto [pc,w]:code){
+        if((++done%4000)==0)stage(0.80f+0.19f*float(done)/float(total),"source");
         if(pages.insert(pc>>10).second){
             if(pages.size()>1)out<<"default:return Missing;}return fault;}\n";
             out<<"int page"<<(pc>>10)<<"() {switch(pc) {\n";
@@ -220,12 +228,19 @@ static void generate(const Code& code,fs::path dest){
 static void prepare(const Bytes& raw,fs::path root,bool en){
     check(raw.size()==273721056,"Wrong disc length");
     Bytes iso;iso.reserve(116378*2048);
-    for(size_t pos=24;pos<raw.size();pos+=2352)iso.insert(iso.end(),raw.begin()+pos,raw.begin()+pos+2048);
+    stage(0.0f,"iso");
+    for(size_t pos=24;pos<raw.size();pos+=2352){
+        iso.insert(iso.end(),raw.begin()+pos,raw.begin()+pos+2048);
+        if(((pos-24)/2352)%4096==0)stage(0.05f+0.30f*float(pos-24)/float(raw.size()),"iso");
+    }
+    stage(0.36f,"hash");
     const char* expected=en?"c549b8e0f509eb72b8f341777c68a31a0b75067d1f2bb8af2518279ae18d03e3":"69618b95c3cf4d0fbdb4dc0d153566e50a5984873722c04cdbdb50d2b4d9146c";
     check(picosha2::hash256_hex_string(iso)==expected,"Unexpected ISO");
+    stage(0.46f,"save");
     auto dir=root/"generated";
     if(en)dir/="english";
     save(en?dir/"disc.iso":root/"original.iso",iso.data(),iso.size());
+    stage(0.54f,"manifest");
     J files=J::object();
     // The entire ISO is authenticated before traversing the directory records.
     auto visit=[&](auto&& self,size_t record,S prefix)->void{
@@ -244,6 +259,7 @@ static void prepare(const Bytes& raw,fs::path root,bool en){
     visit(visit,16*2048+156,"");
     S manifest=J{{"files",files},{"sha256",expected}}.dump();
     save(dir/"disc.json",manifest.data(),manifest.size());
+    stage(0.60f,"analyze");
     auto extract=[&](const S& name){
         auto item=files.at(name);
         auto start=iso.begin()+item[0].get<U>()*2048;
@@ -260,7 +276,9 @@ static void prepare(const Bytes& raw,fs::path root,bool en){
     auto exe=extract("SEIRE.EXE");
     save(dir/(picosha2::hash256_hex_string(exe)+".exe"),exe.data(),exe.size());
     analyze(code,exe,overlay);
+    stage(0.78f,"source");
     generate(code,dir/"program.inc");
+    stage(1.0f,"done");
 }
 #ifndef LONDON_PORTABLE
 int main(int argc,char** argv){

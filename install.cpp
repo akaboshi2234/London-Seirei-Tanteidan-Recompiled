@@ -14,9 +14,49 @@
 #include <cerrno>
 #endif
 #include <memory>
+#include <cstdlib>
 #include "prepare.cpp"
+#include "install.h"
 
-static void progress(const char* message){cout<<"progress "<<message<<endl;}
+static InstallProgress* activeProgress=nullptr;
+static int hookPhase=0;
+static float hookBase=0.0f,hookSpan=0.0f;
+
+// Sub-stage updates come from prepare.cpp/translate()/generate(). They only
+// feed the UI progress sink; stdout keeps the original coarse "progress" lines.
+static void reportStage(float fraction,const char* code){
+    if(!activeProgress)return;
+    if(fraction<0.0f)fraction=0.0f;
+    if(fraction>1.0f)fraction=1.0f;
+    activeProgress->state(hookBase+hookSpan*fraction,hookPhase,code);
+}
+
+static int phaseFor(const char* message){
+    if(strstr(message,"Checking Japanese disc"))return 1;
+    if(strstr(message,"Downloading English patch"))return 2;
+    if(strstr(message,"English patch"))return 2;
+    if(strstr(message,"Preparing Japanese game"))return 3;
+    if(strstr(message,"Applying English translation"))return 4;
+    if(strstr(message,"Compiling Japanese module"))return 5;
+    if(strstr(message,"Compiling English module"))return 6;
+    if(strstr(message,"Ready"))return 7;
+    return 0;
+}
+
+static void progress(const char* message){
+    cout<<"progress "<<message<<endl;
+    if(!activeProgress)return;
+    char* end=nullptr;
+    float value=strtof(message,&end);
+    int phase=phaseFor(message);
+    const char* detail="";
+    if(strstr(message,"Downloading English patch"))detail="download";
+    else if(strstr(message,"Checking English patch"))detail="check";
+    activeProgress->state(value,phase,detail);
+}
+static void newPhase(int phase,float base,float span){
+    hookPhase=phase;hookBase=base;hookSpan=span;
+}
 
 #ifdef _WIN32
 static Bytes englishPatch(){
@@ -69,16 +109,19 @@ static bool executable(const S& command){
 static int runProcess(const vector<S>& args,const fs::path& work,const fs::path& logPath,bool append){
     int log=open(pathUtf8(logPath).c_str(),O_WRONLY|O_CREAT|(append?O_APPEND:O_TRUNC),0644);
     check(log>=0,"Cannot open process log: "+pathUtf8(logPath));
+    // Build everything before fork(): the UI thread may hold the allocator
+    // lock, so the child must only call async-signal-safe functions.
+    vector<char*> argv;
+    for(const auto& arg:args)argv.push_back(const_cast<char*>(arg.c_str()));
+    argv.push_back(nullptr);
+    S workDir=pathUtf8(work);
     pid_t pid=fork();
     if(pid<0){close(log);check(false,"Cannot start process");}
     if(pid==0){
         dup2(log,STDOUT_FILENO);
         dup2(log,STDERR_FILENO);
         close(log);
-        if(chdir(pathUtf8(work).c_str())!=0)_exit(126);
-        vector<char*> argv;
-        for(const auto& arg:args)argv.push_back(const_cast<char*>(arg.c_str()));
-        argv.push_back(nullptr);
+        if(chdir(workDir.c_str())!=0)_exit(126);
         execvp(argv[0],argv.data());
         _exit(127);
     }
@@ -178,6 +221,7 @@ static void compileEdition(const fs::path& base,const fs::path& work,bool en){
     auto quote=[](const fs::path& p){return L"\""+p.wstring()+L"\"";};
     auto args=quote(zig)+L" c++ -target x86_64-windows-gnu -std=c++20 -O1 -shared -Wno-tautological-compare -I"
         +quote(inc)+L" "+quote(src)+L" -o "+quote(output);
+    if(activeProgress)activeProgress->setLog(pathUtf8(work/"compile.log"));
     STARTUPINFOW si{sizeof(si)};
     PROCESS_INFORMATION pi{};
     SECURITY_ATTRIBUTES inherit{sizeof(inherit),nullptr,TRUE};
@@ -194,7 +238,7 @@ static void compileEdition(const fs::path& base,const fs::path& work,bool en){
     DWORD code=1;
     if(WaitForSingleObject(pi.hProcess,INFINITE)==WAIT_OBJECT_0)GetExitCodeProcess(pi.hProcess,&code);
     CloseHandle(pi.hProcess);
-    check(code==0&&fs::is_regular_file(output),"Native build failed. See compile.log in the setup folder. Check free space and extract to a short writable path.");
+    check(code==0&&fs::is_regular_file(output),"Native build failed. See "+pathUtf8(work/"compile.log")+". Check free space and extract to a short writable path.");
 }
 #else
 static void compileEdition(const fs::path& base,const fs::path& work,bool en){
@@ -219,8 +263,9 @@ static void compileEdition(const fs::path& base,const fs::path& work,bool en){
             "-Wno-tautological-compare","-fvisibility=hidden","-I"+pathUtf8(inc),
             pathUtf8(src),"-o",pathUtf8(output)};
     }
+    if(activeProgress)activeProgress->setLog(pathUtf8(work/"compile.log"));
     auto code=runProcess(args,work,work/"compile.log",true);
-    check(code==0&&fs::is_regular_file(output),"Native build failed. See compile.log in the setup folder. Check free space and the compiler installation.");
+    check(code==0&&fs::is_regular_file(output),"Native build failed. See "+pathUtf8(work/"compile.log")+". Check free space and the compiler installation.");
 }
 #endif
 
@@ -236,45 +281,71 @@ static bool complete(const fs::path& dir){
     return true;
 }
 
-fs::path installGame(int argc,char** argv,const fs::path& base,fs::path& data,bool& direct){
+InstallRequest parseInstallArgs(int argc,char** argv,const fs::path& base){
+    InstallRequest request;
 #ifdef _WIN32
     auto env=_wgetenv(L"RECOMPLAUNCHER_DATA");
-    data=env&&*env?fs::absolute(env):base/"recompdata";
+    request.data=env&&*env?fs::absolute(env):base/"recompdata";
 #else
     if(auto env=getenv("RECOMPLAUNCHER_DATA");env&&*env)
-        data=fs::absolute(fs::u8path(env));
+        request.data=fs::absolute(fs::u8path(env));
     else
-        data=base/"recompdata";
+        request.data=base/"recompdata";
 #endif
-    fs::path game,patch=base/"english.xdelta";
-    bool headless=false,explicitPatch=false;
+    request.patch=base/"english.xdelta";
     for(int i=1;i<argc;i++){
         S arg=argv[i];
-        if(arg=="--prepare")headless=true;
-        else if(arg=="--play")direct=true;
+        if(arg=="--prepare")request.headless=true;
+        else if(arg=="--play")request.direct=true;
         else if(arg=="--game"||arg=="--patch"||arg=="--data"){
-            if(arg=="--patch")explicitPatch=true;
+            if(arg=="--patch")request.explicitPatch=true;
             check(++i<argc,"Missing path argument");
-            (arg=="--game"?game:arg=="--patch"?patch:data)=fs::absolute(fs::u8path(argv[i]));
-        }else if(!arg.starts_with("--"))game=fs::absolute(fs::u8path(arg));
+            (arg=="--game"?request.game:arg=="--patch"?request.patch:request.data)=fs::absolute(fs::u8path(argv[i]));
+        }else if(!arg.starts_with("--"))request.game=fs::absolute(fs::u8path(arg));
     }
-    auto dir=data/"runtime-v3";
-    if(game.empty()&&!headless){
-        if(complete(dir))return dir;
-        check(!direct&&S(argc>1?argv[1]:"").find("--")!=0,"Run setup with your Japanese BIN first.");
+    return request;
+}
+
+bool runtimeReady(const fs::path& data){
+    return complete(data/"runtime-v3");
+}
+
+// Runs on the UI thread before the preparation window starts. On Linux the
+// file dialog briefly initialises SDL video itself; on Windows it uses the
+// native dialog. Returns an empty path when the user cancels.
+fs::path chooseGameFile(){
 #ifdef _WIN32
-        wchar_t path[32768]={};
-        OPENFILENAMEW dialog{sizeof(dialog)};
-        dialog.lpstrFile=path;dialog.nMaxFile=32768;
-        dialog.lpstrTitle=L"Select your original Japanese London Seirei Tanteidan BIN (SLPS-01787)";
-        dialog.lpstrFilter=L"PlayStation BIN\0*.bin\0";
-        dialog.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
-        if(!GetOpenFileNameW(&dialog))return {};
-        game=path;
+    wchar_t path[32768]={};
+    OPENFILENAMEW dialog{sizeof(dialog)};
+    dialog.lpstrFile=path;dialog.nMaxFile=32768;
+    dialog.lpstrTitle=L"Select your original Japanese London Seirei Tanteidan BIN (SLPS-01787)";
+    dialog.lpstrFilter=L"PlayStation BIN\0*.bin\0";
+    dialog.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
+    if(!GetOpenFileNameW(&dialog))return {};
+    return fs::path(path);
 #else
-        game=chooseGameDialog();
-        if(game.empty())return {};
+    return chooseGameDialog();
 #endif
+}
+
+fs::path runInstall(InstallRequest& request,const fs::path& base,InstallProgress* progressSink){
+    struct Scope {
+        ~Scope(){
+            activeProgress=nullptr;
+            stageHook=nullptr;
+            hookPhase=0;hookBase=hookSpan=0.0f;
+        }
+    } scope;
+    activeProgress=progressSink;
+    stageHook=progressSink?reportStage:nullptr;
+
+    auto& data=request.data;
+    fs::path game=request.game,patch=request.patch;
+    bool explicitPatch=request.explicitPatch;
+    auto dir=data/"runtime-v3";
+    if(game.empty()){
+        if(complete(dir))return dir;
+        check(false,"Run setup with your Japanese BIN first.");
     }
     progress("0.02 Checking Japanese disc");
     Bytes bin;
@@ -284,13 +355,16 @@ fs::path installGame(int argc,char** argv,const fs::path& base,fs::path& data,bo
         throw runtime_error("Invalid Japanese BIN (SLPS-01787).");
     }
     if(complete(dir)){progress("1 Ready");return dir;}
-    progress("0.10 Checking English patch (Cabal Translations)");
     const S sha="331a2f5686ad5cfce10dd5c5f2ad4ab718b9a0d3d9719a9e13e4e8af8f617b4d";
+    const bool localPatch=explicitPatch||fs::exists(patch);
+    if(localPatch)progress("0.10 Checking English patch (Cabal Translations)");
+    else progress("0.06 Downloading English patch (Cabal 1.2.2)");
 #ifdef _WIN32
-    auto bytes=(explicitPatch||fs::exists(patch))?readInput(patch,39704524,sha):englishPatch();
+    auto bytes=localPatch?readInput(patch,39704524,sha):englishPatch();
 #else
-    auto bytes=(explicitPatch||fs::exists(patch))?readInput(patch,39704524,sha):englishPatch(data);
+    auto bytes=localPatch?readInput(patch,39704524,sha):englishPatch(data);
 #endif
+    if(!localPatch)progress("0.12 Checking English patch (Cabal Translations)");
     check(picosha2::hash256_hex_string(bytes)==sha,"Invalid Cabal 1.2.2 patch.");
 #ifdef _WIN32
     auto id=to_string(GetCurrentProcessId())+"-"+to_string(GetTickCount64());
@@ -302,10 +376,14 @@ fs::path installGame(int argc,char** argv,const fs::path& base,fs::path& data,bo
     fs::create_directories(data);
     check(fs::create_directory(work),"Cannot create setup directory");
     progress("0.18 Preparing Japanese game");
+    newPhase(3,0.18f,0.10f);
     prepare(bin,work,false);
     progress("0.28 Applying English translation locally");
-    prepare(translate(bin,bytes),work,true);
-    bin=Bytes();bytes=Bytes();
+    newPhase(4,0.28f,0.03f);
+    auto english=translate(bin,bytes);
+    newPhase(4,0.31f,0.09f);
+    prepare(english,work,true);
+    bin=Bytes();bytes=Bytes();english=Bytes();
 #ifdef _WIN32
     SetEnvironmentVariableW(L"ZIG_GLOBAL_CACHE_DIR",(data/"zig-global").c_str());
     SetEnvironmentVariableW(L"ZIG_LOCAL_CACHE_DIR",(data/"zig-local").c_str());

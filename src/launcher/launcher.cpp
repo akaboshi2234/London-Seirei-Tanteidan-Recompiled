@@ -13,6 +13,13 @@
 #include <string>
 #include <mutex>
 #include <cmath>
+#include <cstdio>
+#include <thread>
+#include <atomic>
+#include <chrono>
+#ifdef LONDON_PORTABLE
+#include "../../install.h"
+#endif
 
 namespace fs=std::filesystem;
 using json=nlohmann::json;
@@ -179,8 +186,11 @@ struct App {
         io.ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard|ImGuiConfigFlags_NavEnableGamepad;
         bool first=true;
         for(auto file:{"assets/fonts/ui.ttf","C:/Windows/Fonts/segoeui.ttf",
-                       "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","C:/Windows/Fonts/msyh.ttc",
-                       "C:/Windows/Fonts/msgothic.ttc","C:/Windows/Fonts/malgun.ttf","/system/fonts/Roboto-Regular.ttf","/system/fonts/NotoSansCJK-Regular.ttc","/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"}){
+                       "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/usr/share/fonts/TTF/DejaVuSans.ttf",
+                       "C:/Windows/Fonts/msyh.ttc","C:/Windows/Fonts/msgothic.ttc","C:/Windows/Fonts/malgun.ttf",
+                       "/system/fonts/Roboto-Regular.ttf","/system/fonts/NotoSansCJK-Regular.ttc",
+                       "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                       "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc"}){
             if(!fs::exists(file)) continue;
             ImFontConfig fc;fc.MergeMode=!first;
             io.Fonts->AddFontFromFileTTF(file,19,&fc);
@@ -949,6 +959,311 @@ struct App {
         SDL_Quit();
     }
 };
+#ifdef LONDON_PORTABLE
+static json prepReadJson(const fs::path& file){
+    std::ifstream in(file);
+    if(!in)return json::object();
+    auto parsed=json::parse(in,nullptr,false);
+    return parsed.is_object()?parsed:json::object();
+}
+static json prepLoadLocale(const fs::path& base,const fs::path& data,json& english){
+    auto locales=base/"locales";
+    english=prepReadJson(locales/"en-US.json");
+    Str preferred;
+    auto cfg=prepReadJson(data/"profile"/"launcher.json");
+    if(cfg.contains("language")&&cfg["language"].is_string())preferred=cfg["language"].get<Str>();
+    if(preferred.empty()){
+        int count=0;
+        auto list=SDL_GetPreferredLocales(&count);
+        if(list&&count>0){
+            Str code=list[0]->language?list[0]->language:"";
+            Str country=list[0]->country?list[0]->country:"";
+            Str full=country.empty()?code:code+"-"+country;
+            std::error_code ec;
+            if(!code.empty()&&fs::exists(locales/(full+".json"),ec))preferred=full;
+            else if(code=="pt"&&fs::exists(locales/"pt-BR.json",ec))preferred="pt-BR";
+            else if(!code.empty()){
+                for(auto& entry:fs::directory_iterator(locales,ec)){
+                    const auto stem=entry.path().stem().string();
+                    if(entry.path().extension()==".json"&&stem.starts_with(code+"-")){preferred=stem;break;}
+                }
+            }
+        }
+        SDL_free(list);
+    }
+    if(preferred.empty())preferred="en-US";
+    auto chosen=prepReadJson(locales/(preferred+".json"));
+    return chosen.empty()?english:chosen;
+}
+static const char* prepText(const json& lang,const json& english,const char* key){
+    if(lang.contains(key)&&lang[key].is_string())return lang[key].get_ref<const Str&>().c_str();
+    if(english.contains(key)&&english[key].is_string())return english[key].get_ref<const Str&>().c_str();
+    return key;
+}
+static const char* prepPhaseKey(int phase,const Str& detail){
+    switch(phase){
+    case 1:return "setupStepBin";
+    case 2:return detail=="download"?"setupStepDownload":"setupStepPatch";
+    case 3:return "setupStepJp";
+    case 4:return "setupStepEn";
+    case 5:return "setupStepCompileJp";
+    case 6:return "setupStepCompileEn";
+    case 7:return "setupStepReady";
+    default:return "setupStarting";
+    }
+}
+static const char* prepDetailKey(const Str& detail){
+    if(detail=="iso")return "setupDetailImage";
+    if(detail=="hash")return "setupDetailHash";
+    if(detail=="save")return "setupDetailSave";
+    if(detail=="manifest")return "setupDetailManifest";
+    if(detail=="analyze")return "setupDetailAnalyze";
+    if(detail=="source")return "setupDetailSource";
+    if(detail=="translate")return "setupDetailTranslate";
+    return "";
+}
+// Runs the first-run preparation while showing a responsive progress window.
+// Called from host.cpp before setup(); returns an empty path if the setup failed
+// (the error screen stays until the player closes it) or no game was chosen.
+fs::path launchPreparation(InstallRequest request,const fs::path& base,InstallProgress& progress){
+    json english,prepLang=prepLoadLocale(base,request.data,english);
+    auto T=[&](const char* key){return prepText(prepLang,english,key);};
+    SDL_Window* win=nullptr;
+    SDL_Renderer* renderer=nullptr;
+    auto cleanup=[&](){
+        if(GetCurrentContext()){
+            if(GetIO().BackendRendererUserData)ImGui_ImplSDLRenderer3_Shutdown();
+            if(GetIO().BackendPlatformUserData)ImGui_ImplSDL3_Shutdown();
+            DestroyContext();
+        }
+        if(renderer)SDL_DestroyRenderer(renderer);
+        if(win)SDL_DestroyWindow(win);
+        renderer=nullptr;win=nullptr;
+        SDL_Quit();
+    };
+    try{
+        if(!SDL_Init(SDL_INIT_VIDEO))throw std::runtime_error(SDL_GetError());
+        win=SDL_CreateWindow("London Seirei Tanteidan Recompiled",800,540,SDL_WINDOW_RESIZABLE);
+        if(!win)throw std::runtime_error(SDL_GetError());
+        SDL_SetWindowMinimumSize(win,560,400);
+        SDL_SetWindowPosition(win,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED);
+        renderer=SDL_CreateRenderer(win,nullptr);
+        if(!renderer)throw std::runtime_error(SDL_GetError());
+        SDL_SetRenderVSync(renderer,1);
+        CreateContext();
+        auto& io=GetIO();
+        io.IniFilename=nullptr;
+        io.ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard;
+        bool first=true;
+        std::vector<fs::path> fonts;
+        fonts.push_back(base/"assets/fonts/ui.ttf");
+        for(const char* name:{"C:/Windows/Fonts/segoeui.ttf",
+                               "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                               "/usr/share/fonts/TTF/DejaVuSans.ttf",
+                               "C:/Windows/Fonts/msyh.ttc","C:/Windows/Fonts/msgothic.ttc",
+                               "C:/Windows/Fonts/malgun.ttf","/system/fonts/Roboto-Regular.ttf",
+                               "/system/fonts/NotoSansCJK-Regular.ttc",
+                               "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                               "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc"}){
+            fonts.emplace_back(name);
+        }
+        for(const auto& font:fonts){
+            std::error_code ec;
+            if(!fs::exists(font,ec))continue;
+            ImFontConfig fc;fc.MergeMode=!first;
+            auto name=font.u8string();
+            if(io.Fonts->AddFontFromFileTTF((const char*)name.c_str(),20,&fc))first=false;
+        }
+        auto& style=GetStyle();
+        style.FrameRounding=6;style.WindowRounding=0;style.FramePadding={12,8};style.ItemSpacing={10,9};
+        auto c=style.Colors;
+        c[ImGuiCol_WindowBg]=c[ImGuiCol_PopupBg]={.06f,.13f,.11f,1};
+        c[ImGuiCol_Text]={.98f,.93f,.81f,1};
+        c[ImGuiCol_TextDisabled]={.69f,.73f,.65f,1};
+        c[ImGuiCol_Button]=c[ImGuiCol_FrameBg]={.12f,.235f,.19f,1};
+        c[ImGuiCol_ButtonHovered]=c[ImGuiCol_FrameBgHovered]={.2f,.38f,.295f,1};
+        c[ImGuiCol_ButtonActive]=c[ImGuiCol_FrameBgActive]={.17f,.32f,.25f,1};
+        c[ImGuiCol_Separator]=c[ImGuiCol_Border]={.64f,.51f,.32f,.46f};
+        if(!ImGui_ImplSDL3_InitForSDLRenderer(win,renderer)||!ImGui_ImplSDLRenderer3_Init(renderer))
+            throw std::runtime_error("ImGui initialization failed");
+    }catch(...){
+        cleanup();
+        throw;
+    }
+    std::atomic<bool> done{false};
+    std::exception_ptr failure;
+    fs::path result;
+    std::thread worker([&]{
+        try{result=runInstall(request,base,&progress);}
+        catch(...){failure=std::current_exception();}
+        done.store(true,std::memory_order_release);
+    });
+    Str capturePrefix;
+    if(const char* env=SDL_getenv("LONDON_SETUP_CAPTURE"))capturePrefix=env;
+    bool running=true,joined=false,failed=false,errorReady=false,capturedError=false;
+    bool capturedPhase[8]{};
+    Str errorMessage;
+    double successAt=-1.0,closeNoticeUntil=0.0;
+    const auto started=std::chrono::steady_clock::now();
+    auto capture=[&](const Str& suffix){
+        if(capturePrefix.empty())return;
+        auto* surface=SDL_RenderReadPixels(renderer,nullptr);
+        if(surface){
+            SDL_SaveBMP(surface,(capturePrefix+suffix+".bmp").c_str());
+            SDL_DestroySurface(surface);
+        }
+    };
+    Uint64 next=SDL_GetTicksNS();
+    while(running){
+        SDL_Event event;
+        while(SDL_PollEvent(&event)){
+            ImGui_ImplSDL3_ProcessEvent(&event);
+            if(event.type==SDL_EVENT_QUIT){
+                if(errorReady)running=false;
+                else closeNoticeUntil=GetTime()+3.0;
+            }
+            if(errorReady&&event.type==SDL_EVENT_KEY_DOWN&&!event.key.repeat&&
+               (event.key.key==SDLK_ESCAPE||event.key.key==SDLK_RETURN||event.key.key==SDLK_KP_ENTER))
+                running=false;
+        }
+        if(done.load(std::memory_order_acquire)&&!joined){
+            worker.join();joined=true;
+            if(failure){
+                try{std::rethrow_exception(failure);}
+                catch(const std::exception& ex){errorMessage=ex.what();}
+                catch(...){errorMessage="Unknown error";}
+                std::cerr<<errorMessage<<"\n";
+                failed=true;errorReady=true;
+            }
+        }
+        float value=0.0f;int phase=0;Str detail,logPath;
+        progress.snapshot(value,phase,detail,logPath);
+        value=std::clamp(value,0.0f,1.0f);
+        double elapsed=std::chrono::duration<double>(std::chrono::steady_clock::now()-started).count();
+        if(!failed&&done.load(std::memory_order_acquire)&&successAt<0.0)successAt=elapsed;
+        if(!failed&&successAt>=0.0&&elapsed-successAt>0.45)running=false;
+
+        ImGui_ImplSDLRenderer3_NewFrame();ImGui_ImplSDL3_NewFrame();NewFrame();
+        auto dim=GetIO().DisplaySize;
+        SetNextWindowPos({0,0});
+        SetNextWindowSize(dim);
+        Begin("##preparation",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoSavedSettings|
+              ImGuiWindowFlags_NoMove);
+        const float width=std::min(620.f,std::max(380.f,dim.x-64.f));
+        SetCursorPos({(dim.x-width)/2.f,std::max(28.f,dim.y*0.12f)});
+        BeginChild("##prepContent",{width,std::max(220.f,dim.y-56.f)});
+        const ImVec4 gold{1,.77f,.44f,1};
+        const ImVec4 red{1,.55f,.45f,1};
+        PushFont(nullptr,26);TextColored(gold,"London Seirei Tanteidan");PopFont();
+        TextDisabled("R E C O M P I L E D");
+        Separator();
+        if(!errorReady){
+            TextWrapped("%s",T("setupSubtitle"));
+            Spacing();
+            Str label=T(prepPhaseKey(phase,detail));
+            if(!done.load(std::memory_order_acquire)&&phase<7){
+                while(!label.empty()&&label.back()=='.')label.pop_back();
+                int dots=1+int(fmod(float(GetTime())*2.0f,3.0f));
+                label.append(size_t(dots),'.');
+            }
+            PushFont(nullptr,22);
+            TextColored(gold,"%s",label.c_str());
+            PopFont();
+            int step=std::clamp(phase,1,6);
+            if(phase<7){
+                TextDisabled(T("setupStepCounter"),step);
+                const char* detailKey=prepDetailKey(detail);
+                if(detailKey[0]){
+                    SameLine();TextDisabled("  ·  ");SameLine();
+                    TextDisabled("%s",T(detailKey));
+                }
+            }
+            Spacing();
+            {
+                auto* draw=GetWindowDrawList();
+                ImVec2 p=GetCursorScreenPos();
+                float w=GetContentRegionAvail().x,h=28.f;
+                draw->AddRectFilled(p,{p.x+w,p.y+h},IM_COL32(22,44,36,255),7.f);
+                float fill=w*value;
+                if(fill>0)draw->AddRectFilled(p,{p.x+fill,p.y+h},IM_COL32(232,186,110,255),7.f);
+                if(!done.load(std::memory_order_acquire)||phase<7){
+                    float t=float(fmod(GetTime()*0.55,1.0));
+                    float shimmer=std::max(52.f,w*0.12f);
+                    float x=p.x+t*(w+shimmer)-shimmer;
+                    draw->PushClipRect(p,{p.x+w,p.y+h},true);
+                    draw->AddRectFilled({std::max(p.x,x),p.y+4.f},{std::min(p.x+w,x+shimmer),p.y+h-4.f},
+                        IM_COL32(255,255,255,48),4.f);
+                    draw->PopClipRect();
+                }
+                draw->AddRect(p,{p.x+w,p.y+h},IM_COL32(163,130,82,140),7.f);
+                char pct[32];
+                snprintf(pct,sizeof(pct),"%.0f%%",value*100.f);
+                ImVec2 ts=CalcTextSize(pct);
+                draw->AddText({p.x+(w-ts.x)/2.f,p.y+(h-ts.y)/2.f},IM_COL32(255,252,240,255),pct);
+                Dummy({w,h});
+            }
+            Spacing();
+            int seconds=int(elapsed);
+            TextDisabled("%s  %02d:%02d",T("setupElapsed"),seconds/60,seconds%60);
+            if(phase>=5&&phase<=6){
+                Spacing();
+                TextWrapped("%s",T("setupCompileHint"));
+            }
+            if(GetTime()<closeNoticeUntil){
+                Spacing();
+                TextColored(gold,"%s",T("setupWaitClose"));
+            }
+        }else{
+            PushFont(nullptr,22);
+            TextColored(red,"%s",T("setupErrorTitle"));
+            PopFont();
+            Spacing();
+            Str friendly;
+            if(errorMessage.find("Native build failed")!=Str::npos)friendly=T("setupErrorBuild");
+            else if(errorMessage.find("Invalid Japanese BIN")!=Str::npos)friendly=T("setupErrorBin");
+            else if(errorMessage.find("Cabal")!=Str::npos)friendly=T("setupErrorPatch");
+            else if(errorMessage.find("compiler")!=Str::npos||errorMessage.find("Zig")!=Str::npos)
+                friendly=T("setupErrorCompiler");
+            else if(errorMessage.find("runtime source")!=Str::npos||errorMessage.find("archive")!=Str::npos)
+                friendly=T("setupErrorPackage");
+            else friendly=T("setupErrorGeneric");
+            TextWrapped("%s",friendly.c_str());
+            Spacing();
+            if(!logPath.empty()){
+                TextColored(gold,"%s",T("setupErrorLog"));
+                TextWrapped("%s",logPath.c_str());
+                if(SmallButton(T("setupErrorCopy")))SDL_SetClipboardText(logPath.c_str());
+            }
+            Spacing();
+            TextDisabled("%s",T("setupErrorDetails"));
+            TextWrapped("%s",errorMessage.c_str());
+            Spacing();
+            if(Button(T("setupErrorClose"),{-1,36}))running=false;
+        }
+        EndChild();End();Render();
+        ImGui_ImplSDLRenderer3_RenderDrawData(GetDrawData(),renderer);
+        if(!capturePrefix.empty()){
+            if(!errorReady&&phase>=1&&phase<=7&&!capturedPhase[phase]){
+                capturedPhase[phase]=true;
+                capture("-phase"+std::to_string(phase));
+            }
+            if(errorReady&&!capturedError){
+                capturedError=true;
+                capture("-error");
+            }
+        }
+        SDL_RenderPresent(renderer);
+        if(errorReady&&capturedError&&!capturePrefix.empty())running=false;
+        next+=1000000000ull/60;
+        auto now=SDL_GetTicksNS();
+        if(next>now)SDL_DelayPrecise(next-now);
+        else if(now-next>33333334)next=now;
+    }
+    if(worker.joinable())worker.join();
+    cleanup();
+    return failed?fs::path{}:result;
+}
+#endif
 #ifdef _WIN32
 #define LONDON_EXPORT __declspec(dllexport)
 #else

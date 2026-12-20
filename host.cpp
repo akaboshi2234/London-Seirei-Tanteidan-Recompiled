@@ -4,6 +4,7 @@
 #include <SDL3/SDL_main.h>
 #include "json.hpp"
 #include "picosha2.h"
+#include "install.h"
 #include <array>
 #include <future>
 #include <atomic>
@@ -74,7 +75,6 @@ static const S magic="LSTR\1SLPS01787";
 static constexpr size_t sectors=116378;
 static fs::path root,base,local,runtimeDir;
 #ifdef LONDON_PORTABLE
-extern fs::path installGame(int,char**,const fs::path&,fs::path&,bool&);
 static fs::path portableData;
 static fs::path japanDisc(){return runtimeDir/"original.iso";}
 #else
@@ -1208,9 +1208,10 @@ static void packagesLoad(){
 }
 // Match the existing JP-keyed subtitles to Cabal records without switching
 // the game's font, executable or resident menu data at a scene boundary.
-static const std::map<S,S>& englishCaptionKeys(){
+static bool ptRecord(const B* p){return p[0]==0xa2 && p[1]<=4;}
+static const std::set<std::pair<S,S>>& englishCaptionKeys(){
     static const auto keys=[]{
-        std::map<S,S> result;
+        std::set<std::pair<S,S>> result;
         if(ptLines.empty()||!fs::is_regular_file(japanDisc()))return result;
         auto& jp=module(false);
         auto& en=module(true);
@@ -1221,14 +1222,14 @@ static const std::map<S,S>& englishCaptionKeys(){
             auto a=jp.read(lba,(size+2047)/2048),b=en.read(lba,(size+2047)/2048);
             for(size_t i=0;i+12<=size;++i){
                 auto src=(const B*)a.data()+i;
-                if(src[0]!=0xa2||src[1]>1)continue;
+                if(!ptRecord(src))continue;
                 U n=word(src+4)&65535;
                 if(n<4||n>2048||i+n+12>size||src[10+n]||src[11+n]!=10)continue;
                 if(b.compare(i,2,a,i,2)||b.compare(i+4,2,a,i+4,2))continue;
                 auto id=hexDigest(a.substr(i+10,n));
                 if(!ptLines.contains(id))continue;
-                auto [it,added]=result.emplace(hexDigest(b.substr(i+10,n)),id);
-                if(!added&&it->second!=id)it->second.clear();
+                // Distinct JP choices can share the very same English Yes/No.
+                result.emplace(hexDigest(b.substr(i+10,n)),id);
             }
         }
         return result;
@@ -1241,7 +1242,7 @@ static S dialogue(const Game& current){
     int end=word(ram+0xaa8d8)&0x1fffff;
     if(end<12||(!current.english&&(ram[end-2]!=0||ram[end-1]!=10)))return "";
     for(int a=end-12;a>=std::max(0,end-2060);a-=2){
-        if(ram[a]==0xa2&&ram[a+1]<2&&a+12+int(word(ram+a+4)&65535)==end)
+        if(ptRecord(ram+a)&&a+12+int(word(ram+a+4)&65535)==end)
             return S((char*)ram+a+10,end-a-12);
     }
     return "";
@@ -1324,7 +1325,7 @@ static PtDialogueBlock ptActiveDialogueBlock(const Game& g){
     size_t limit=std::min<size_t>(2060,end-12);
     for(size_t back=0;back<=limit;back+=2){
         size_t a=end-12-back;
-        if(ram[a]==0xa2&&ram[a+1]<2){
+        if(ptRecord(ram+a)){
             U size=word(ram+a+4)&0xffff;
             if(size>=2&&size<=2048&&a+12+size==end)
                 return {true,a,a+10,size};
@@ -1341,7 +1342,7 @@ static bool ptBuildDynamicActiveBlock(Game& g){
     S decoded=ptDecodeEnglish(g.cpu,U(blk.text),U(blk.size));
     const PtDynamicEntry* match=nullptr;
     for(const auto& e:ptPkg.dynamicEntries)
-        if(e.enTemplate==decoded){match=&e;break;}
+        if(!e.enTemplate.empty()&&e.enTemplate==decoded){match=&e;break;}
     if(!match)return false;
     S playerName=decodePlayerName(g.cpu);
     S outText,outData; bool usedFb=false,ok=false;
@@ -1370,7 +1371,7 @@ static bool patchEnglishDialogue(Game& g){
             if(memcmp(ram+at,pat.data(),plen)!=0){p=at+1;continue;}
             if(at>=10){
                 size_t h=at-10;
-                if(ram[h]==0xa2&&ram[h+1]<2){
+                if(ptRecord(ram+h)){
                     U size=word(ram+h+4)&0xffff;
                     if(size>=plen&&size>=e.pt.size()+1&&size==(U)e.blockSize&&h+12+size<=0x200000){
                         bool pad=true;
@@ -1405,7 +1406,7 @@ static bool patchEnglishDialogue(Game& g){
             if(memcmp(ram+at,pat.data(),plen)!=0){p=at+1;continue;}
             if(at>=10){
                 size_t h=at-10;
-                if(ram[h]==0xa2&&ram[h+1]<2){
+                if(ptRecord(ram+h)){
                     U size=word(ram+h+4)&0xffff;
                     if(size>=plen&&size>=e.ptTemplate.size()+1&&size==(U)e.blockSize&&h+12+size<=0x200000){
                         bool pad=true;
@@ -1573,7 +1574,7 @@ static bool campaignTexture(const S& key,B* dst){
         }
     };
     switch(id){
-    case 0:tile(27,19,26,31,7,31,1);tile(27,0,26,18,7,15,1);break;
+    case 0:tile(27,19,26,31,7,31,0);tile(27,0,26,18,7,15,0);break;
     case 1:tile(0,24,32,34,1,28,0);tile(0,0,25,22,6,11,1);break;
     case 2:tile(0,0,24,38,8,24,1);break;
     case 3:tile(0,42,35,44,1,18,2);tile(0,0,21,20,9,1,2);break;
@@ -1863,7 +1864,7 @@ static void testPortuguese(){
     portuguese=true;
     for(size_t i=0;i+12<=data.size() && matched.size()<ptLines.size();++i){
         auto src=reinterpret_cast<const B*>(data.data()+i);
-        if(src[0]!=0xa2||src[1]>1)continue;
+        if(!ptRecord(src))continue;
         U size=word(src+4)&65535;
         if(size>2048||i+12+size>data.size()||src[size+10]!=0||src[size+11]!=10)continue;
         auto id=hexDigest(data.substr(i+10,size));
@@ -2012,8 +2013,23 @@ int main(int argc,char** argv){
         bool direct=false;
 #ifdef LONDON_PORTABLE
         base=fs::u8path(SDL_GetBasePath());
-        runtimeDir=installGame(argc,argv,base,portableData,direct);
-        if(runtimeDir.empty())return 0;
+        InstallRequest request=parseInstallArgs(argc,argv,base);
+        portableData=request.data;
+        direct=request.direct;
+        const bool headless=request.headless||request.direct||smoke||option=="--prepare";
+        if(headless){
+            runtimeDir=runInstall(request,base,nullptr);
+        }else if(runtimeReady(request.data)&&request.game.empty()){
+            runtimeDir=request.data/"runtime-v3";
+        }else{
+            if(request.game.empty()){
+                request.game=chooseGameFile();
+                if(request.game.empty())return 0;
+            }
+            InstallProgress progress;
+            runtimeDir=launchPreparation(request,base,progress);
+            if(runtimeDir.empty())return 0;
+        }
         if(option=="--prepare"){
 #ifdef _WIN32
             launcherArt(true,nullptr);

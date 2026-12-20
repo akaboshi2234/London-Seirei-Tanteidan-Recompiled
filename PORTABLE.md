@@ -1,8 +1,9 @@
 # London Seirei Tanteidan Recompiled | Windows x64
 
 Extract the entire ZIP into a short, writable path. Open LondonRecompiled.exe
-and select your clean Japanese SLPS-01787 BIN. Keep the console open until
-setup finishes. The first run builds both editions locally and can take several
+and select your clean Japanese SLPS-01787 BIN. A preparation window shows the
+current step and progress while setup runs. Keep the window open until setup
+finishes. The first run builds both editions locally and can take several
 minutes. Subsequent launches use the prepared files. No Python, system compiler
 or administrator access is needed.
 
@@ -14,8 +15,9 @@ The Brazilian Portuguese translation is incomplete and is not included.
 RecompLauncher Easy Setup uses the same executable and opens the game directly.
 Use Escape to return to the menu. Standalone play opens the menu first.
 Back up recompdata/profile before moving or updating. Keep all of recompdata
-private. Never distribute it. Failed builds can leave setup-* folders with
-diagnostics in compile.log. To force a rebuild, close the game and move
+private. Never distribute it. Failed builds show the compile.log path in the
+preparation window and can leave setup-* folders with diagnostics in compile.log.
+To force a rebuild, close the game and move
 runtime-v3 out of recompdata, keeping profile in place.
 
 Includes Zig 0.13.0 for local compilation. See tools/zig/LICENSE and the

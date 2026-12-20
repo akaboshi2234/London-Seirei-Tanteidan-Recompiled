@@ -52,7 +52,10 @@ modules; the packaging script rejects them.
 
 A file dialog asks for your unmodified Japanese **SLPS-01787** BIN (SHA-256
 `c0924299959a03393bab8d0aa986456135a098d9b3a402ba8a9347cdcc1eab5f`,
-273,721,056 bytes). The launcher then:
+273,721,056 bytes). A preparation window then shows the current step and an
+advancing progress bar while setup runs; keep it open until it finishes. If
+setup fails, the window shows a readable message and the `compile.log` path.
+The launcher then:
 
 1. Accepts `english.xdelta` beside the executable, or downloads the Cabal
    Translations 1.2.2 patch (SHA-256
