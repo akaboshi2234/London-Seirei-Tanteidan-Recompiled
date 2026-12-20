@@ -1,4 +1,4 @@
-    // Presets change presentation only. Keep the last manual combination separate.
+    // Presets include display and gameplay settings. Keep the last manual combination separate.
     enum ViewMode { Manual, Classic, Modern };
     ViewMode viewMode=Manual;
     json manualView=json::object();
@@ -6,13 +6,22 @@
     bool touchOn=true,useTouchSize=false,useTouchAlpha=false,useTouchY=false;
 
     json picture()const{
-        return {{"vsync",vsync},{"aspect",aspect},{"crt",crt},{"crtStrength",crtStrength}};
+        return {{"xpBonus",xpBonus},{"encounterRate",encounterRate},{"vsync",vsync},{"aspect",aspect},{"crt",crt},{"crtStrength",crtStrength}};
     }
     void loadPicture(const json& data){
+        xpBonus=data.value("xpBonus",xpBonus);
+        encounterRate=data.value("encounterRate",encounterRate);
+        if(xpBonus<0||xpBonus>3)xpBonus=0;
+        if(encounterRate<0||encounterRate>2)encounterRate=0;
         vsync=data.value("vsync",true);
-        aspect=std::clamp(data.value("aspect",0),0,4);
+        aspect=std::clamp(data.value("aspect",4),0,4);
         crt=data.value("crt",false);
         crtStrength=std::clamp(data.value("crtStrength",25),0,100);
+    }
+    void applyPreset(ViewMode preset){
+        aspect=preset==Modern?4:0;
+        xpBonus=preset==Modern?2:0;
+        encounterRate=preset==Modern?1:0;
     }
     void syncView(){
         SDL_SetRenderVSync(renderer,vsync?1:0);
@@ -28,7 +37,7 @@
         if(next==Manual)loadPicture(manualView);
         else{
             vsync=true;
-            aspect=next==Modern?4:0;
+            applyPreset(next);
             crt=false;
             crtStrength=25;
         }
@@ -56,6 +65,7 @@
             }
         }
         TextWrapped("%s",tr(viewMode==Classic?"classicHint":viewMode==Modern?"modernHint":"manualHint"));
+        if(viewMode==Modern)TextWrapped("%s 2x   /   %s 50%%",tr("xpReward"),tr("encounterRate"));
         Spacing();
     }
     bool optionalPercent(const char* key,bool& enabled,int& value,int low,int high){
@@ -77,16 +87,19 @@
         auto shared=state["slots"];
         auto check=[](bool ok){if(!ok)throw std::runtime_error("Quick setup regression");};
         selectView(Manual);
-        aspect=3;crt=true;crtStrength=48;
+        aspect=3;crt=true;crtStrength=48;xpBonus=3;encounterRate=2;
         editPicture();
         auto customView=picture();
         selectView(Classic);
-        check(aspect==0&&!crt);
+        check(aspect==0&&!crt&&xpBonus==0&&encounterRate==0);
         selectView(Modern);
-        check(aspect==4&&!crt);
+        check(aspect==4&&!crt&&xpBonus==2&&encounterRate==1);
         auto modern=picture();
         check(command("init"));
-        cfg=state["config"];readDisplay();
+        cfg=state["config"];
+        check(cfg["xpBonus"]==2&&cfg["encounterRate"]==1);
+        cfg.erase("xpBonus");cfg.erase("encounterRate");
+        xpBonus=encounterRate=0;readDisplay();
         check(viewMode==Modern && picture()==modern);
         selectView(Manual);
         check(picture()==customView);

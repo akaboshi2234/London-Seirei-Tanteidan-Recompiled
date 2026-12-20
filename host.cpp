@@ -17,6 +17,9 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <optional>
+#include <algorithm>
+#include <limits>
 #include <vector>
 namespace fs=std::filesystem;
 using J=nlohmann::json;
@@ -67,7 +70,14 @@ static const S exeHash[]={"c70ea26073b099d11469ef49ce88538d687e97ddaf8f8abd11627
 static const S abi="79855959f9879327facaf24985b64773806234bd955f11c1f48ed8ffa11ae697";
 static const S magic="LSTR\1SLPS01787";
 static constexpr size_t sectors=116378;
-static fs::path root,base,local;
+static fs::path root,base,local,runtimeDir;
+#ifdef LONDON_PORTABLE
+extern fs::path installGame(int,char**,const fs::path&,fs::path&,bool&);
+static fs::path portableData;
+static fs::path japanDisc(){return runtimeDir/"original.iso";}
+#else
+static fs::path japanDisc(){return root/"disc.iso";}
+#endif
 static bool smoke=false;
 static U word(const void* p){U n;memcpy(&n,p,4);return n;}
 static void put(void* p,U n){memcpy(p,&n,4);}
@@ -90,24 +100,30 @@ struct Cpu{
     void resume(U result){r[2]=result;pc=r[31];next=pc+4;}
 };
 static_assert(sizeof(Cpu)==3676196 && offsetof(Cpu,pad)==3148164 && offsetof(Cpu,hook)==2098368);
+static_assert(offsetof(Cpu,ram)==160 && alignof(Cpu)>=4 && alignof(U)==4);
+static U xpOption=0,encounterOption=0;
 struct Module{
+    void (*gameplayOptions)(U,U)=nullptr;
     SDL_SharedObject* obj=nullptr;
     int (*execute)(Cpu*,U,U)=nullptr;
     void (*audio)(Cpu*,short*)=nullptr;
     void (*rgb)(Cpu*,B*)=nullptr;
     void (*viewBegin)(Cpu*,int)=nullptr;
     int (*viewRgb)(Cpu*,B*,int)=nullptr;
+    void (*ptbrConfigureCodes)(const B*,const B*)=nullptr;
+    void (*ptbrConfigureRanges)(const U*,const U*,int)=nullptr;
+    void (*ptbrConfigureGlyphs)(const U*,const unsigned short*,int)=nullptr;
     S exe;
     J files;
     std::ifstream disc;
     void open(bool en){
         if(execute)return;
-        auto folder=base/"generated";
+        auto folder=runtimeDir/"generated";
         if(en)folder/="english";
         exe=readFile(folder/(exeHash[en]+".exe"));
         require(hexDigest(exe)==exeHash[en],"Invalid game executable");
         files=readJson(folder/"disc.json").at("files");
-        fs::path image=en?folder/"disc.iso":root/"disc.iso";
+        fs::path image=en?folder/"disc.iso":japanDisc();
         require(fs::file_size(image)==sectors*2048,"Unexpected disc size");
         disc.open(image,std::ios::binary);
         require(bool(disc),"Disc unavailable");
@@ -119,7 +135,7 @@ struct Module{
         require(picosha2::get_hash_hex_string(hash)==isoHash[en],"Invalid disc SHA-256");
         disc.clear();
 #ifdef _WIN32
-        S lib=utf(base/(en?"program_en.dll":"program.dll"));
+        S lib=utf(runtimeDir/(en?"program_en.dll":"program.dll"));
 #elif defined(__ANDROID__)
         S lib=en?"libprogram_en.so":"libprogram.so";
 #else
@@ -134,8 +150,14 @@ struct Module{
         viewBegin=(decltype(viewBegin))SDL_LoadFunction(obj,"view_begin");
         viewRgb=(decltype(viewRgb))SDL_LoadFunction(obj,"view_rgb");
         require(viewBegin&&viewRgb,"Rebuild both game modules for native aspect ratios");
+        ptbrConfigureCodes=(decltype(ptbrConfigureCodes))SDL_LoadFunction(obj,"ptbr_configure_codes");
+        ptbrConfigureRanges=(decltype(ptbrConfigureRanges))SDL_LoadFunction(obj,"ptbr_configure_ranges");
+        ptbrConfigureGlyphs=(decltype(ptbrConfigureGlyphs))SDL_LoadFunction(obj,"ptbr_configure_glyphs");
         execute=(decltype(execute))SDL_LoadFunction(obj,"execute");
         require(audio&&rgb&&execute,"Missing runtime exports");
+        gameplayOptions=(decltype(gameplayOptions))SDL_LoadFunction(obj,"gameplay_options");
+        require(gameplayOptions,"Rebuild both game modules for gameplay settings");
+        gameplayOptions(xpOption,encounterOption);
     }
     S read(U sector,U n){
         require(n<=1024 && uint64_t(sector)+n<=sectors,"CD range");
@@ -147,6 +169,17 @@ struct Module{
     ~Module(){if(obj)SDL_UnloadObject(obj);}
 };
 static std::unique_ptr<Module> modules[2];
+static void applyGameplayOptions(const J& settings){
+    auto option=[&](const char* name,int max){
+        auto it=settings.find(name);
+        if(it==settings.end()||!it->is_number_integer())return 0;
+        int n=it->get<int>();
+        return n>=0&&n<=max?n:0;
+    };
+    xpOption=option("xpBonus",3);
+    encounterOption=option("encounterRate",2);
+    for(auto& item:modules)if(item)item->gameplayOptions(xpOption,encounterOption);
+}
 static Module& module(bool en){
     if(!modules[en]){
         auto item=std::make_unique<Module>();
@@ -183,9 +216,9 @@ struct Slot{
 static std::vector<Slot> slots;
 static bool requested=false,portuguese=false;
 static bool englishAvailable(){
-    auto dir=base/"generated/english";
+    auto dir=runtimeDir/"generated/english";
 #ifdef _WIN32
-    if(!fs::is_regular_file(base/"program_en.dll"))return false;
+    if(!fs::is_regular_file(runtimeDir/"program_en.dll"))return false;
 #elif !defined(__ANDROID__)
     if(!fs::is_regular_file(base/"libprogram_en.so"))return false;
 #endif
@@ -193,22 +226,548 @@ static bool englishAvailable(){
         && fs::is_regular_file(dir/"disc.iso") && fs::file_size(dir/"disc.iso")==sectors*2048;
 }
 static bool useEnglish(const S& choice,const S& system,bool hasPortuguese){
-    if(choice=="en")return true;
-    if(choice=="ja"||(choice=="pt-BR"&&hasPortuguese))return false;
+    if(choice=="en"||(choice=="pt-BR"&&hasPortuguese))return true;
+    if(choice=="ja")return false;
     return system!="ja";
 }
+// ---------------------------------------------------------------------------
+// pt-BR external translation package (manifest-driven, portable JSON package).
+// The English edition is the base; the package only adds text/glyphs in RAM.
+// ---------------------------------------------------------------------------
+static constexpr U kPtNameRam=0xab1c0;          // 8 cells x 16-bit, EN: 0x07XX (XX=ASCII)
+static constexpr U kPtWidthTableRam=0x134f20;   // 224 bytes, code 0x20..0xFF
+static constexpr U kPtFntRam=0x133e20;          // 12x12 glyph atlas bands of 21
+static constexpr U kPtCodeTableRam=0x131e18;    // 1830 x 16-bit code -> glyph slot
+static constexpr size_t kPtCodeTableCount=1830;
+static constexpr U kPtTokenBaseRam=0x135000;    // FNT offset 0x11e0: token tables p=0x10..
+static constexpr U kPtDlgOpcode=0xaa82c;
+static constexpr U kPtDlgEndPtr=0xaa8d8;
+static constexpr U kPtParserStateRam=0x13c23c;  // overlay text-parser state byte
+static constexpr size_t kPtNameCells=8;
+static constexpr int kPtMaxLinesWidthDefault=280;
+
+struct PtGlyph {
+    unsigned cp=0, code=0, baseChar=0;
+    int baseWidth=0, slot=0;
+    unsigned short rows[12]{};
+};
+struct PtStaticEntry {
+    S id, context, ptUtf8;
+    std::vector<B> raw;
+    S pt;                 // encoded + compressed bytes (may contain 0x81..0xFF tokens)
+    int blockSize=0;
+};
+struct PtDynamicEntry {
+    S id, enTemplate, ptbrTemplate, fallbackPt;
+    std::vector<B> rawTemplate;
+    S ptTemplate; // pre-wrapped PT bytes using 0x0F as the runtime name token
+    int blockSize=0;
+};
+struct PtPackage {
+    bool loaded=false;
+    J manifest=J::object();
+    S manifestVersion;
+    int maxLineWidth=kPtMaxLinesWidthDefault;
+    std::vector<PtGlyph> glyphs;
+    std::map<unsigned,unsigned> accentByCp;
+    std::set<B> reservedAccentPrintable;
+    std::map<unsigned,S> ligatures;
+    std::vector<std::pair<B,S>> ligTokens;
+    std::vector<unsigned> baseWidths; // optional fallback from widths_134f20.json
+    std::vector<PtStaticEntry> staticEntries;
+    std::vector<PtDynamicEntry> dynamicEntries;
+    int menuEntries=0,itemEntries=0,battleEntries=0;
+};
+static PtPackage ptPkg;
 static J ptLines=J::object();
+
+static bool ptHexDecode(const S& hx,std::vector<B>& out){
+    if(hx.size()%2)return false;
+    out.clear(); out.reserve(hx.size()/2);
+    for(size_t i=0;i<hx.size();i+=2){
+        auto hv=[](char c)->int{
+            if(c>='0'&&c<='9')return c-'0';
+            if(c>='a'&&c<='f')return c-'a'+10;
+            if(c>='A'&&c<='F')return c-'A'+10;
+            return -1;
+        };
+        int a=hv(hx[i]),b=hv(hx[i+1]);
+        if(a<0||b<0)return false;
+        out.push_back(B((a<<4)|b));
+    }
+    return true;
+}
+static S ptHexEncode(const std::vector<B>& v){
+    static const char* d="0123456789abcdef";
+    S out; out.resize(v.size()*2);
+    for(size_t i=0;i<v.size();i++){out[2*i]=d[v[i]>>4];out[2*i+1]=d[v[i]&15];}
+    return out;
+}
+static B ptRamByte(const Cpu& cpu,size_t addr){return cpu.ram[addr&0x1fffff];}
+static S ptUtf8FromCp(unsigned cp){
+    S out;
+    if(cp<0x80)out.push_back(char(cp));
+    else if(cp<0x800){out.push_back(char(0xC0|(cp>>6)));out.push_back(char(0x80|(cp&0x3F)));}
+    else if(cp<0x10000){out.push_back(char(0xE0|(cp>>12)));out.push_back(char(0x80|((cp>>6)&0x3F)));out.push_back(char(0x80|(cp&0x3F)));}
+    else{out.push_back(char(0xF0|(cp>>18)));out.push_back(char(0x80|((cp>>12)&0x3F)));out.push_back(char(0x80|((cp>>6)&0x3F)));out.push_back(char(0x80|(cp&0x3F)));}
+    return out;
+}
+static unsigned ptBaseWidth(const Cpu& cpu,unsigned baseCode,B fallback){
+    if(baseCode>=0x20&&baseCode<=0xFF){
+        B w=cpu.ram[kPtWidthTableRam+baseCode-0x20];
+        if(w)return w;
+    }
+    return fallback;
+}
+static int ptGlyphWidth(const Cpu& cpu,B b){
+    if(b==0x0A)return 0;
+    if(b>=0x20)return cpu.ram[kPtWidthTableRam+b-0x20];
+    for(const auto& gl:ptPkg.glyphs)
+        if(gl.code==b)return ptBaseWidth(cpu,gl.baseChar,(B)gl.baseWidth);
+    return 0;
+}
+static S ptDecodeLigatureByte(B b,const std::map<unsigned,S>& lig){
+    auto it=lig.find(b);
+    return it==lig.end()?S{}:it->second;
+}
+static unsigned ptGlyphSlotForCode(const Cpu& cpu,unsigned code){
+    for(size_t i=0;i<kPtCodeTableCount;i++){
+        unsigned v=cpu.ram[kPtCodeTableRam+2*i]|(unsigned(cpu.ram[kPtCodeTableRam+2*i+1])<<8);
+        if(v==code)return unsigned(i);
+    }
+    return unsigned(kPtCodeTableCount);
+}
+static bool ptEncode(const S& in,S& out){
+    out.clear();
+    for(size_t i=0;i<in.size();){
+        unsigned char c=(unsigned char)in[i];
+        unsigned cp=0; size_t adv=1;
+        if(c<0x80){cp=c;adv=1;}
+        else if((c&0xE0)==0xC0&&i+1<in.size()){cp=((c&0x1F)<<6)|((unsigned char)in[i+1]&0x3F);adv=2;}
+        else if((c&0xF0)==0xE0&&i+2<in.size()){cp=((c&0x0F)<<12)|(((unsigned char)in[i+1]&0x3F)<<6)|((unsigned char)in[i+2]&0x3F);adv=3;}
+        else if((c&0xF8)==0xF0&&i+3<in.size()){cp=((c&0x07)<<18)|(((unsigned char)in[i+1]&0x3F)<<12)|(((unsigned char)in[i+2]&0x3F)<<6)|((unsigned char)in[i+3]&0x3F);adv=4;}
+        else return false;
+        i+=adv;
+        if(cp==0x2026){out+="...";continue;}
+        if(cp<0x80){
+            if(cp==0||ptPkg.reservedAccentPrintable.count((B)cp))return false;
+            out.push_back((char)cp);
+            continue;
+        }
+        auto it=ptPkg.accentByCp.find(cp);
+        if(it==ptPkg.accentByCp.end())return false;
+        out.push_back((char)it->second);
+    }
+    return true;
+}
+static S ptCompress(const S& enc){
+    S out; out.reserve(enc.size());
+    size_t i=0;
+    while(i<enc.size()){
+        bool found=false;
+        for(const auto& [code,exp]:ptPkg.ligTokens){
+            if(exp.size()<=enc.size()-i&&enc.compare(i,exp.size(),exp)==0){
+                out.push_back((char)code); i+=exp.size(); found=true; break;
+            }
+        }
+        if(!found){out.push_back(enc[i]);i++;}
+    }
+    return out;
+}
+static S ptDecompressForTest(const S& data){
+    S out;
+    for(unsigned char b:data){
+        if(b==0x0A){out.push_back('\n');continue;}
+        bool mapped=false;
+        for(const auto& g:ptPkg.glyphs)if(g.code==b){out+=ptUtf8FromCp(g.cp);mapped=true;break;}
+        if(mapped)continue;
+        if(b>=0x81||b==0x7F||b==0x80||b==0x60){
+            auto it=ptPkg.ligatures.find(b);
+            if(it!=ptPkg.ligatures.end()){out+=it->second;continue;}
+        }
+        if(b>=0x20)out.push_back((char)b);
+    }
+    return out;
+}
+static S ptReplaceName(const S& tmpl,const S& name){
+    S out; size_t pos=0;
+    while(true){
+        size_t at=tmpl.find("{name}",pos);
+        if(at==S::npos){out+=tmpl.substr(pos);break;}
+        out+=tmpl.substr(pos,at-pos);out+=name;pos=at+6;
+    }
+    return out;
+}
+static S ptSanitizeName(const S& raw){
+    S out;
+    for(unsigned char c:raw){
+        if(out.size()>=kPtNameCells)break;
+        if(c>=0x20&&c<=0x7E&&!strchr("%+;=>\\^{|",c))out.push_back((char)c);
+        else out.push_back('?');
+    }
+    while(!out.empty()&&out.front()==' ')out.erase(out.begin());
+    while(!out.empty()&&out.back()==' ')out.pop_back();
+    return out;
+}
+static S decodePlayerName(const Cpu& cpu){
+    S out;
+    for(size_t i=0;i<kPtNameCells;i++){
+        size_t a=kPtNameRam+2*i;
+        unsigned lo=cpu.ram[a],hi=cpu.ram[a+1];
+        unsigned cell=lo|(hi<<8);
+        if(cell==0)break;
+        // Typed English name table: each cell is 0x07XX, XX = printable ASCII.
+        // (The renderer treats 0x07 as zero-width padding; other encodings are
+        // outside the English edition name entry alphabet.)
+        if(hi<0x20&&lo>=0x20&&lo<=0x7E)out.push_back((char)lo);
+        else out.push_back('?');
+    }
+    return out;
+}
+static int ptTextWidth(const Cpu& cpu,const S& text,bool* ok=nullptr){
+    S enc; bool good=ptEncode(text,enc);
+    if(ok)*ok=good;
+    if(!good)return std::numeric_limits<int>::max();
+    S data=ptCompress(enc);
+    int best=0,cur=0;
+    for(unsigned char b:data){
+        if(b==0x0A){best=std::max(best,cur);cur=0;}
+        else cur+=ptGlyphWidth(cpu,b);
+    }
+    return std::max(best,cur);
+}
+static int ptTextWidthNoCpu(const std::vector<unsigned>& widths,const S& text){
+    S enc;if(!ptEncode(text,enc))return std::numeric_limits<int>::max();
+    S data=ptCompress(enc);
+    int best=0,cur=0;
+    for(unsigned char b:data){
+        if(b==0x0A){best=std::max(best,cur);cur=0;continue;}
+        int w=0;
+        if(b>=0x20)w=widths[b-0x20];
+        else for(const auto& gl:ptPkg.glyphs)if(gl.code==b){w=widths[gl.baseChar-0x20];break;}
+        cur+=w;
+    }
+    return std::max(best,cur);
+}
+static std::vector<S> ptUtf8Chars(const S& s){
+    std::vector<S> out;
+    for(size_t i=0;i<s.size();){
+        unsigned char c=(unsigned char)s[i]; size_t n=1;
+        if((c&0xE0)==0xC0)n=2; else if((c&0xF0)==0xE0)n=3; else if((c&0xF8)==0xF0)n=4;
+        if(i+n>s.size())n=1;
+        out.push_back(s.substr(i,n)); i+=n;
+    }
+    return out;
+}
+static S ptWrapText(const Cpu& cpu,const S& text,int limit){
+    struct Line{std::vector<S> lines;};
+    std::vector<S> out;
+    size_t start=0;
+    while(true){
+        size_t nl=text.find('\n',start);
+        S para=(nl==S::npos)?text.substr(start):text.substr(start,nl-start);
+        std::vector<S> words; size_t p=0;
+        while(p<=para.size()){
+            size_t sp=para.find(' ',p);
+            S w=(sp==S::npos)?para.substr(p):para.substr(p,sp-p);
+            if(!w.empty())words.push_back(w);
+            if(sp==S::npos)break;
+            p=sp+1;
+        }
+        S line;
+        for(const S& word:words){
+            S cand=line.empty()?word:line+" "+word;
+            if(ptTextWidth(cpu,cand)<=limit){line=cand;continue;}
+            if(!line.empty()){out.push_back(line);line.clear();}
+            S chunk;
+            for(const S& ch:ptUtf8Chars(word)){
+                S c2=chunk+ch;
+                if(!chunk.empty()&&ptTextWidth(cpu,c2)>limit){out.push_back(chunk);chunk=ch;}
+                else chunk=c2;
+            }
+            line=chunk;
+        }
+        out.push_back(line);
+        if(nl==S::npos)break;
+        start=nl+1;
+    }
+    S result;
+    for(size_t i=0;i<out.size();i++){
+        if(i)result.push_back('\n');
+        result+=out[i];
+    }
+    return result;
+}
+static bool ptFitDynamic(const Cpu& cpu,const PtDynamicEntry& e,const S& rawName,S& outText,S& outData,bool* usedFallback=nullptr,bool* ok=nullptr){
+    if(ok)*ok=false;
+    if(e.blockSize<2)return false;
+    S clean=ptSanitizeName(rawName);
+    std::vector<std::pair<S,bool>> attempts;
+    if(!clean.empty()){
+        attempts.push_back({clean,false});
+        if(clean.size()>6)attempts.push_back({clean.substr(0,6),false});
+        if(clean.size()>4)attempts.push_back({clean.substr(0,4),false});
+        if(clean.size()>2)attempts.push_back({clean.substr(0,2),false});
+    }
+    S fb=e.fallbackPt.empty()?ptReplaceName(e.ptbrTemplate,S{}):e.fallbackPt;
+    attempts.push_back({fb,true});
+    for(const auto& [name,fallback]:attempts){
+        S raw=ptReplaceName(e.ptbrTemplate,name);
+        S wrapped=ptWrapText(cpu,raw,ptPkg.maxLineWidth);
+        S enc; if(!ptEncode(wrapped,enc))continue;
+        S data=ptCompress(enc);
+        if(int(data.size())+1>e.blockSize)continue;
+        if(enc.find('\0')!=S::npos)continue;
+        bool tokOk=true;
+        for(unsigned char b:data){
+            if(b==0xDA){tokOk=false;break;}
+            if(b>=0x81&&!ptPkg.ligatures.count(b)){tokOk=false;break;}
+        }
+        if(!tokOk)continue;
+        bool widthOk=true;
+        size_t ls=0;
+        while(ls<=wrapped.size()){
+            size_t nl=wrapped.find('\n',ls);
+            S line=(nl==S::npos)?wrapped.substr(ls):wrapped.substr(ls,nl-ls);
+            if(ptTextWidth(cpu,line)>ptPkg.maxLineWidth){widthOk=false;break;}
+            if(nl==S::npos)break;
+            ls=nl+1;
+        }
+        if(!widthOk)continue;
+        outText=wrapped;outData=data;
+        if(usedFallback)*usedFallback=fallback;
+        if(ok)*ok=true;
+        return true;
+    }
+    return false;
+}
+static S ptDecodeEnglish(const Cpu& cpu,U start,U maxLen,int depth=0){
+    S out;
+    if(depth>12)return out;
+    for(U i=0;i<maxLen;i++){
+        B b=cpu.ram[(start+i)&0x1fffff];
+        if(b==0)break;
+        if(b>=0x10&&b<=0x15&&i+1<maxLen){
+            B idx=cpu.ram[(start+i+1)&0x1fffff];
+            U rec=kPtTokenBaseRam+U(b-0x10)*0x800+U(idx)*8;
+            S part=ptDecodeEnglish(cpu,rec,8,depth+1);
+            out+=part; ++i; continue;
+        }
+        if(b==0x0F){out+="{name}";continue;}
+        if(b==0x0A||b==0x0D){out.push_back('\n');continue;}
+        if(b<0x20)continue;
+        if(b==0x60||b==0x7F||b==0x80||b>=0x81){
+            auto it=ptPkg.ligatures.find(b);
+            if(it!=ptPkg.ligatures.end()){out+=it->second;continue;}
+            if(b>=0x81){out.push_back('?');continue;}
+        }
+        if(b>=0x20&&b<=0x7E){out.push_back((char)b);continue;}
+        out.push_back('?');
+    }
+    return out;
+}
+static void loadPtPackage(const fs::path& dir){
+    PtPackage pkg;
+    auto safe=[&](const S& rel)->fs::path{
+        require(!rel.empty()&&rel.find('\\')==S::npos&&rel[0]!='/'&&rel.find("..")==S::npos,"Unsafe package path");
+        fs::path p=dir/fs::u8path(rel);
+        auto norm=p.lexically_normal();
+        auto baseNorm=(dir/"").lexically_normal();
+        require(utf(norm).starts_with(utf(baseNorm)),"Package path escape");
+        return norm;
+    };
+    J m=readJson(dir/"manifest.json");
+    require(m.is_object()&&m.value("schema",S{})=="london-ptbr-manifest-v2","Unsupported pt-BR manifest");
+    for(const char* k:{"name","description","version","author"})
+        require(m.contains(k)&&m[k].is_string()&&!m[k].get<S>().empty(),S("Manifest metadata: ")+k);
+    require(m.contains("compatible")&&m["compatible"].is_array(),"Manifest compatible");
+    bool compat=false;
+    for(const auto& v:m["compatible"])if(v.is_string()&&v.get<S>()=="SLPS01787")compat=true;
+    require(compat,"Manifest lacks SLPS01787");
+    require(m.contains("dependencies")&&m["dependencies"].is_array(),"Manifest dependencies");
+    require(m.contains("chapters")&&m["chapters"].is_array(),"Manifest chapters");
+    require(m.contains("codec")&&m["codec"].is_object(),"Manifest codec");
+    const J& codec=m["codec"];
+    require(codec.value("schema",S{})=="london-en-codec-v1","Codec schema");
+    pkg.manifest=m;
+    pkg.manifestVersion=m.value("version",S{});
+    pkg.maxLineWidth=codec.value("max_line_width_px",kPtMaxLinesWidthDefault);
+    require(pkg.maxLineWidth>=80&&pkg.maxLineWidth<=320,"Invalid max_line_width_px");
+    auto glyphDoc=readJson(safe(codec.at("glyphs").get<S>()));
+    require(glyphDoc.value("schema",S{})=="london-ptbr-glyph-pack-v1","Glyph pack schema");
+    std::set<int> usedSlots;
+    for(const auto& g:glyphDoc.at("glyphs")){
+        PtGlyph gl;
+        S cp=g.at("codepoint").get<S>();
+        require(cp.size()>2&&cp[0]=='U'&&cp[1]=='+',"Bad glyph codepoint");
+        gl.cp=unsigned(std::stoul(cp.substr(2),nullptr,16));
+        gl.code=unsigned(g.at("code").get<int>());
+        require(gl.code<=0x7E&&!(gl.code>=0x7F&&gl.code<=0xFF),"Accent code collides with high token range");
+        S base=g.at("base").get<S>();
+        require(!base.empty(),"Glyph base letter");
+        gl.baseChar=(unsigned char)base[0];
+        gl.baseWidth=g.value("base_width",0);
+        gl.slot=g.at("slot").get<int>();
+        int band=gl.slot/21;
+        int off=384*band;
+        require(off>=0x4200&&off<0x4500,"Glyph slot outside reserved FNT slab");
+        require(usedSlots.insert(gl.slot).second,"Duplicate glyph slot");
+        const auto& rows=g.at("rows");
+        require(rows.is_array()&&rows.size()==12,"Glyph rows must be 12");
+        for(int r=0;r<12;r++){
+            unsigned v=rows[r].get<unsigned>();
+            require(v<=0xFFF,"Glyph row out of range");
+            gl.rows[r]=(unsigned short)v;
+        }
+        pkg.glyphs.push_back(gl);
+        pkg.accentByCp[gl.cp]=gl.code;
+        if(gl.code>=0x20)pkg.reservedAccentPrintable.insert((B)gl.code);
+    }
+    require(pkg.glyphs.size()>=26,"Glyph pack too small");
+    auto lig=readJson(safe(codec.at("ligatures").get<S>()));
+    require(lig.is_object(),"Ligature table");
+    for(auto& [k,v]:lig.items()){
+        unsigned code=unsigned(std::stoul(k,nullptr,16));
+        require(v.is_string(),"Ligature expansion");
+        require(code<=0xFF,"Ligature code range");
+        pkg.ligatures[code]=v.get<S>();
+    }
+    pkg.ligatures.emplace(0x60,"...");
+    pkg.ligatures.emplace(0x7F,". ");
+    pkg.ligatures.emplace(0x80,", ");
+    for(const auto& [code,exp]:pkg.ligatures)
+        if(code>=0x81&&code!=0xDA&&exp.size()>=2)
+            pkg.ligTokens.push_back({(B)code,exp});
+    std::sort(pkg.ligTokens.begin(),pkg.ligTokens.end(),[](const auto& a,const auto& b){
+        if(a.second.size()!=b.second.size())return a.second.size()>b.second.size();
+        return a.first<b.first;
+    });
+    auto widthsDoc=readJson(safe(codec.at("widths").get<S>()));
+    require(widthsDoc.value("schema",S{})=="london-ptbr-width-table-v1","widths_134f20 schema");
+    require(widthsDoc.value("ram_address",S{})=="0x134f20","widths_134f20 address");
+    const auto& widths=widthsDoc.at("widths");
+    require(widths.is_array()&&widths.size()==224,"Widths must have 224 entries");
+    for(const auto& w:widths)pkg.baseWidths.push_back(w.get<unsigned>());
+    // Publish codec tables to the encoder/compressor while static entries are built;
+    // ptPkg.loaded only becomes true once the whole package validates.
+    ptPkg=pkg;
+    auto chapterKeys=m.at("chapters");
+    for(const auto& ch:chapterKeys){
+        S rel=ch.at("file").get<S>();
+        J doc=readJson(safe(rel));
+        require(doc.value("schema",S{})=="london-ptbr-chapter-v1","Chapter schema");
+        for(const auto& e:doc.at("dialogues")){
+            S id=e.at("id").get<S>();
+            S status=e.value("status",S("release"));
+            if(status=="pending_glyph")continue;
+            if(status=="dynamic_name"){
+                PtDynamicEntry d;
+                d.id=id;
+                d.enTemplate=e.at("en_template").get<S>();
+                d.ptbrTemplate=e.at("ptbr").get<S>();
+                d.fallbackPt=e.at("fallback_pt").get<S>();
+                d.blockSize=e.at("block_size").get<int>();
+                if(e.contains("en_raw_template_hex")){
+                    require(ptHexDecode(e["en_raw_template_hex"].get<S>(),d.rawTemplate),"Bad dynamic raw template hex");
+                }
+                size_t occurrences=0; size_t p=0;
+                while((p=d.ptbrTemplate.find("{name}",p))!=S::npos){occurrences++;p+=6;}
+                require(occurrences==1,"Dynamic template needs one {name}");
+                require(d.fallbackPt.find("{name}")==S::npos,"Dynamic fallback must not contain {name}");
+                require(d.blockSize>=2,"Dynamic block size");
+                require(!d.rawTemplate.empty(),"Dynamic raw template hex required");
+                // Pre-build the block template with the English game's 0x0F player-name
+                // token: the game's own text formatter substitutes the typed name from
+                // the player-name table and computes its real width. Line breaks were
+                // chosen at build time from width table 0x134f20 for every legal name.
+                S token(1,'\x0F');
+                S withToken=ptReplaceName(d.ptbrTemplate,token);
+                S encT;
+                require(ptEncode(withToken,encT),"Cannot encode dynamic template "+id);
+                d.ptTemplate=ptCompress(encT);
+                require(d.ptTemplate.find('\0')==S::npos,"Dynamic template contains NUL "+id);
+                for(unsigned char b:d.ptTemplate){
+                    require(b!=0xDA,"Excluded token 0xDA in "+id);
+                    require(b<0x81||pkg.ligatures.count(b),"Undefined high token in "+id);
+                }
+                require(int(d.ptTemplate.size())+1<=d.blockSize,"Dynamic template overflows block: "+id);
+                // Conservative layout audit: every line with the widest legal 8-char
+                // name must stay within the bubble budget; otherwise the template
+                // must carry explicit breaks independent of name length.
+                S wideName("WWWWWWWW");
+                S wideText=ptReplaceName(d.ptbrTemplate,wideName);
+                size_t ls=0;
+                while(ls<=wideText.size()){
+                    size_t nl=wideText.find('\n',ls);
+                    S line=(nl==S::npos)?wideText.substr(ls):wideText.substr(ls,nl-ls);
+                    require(ptTextWidthNoCpu(pkg.baseWidths,line)<=pkg.maxLineWidth,
+                            "Dynamic template line exceeds bubble width: "+id);
+                    if(nl==S::npos)break;
+                    ls=nl+1;
+                }
+                pkg.dynamicEntries.push_back(d);
+                continue;
+            }
+            if(!e.contains("en_raw_hex"))continue;
+            PtStaticEntry s;
+            s.id=id; s.context=e.value("context",S{});
+            s.ptUtf8=e.at("ptbr").get<S>();
+            s.blockSize=e.at("block_size").get<int>();
+            require(ptHexDecode(e.at("en_raw_hex").get<S>(),s.raw),"Bad en_raw_hex");
+            require(!s.raw.empty()&&s.blockSize>=2,"Static block data");
+            S enc;
+            require(ptEncode(s.ptUtf8,enc),"Cannot encode pt-BR entry "+id);
+            s.pt=ptCompress(enc);
+            require(int(s.pt.size())+1<=s.blockSize,"pt-BR entry overflows block: "+id);
+            require(s.pt.find('\0')==S::npos,"pt-BR entry contains NUL: "+id);
+            for(unsigned char b:s.pt){
+                require(b!=0xDA,"Excluded ligature token 0xDA in "+id);
+                require(b<0x81||pkg.ligatures.count(b),"Undefined high token in "+id);
+            }
+            {
+                size_t ls=0;
+                while(ls<=s.ptUtf8.size()){
+                    size_t nl=s.ptUtf8.find('\n',ls);
+                    S line=(nl==S::npos)?s.ptUtf8.substr(ls):s.ptUtf8.substr(ls,nl-ls);
+                    require(ptTextWidthNoCpu(pkg.baseWidths,line)<=pkg.maxLineWidth,
+                            "pt-BR line exceeds bubble width: "+id);
+                    if(nl==S::npos)break;
+                    ls=nl+1;
+                }
+            }
+            pkg.staticEntries.push_back(std::move(s));
+        }
+    }
+    auto loadVariant=[&](const char* key,const char* schema)->int{
+        if(!m.contains(key))return 0;
+        J doc=readJson(safe(m[key].get<S>()));
+        require(doc.value("schema",S{})==schema,S("Variant schema: ")+key);
+        require(doc.contains("entries")&&doc["entries"].is_array(),S("Variant entries: ")+key);
+        return int(doc["entries"].size());
+    };
+    pkg.menuEntries=loadVariant("menus","london-ptbr-menu-v1");
+    pkg.itemEntries=loadVariant("items","london-ptbr-item-v1");
+    pkg.battleEntries=loadVariant("battles","london-ptbr-battle-v1");
+    pkg.loaded=true;
+    ptPkg=std::move(pkg);
+}
 static void loadPortuguese(){
     ptLines=J::object();
     try{
         auto rows=readJson(base/"translations/pt-BR/lines.json");
-        if(!rows.is_object())return;
-        for(auto& [key,value]:rows.items()){
-            if(key.size()!=64||!value.is_string())continue;
+        if(rows.is_object())for(auto& [key,value]:rows.items()){
+            if(key.size()!=64||key.find_first_not_of("0123456789abcdef")!=S::npos||!value.is_string())continue;
             const auto& text=value.get_ref<const S&>();
             if(!text.empty()&&text.size()<=2048&&text.find(char(0))==S::npos)ptLines[key]=text;
         }
-    }catch(const std::exception& e){SDL_Log("pt-BR: %s",e.what());}
+    }catch(const std::exception& e){SDL_Log("pt-BR lines: %s",e.what());}
+    try{
+        if(!ptLines.empty())loadPtPackage(base/"translations/pt-BR");
+    }catch(const std::exception& e){
+        SDL_Log("pt-BR package: %s",e.what());
+        ptPkg=PtPackage{};
+        if(portuguese)require(false,S("pt-BR package: ")+e.what());
+    }
 }
 static void indexSlots(){
     auto owners=root/"shared-slots.txt";
@@ -499,11 +1058,40 @@ static void packagesLoad(){
     for(auto& id:ordered)apply(apply,id);
     lines=std::move(subs);packages=std::move(list);warnings=std::move(errors);overrides=std::move(sectorsOut);
 }
+// Match the existing JP-keyed subtitles to Cabal records without switching
+// the game's font, executable or resident menu data at a scene boundary.
+static const std::map<S,S>& englishCaptionKeys(){
+    static const auto keys=[]{
+        std::map<S,S> result;
+        if(ptLines.empty()||!fs::is_regular_file(japanDisc()))return result;
+        auto& jp=module(false);
+        auto& en=module(true);
+        for(const auto& [name,entry]:jp.files.items()){
+            if(!name.starts_with("S/")||!en.files.contains(name)||en.files.at(name)!=entry)continue;
+            U size=entry.at(1),lba=entry.at(0);
+            if(size>1024*2048)continue;
+            auto a=jp.read(lba,(size+2047)/2048),b=en.read(lba,(size+2047)/2048);
+            for(size_t i=0;i+12<=size;++i){
+                auto src=(const B*)a.data()+i;
+                if(src[0]!=0xa2||src[1]>1)continue;
+                U n=word(src+4)&65535;
+                if(n<4||n>2048||i+n+12>size||src[10+n]||src[11+n]!=10)continue;
+                if(b.compare(i,2,a,i,2)||b.compare(i+4,2,a,i+4,2))continue;
+                auto id=hexDigest(a.substr(i+10,n));
+                if(!ptLines.contains(id))continue;
+                auto [it,added]=result.emplace(hexDigest(b.substr(i+10,n)),id);
+                if(!added&&it->second!=id)it->second.clear();
+            }
+        }
+        return result;
+    }();
+    return keys;
+}
 static S dialogue(const Game& current){
     auto& ram=current.cpu.ram;
-    if(current.english||ram[0xaa82c]!=0xa2)return "";
+    if((current.english&&!portuguese)||ram[0xaa82c]!=0xa2)return "";
     int end=word(ram+0xaa8d8)&0x1fffff;
-    if(end<12||ram[end-2]!=0||ram[end-1]!=10)return "";
+    if(end<12||(!current.english&&(ram[end-2]!=0||ram[end-1]!=10)))return "";
     for(int a=end-12;a>=std::max(0,end-2060);a-=2){
         if(ram[a]==0xa2&&ram[a+1]<2&&a+12+int(word(ram+a+4)&65535)==end)
             return S((char*)ram+a+10,end-a-12);
@@ -514,10 +1102,185 @@ static S captionFor(const Game& current){
     auto raw=dialogue(current);
     if(raw.empty())return {};
     auto id=hexDigest(raw);
+    if(current.english)return {}; // bubble replacement only; no lower subtitles on English base
     if(portuguese && ptLines.contains(id))return ptLines.at(id).get<S>();
     return lines.is_object()?lines.value(id,S{}):S{};
 }
-static bool ready(){return fs::exists(root/"disc.iso")&&fs::file_size(root/"disc.iso")==sectors*2048;}
+// ---------------------------------------------------------------------------
+// Runtime text patching: accented glyph pack (from translations/pt-BR/codec),
+// static blocks (manifest chapters) and the dynamic player-name builder.
+// ---------------------------------------------------------------------------
+struct PtPatchedRange{size_t addr=0,size=0;S pt;};
+static std::vector<PtPatchedRange> ptPatchedRanges;
+static void ptRegisterPatchedRange(size_t addr,size_t size,const S& pt){
+    for(auto& r:ptPatchedRanges)if(r.addr==addr){r.size=size;r.pt=pt;return;}
+    ptPatchedRanges.push_back({addr,size,pt});
+}
+static void ptConfigureRuntimeCodes(Game& g){
+    if(!g.english)return;
+    std::array<B,256> glyphIndex{},widths{};
+    std::vector<U> slots; std::vector<unsigned short> rows;
+    slots.reserve(ptPkg.glyphs.size()); rows.reserve(ptPkg.glyphs.size()*12);
+    for(size_t i=0;i<ptPkg.glyphs.size()&&i<255;i++){
+        const auto& gl=ptPkg.glyphs[i];
+        glyphIndex[gl.code]=(B)(i+1);
+        widths[gl.code]=(B)ptBaseWidth(g.cpu,gl.baseChar,(B)gl.baseWidth);
+        slots.push_back(U(gl.slot));
+        for(int r=0;r<12;r++)rows.push_back(gl.rows[r]);
+    }
+    auto& mod=module(true);
+    if(mod.ptbrConfigureCodes){
+        const char* dis=SDL_getenv("LONDON_PTBR_NO_HOOKS");
+        if(dis&&*dis)mod.ptbrConfigureCodes(nullptr,nullptr);
+        else mod.ptbrConfigureCodes(glyphIndex.data(),widths.data());
+    }
+    if(mod.ptbrConfigureGlyphs)mod.ptbrConfigureGlyphs(slots.data(),rows.data(),int(slots.size()));
+}
+static void patchPtFont(Game& g){
+    // The renderer hook supplies accent glyph rows/widths in program_en; guest
+    // FNT, CODE.TBL, width table and overlay memory remain untouched (English
+    // text and untranslated UI keep their original meaning).
+    ptConfigureRuntimeCodes(g);
+}
+static void ptSyncPatchedRanges(Game& g){
+    if(!g.english)return;
+    auto& ram=g.cpu.ram;
+    std::vector<PtPatchedRange> keep;
+    keep.reserve(ptPatchedRanges.size());
+    for(auto& r:ptPatchedRanges){
+        if(r.addr<10||r.addr+r.size>0x200000||r.pt.empty()||r.pt.size()>r.size)continue;
+        size_t h=r.addr-10;
+        if(ram[h]!=0xa2)continue;
+        U size=word(ram+h+4)&0xffff;
+        if(size!=r.size)continue;
+        if(memcmp(ram+r.addr,r.pt.data(),r.pt.size())!=0)continue;
+        if(ram[r.addr+r.pt.size()]!=0)continue;
+        keep.push_back(r);
+    }
+    ptPatchedRanges.swap(keep);
+    std::vector<U> starts,lens;
+    starts.reserve(keep.size());lens.reserve(keep.size());
+    for(const auto& r:keep){
+        starts.push_back(U(r.addr&0x1fffff));
+        lens.push_back(U(r.size));
+    }
+    auto& mod=module(true);
+    if(mod.ptbrConfigureRanges)mod.ptbrConfigureRanges(starts.data(),lens.data(),int(starts.size()));
+}
+struct PtDialogueBlock{bool valid=false;size_t header=0,text=0,size=0;};
+static PtDialogueBlock ptActiveDialogueBlock(const Game& g){
+    const auto& ram=g.cpu.ram;
+    if(ram[kPtDlgOpcode]!=0xa2)return {};
+    U end=word(ram+kPtDlgEndPtr)&0x1fffff;
+    if(end<14||end>0x200000)return {};
+    size_t limit=std::min<size_t>(2060,end-12);
+    for(size_t back=0;back<=limit;back+=2){
+        size_t a=end-12-back;
+        if(ram[a]==0xa2&&ram[a+1]<2){
+            U size=word(ram+a+4)&0xffff;
+            if(size>=2&&size<=2048&&a+12+size==end)
+                return {true,a,a+10,size};
+        }
+        if(a<2)break;
+    }
+    return {};
+}
+static bool ptBuildDynamicActiveBlock(Game& g){
+    if(ptPkg.dynamicEntries.empty())return false;
+    PtDialogueBlock blk=ptActiveDialogueBlock(g);
+    if(!blk.valid)return false;
+    auto& ram=g.cpu.ram;
+    S decoded=ptDecodeEnglish(g.cpu,U(blk.text),U(blk.size));
+    const PtDynamicEntry* match=nullptr;
+    for(const auto& e:ptPkg.dynamicEntries)
+        if(e.enTemplate==decoded){match=&e;break;}
+    if(!match)return false;
+    S playerName=decodePlayerName(g.cpu);
+    S outText,outData; bool usedFb=false,ok=false;
+    if(!ptFitDynamic(g.cpu,*match,playerName,outText,outData,&usedFb,&ok)||!ok)return false;
+    if(int(outData.size())+1>int(blk.size))return false;
+    // Keep the 2-byte block trailer untouched; zero-pad only the text region.
+    memset(ram+blk.text,0,blk.size);
+    memcpy(ram+blk.text,outData.data(),outData.size());
+    ptRegisterPatchedRange(blk.text,blk.size,outData);
+    if(usedFb)SDL_Log("pt-BR dynamic '%s' fell back to no-name text",match->id.c_str());
+    return true;
+}
+static bool patchEnglishDialogue(Game& g){
+    if(!ptPkg.loaded)return false;
+    auto& ram=g.cpu.ram;
+    patchPtFont(g);
+    bool any=false;
+    for(const auto& e:ptPkg.staticEntries){
+        const auto& pat=e.raw;
+        if(pat.empty()||e.pt.empty()||int(e.pt.size())+1>e.blockSize)continue;
+        size_t plen=pat.size();
+        for(size_t p=0;p+plen<=0x200000;){
+            const void* f=memchr(ram+p,pat[0],0x200000-p-plen+1);
+            if(!f)break;
+            size_t at=(const B*)f-ram;
+            if(memcmp(ram+at,pat.data(),plen)!=0){p=at+1;continue;}
+            if(at>=10){
+                size_t h=at-10;
+                if(ram[h]==0xa2&&ram[h+1]<2){
+                    U size=word(ram+h+4)&0xffff;
+                    if(size>=plen&&size>=e.pt.size()+1&&size==(U)e.blockSize&&h+12+size<=0x200000){
+                        bool pad=true;
+                        for(size_t k=0;k<size-plen;k++)if(ram[at+plen+k]!=0){pad=false;break;}
+                        if(pad){
+                            memset(ram+at,0,size);
+                            memcpy(ram+at,e.pt.data(),e.pt.size());
+                            ptRegisterPatchedRange(at,size,e.pt);
+                            any=true;
+                            p=at+e.pt.size();
+                            continue;
+                        }
+                    }
+                }
+            }
+            p=at+1;
+        }
+    }
+    // Dynamic player-name templates: patch every script copy of the template
+    // before the game activates its text slot. The injected PT bytes keep the
+    // game's own 0x0F name token, so the runtime formatter reads the typed name
+    // from the player-name table and lays it out with the real width; the block
+    // template never matches a concrete player name.
+    for(const auto& e:ptPkg.dynamicEntries){
+        const auto& pat=e.rawTemplate;
+        if(pat.empty()||e.ptTemplate.empty()||int(e.ptTemplate.size())+1>e.blockSize)continue;
+        size_t plen=pat.size();
+        for(size_t p=0;p+plen<=0x200000;){
+            const void* f=memchr(ram+p,pat[0],0x200000-p-plen+1);
+            if(!f)break;
+            size_t at=(const B*)f-ram;
+            if(memcmp(ram+at,pat.data(),plen)!=0){p=at+1;continue;}
+            if(at>=10){
+                size_t h=at-10;
+                if(ram[h]==0xa2&&ram[h+1]<2){
+                    U size=word(ram+h+4)&0xffff;
+                    if(size>=plen&&size>=e.ptTemplate.size()+1&&size==(U)e.blockSize&&h+12+size<=0x200000){
+                        bool pad=true;
+                        for(size_t k=0;k<size-plen;k++)if(ram[at+plen+k]!=0){pad=false;break;}
+                        if(pad){
+                            memset(ram+at,0,size);
+                            memcpy(ram+at,e.ptTemplate.data(),e.ptTemplate.size());
+                            ptRegisterPatchedRange(at,size,e.ptTemplate);
+                            any=true;p=at+e.ptTemplate.size();continue;
+                        }
+                    }
+                }
+            }
+            p=at+1;
+        }
+    }
+    // Fallback for a template that only becomes visible at activation time:
+    // compose with the current typed name (never a concrete-name byte pattern).
+    if(ptBuildDynamicActiveBlock(g))any=true;
+    ptSyncPatchedRanges(g);
+    return any;
+}
+static bool ready(){return fs::exists(japanDisc())&&fs::file_size(japanDisc())==sectors*2048;}
 static std::future<void> importing;
 static std::atomic<unsigned> imported{0};
 static S status(){
@@ -592,7 +1355,9 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             }
             source.viewBegin(&game->cpu,width);
             bool restored=game->tick(keys,(B*)rgb,(short*)samples);
-            bool expanded=width>320 && !game->refreshView && !restored &&
+            if(portuguese&&game->english)patchEnglishDialogue(*game);
+            if(game->refreshView||restored)source.viewBegin(nullptr,0);
+            bool expanded=width>320 &&
                 source.viewRgb(&game->cpu,(B*)rgb,width);
             S caption=captionFor(*game);
             memcpy(out,caption.c_str(),caption.size()+1);
@@ -603,11 +1368,14 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             selected=readJson(root/"packages.json").value("enabled",std::vector<S>{});
             try{packagesLoad();}catch(const std::exception& e){selected.clear();packagesLoad();warnings.push_back(e.what());}
         }else if(op=="settings"){
-            writeFile(root/"launcher.json",J::parse(arg).dump());
+            auto settings=J::parse(arg);
+            writeFile(root/"launcher.json",settings.dump());
+            applyGameplayOptions(settings);
         }else if(op=="edition"){
             require(arg=="en"||arg=="ja"||arg=="pt-BR","Unsupported language");
             require(arg!="pt-BR"||!ptLines.empty(),"No pt-BR subtitles");
-            bool en=arg=="en";
+            bool en=arg=="en"||arg=="pt-BR";
+            if(en)require(englishAvailable(),"English edition unavailable");
             if(game)module(en);
             writeFile(root/"game-language.txt",arg);
             portuguese=arg=="pt-BR";
@@ -696,13 +1464,19 @@ static void setup(){
     base=fs::u8path(SDL_GetBasePath());
 #endif
     fs::current_path(base);
+#ifdef LONDON_PORTABLE
+    root=portableData/(smoke?"test-profile":"profile");
+#else
+    runtimeDir=base;
     root=smoke?base/"test-profile":profile();
+#endif
     fs::create_directories(root);
     local=base/"original.bin";
     if(!fs::exists(local))local=base/"original.iso";
     if(!fs::exists(local))local=base/"London Seirei Tanteidan (Japan).cue";
     for(int i=0;i<4&&!fs::exists(local);i++)local=local.parent_path().parent_path()/local.filename();
     loadPortuguese();
+    ptPatchedRanges.clear();
     auto choice=fs::exists(root/"game-language.txt")?readFile(root/"game-language.txt",16):S{};
     int count=0;
     auto locales=SDL_GetPreferredLocales(&count);
@@ -712,11 +1486,12 @@ static void setup(){
     if(smoke){
         require(useEnglish("","pt",true)&&useEnglish("","",false)&&!useEnglish("","ja",true)
             &&useEnglish("en","ja",true)&&!useEnglish("ja","en",true)
-            &&!useEnglish("pt-BR","en",true)&&useEnglish("pt-BR","en",false),"Game language");
+            &&useEnglish("pt-BR","en",true)&&useEnglish("pt-BR","en",false),"Game language");
         std::cout<<"PASS game language rules. System="<<system<<" selected="
-            <<(requested?"en":choice=="pt-BR"&&!ptLines.empty()?"pt-BR":"ja")<<"\n";
+            <<(choice=="pt-BR"&&!ptLines.empty()?"pt-BR":requested?"en":"ja")<<"\n";
     }
     portuguese=choice=="pt-BR"&&!ptLines.empty();
+    if(!smoke)applyGameplayOptions(readJson(root/"launcher.json"));
     indexSlots();
 }
 // Exercise the real lookup with dialogue records from the local test disc.
@@ -725,7 +1500,7 @@ static void testPortuguese(){
     if(ptLines.empty())return;
     auto probe=std::make_unique<Game>(false);
     auto& ram=probe->cpu.ram;
-    auto data=readFile(root/"disc.iso",size_t(sectors)*2048);
+    auto data=readFile(japanDisc(),size_t(sectors)*2048);
     std::set<S> matched;
     portuguese=true;
     for(size_t i=0;i+12<=data.size() && matched.size()<ptLines.size();++i){
@@ -747,6 +1522,19 @@ static void testPortuguese(){
     portuguese=false;
     std::cout<<"pt-BR records matched on disc: "<<matched.size()<<"/"<<ptLines.size()<<"\n";
     require(!matched.empty(),"No matching pt-BR dialogue records");
+    std::set<S> paired;
+    for(const auto& [key,id]:englishCaptionKeys())if(!id.empty())paired.insert(id);
+    std::cout<<"pt-BR mapped to English: "<<paired.size()<<"/"<<matched.size()<<"\n";
+    require(paired==matched,"Incomplete English subtitle mapping");
+    for(const auto& [key,value]:ptLines.items()){
+        if(matched.contains(key))continue;
+        // These prefixes identify records observed after name substitution in RAM.
+        const bool named=key.starts_with("f8e204")||key.starts_with("d52fb9")||key.starts_with("7b26ae");
+        std::cout<<"pt-BR "<<key.substr(0,8)<<(named?
+            " dynamic: player name interpolated in RAM; requires matching name":
+            " missing from disc; needs investigation")<<"\n";
+        require(named,"Unexpected missing pt-BR dialogue record");
+    }
 }
 static void testRun(bool en){
     requested=en;
@@ -777,12 +1565,19 @@ static void testRun(bool en){
         other->tick(32768,frame.data(),pcm.data());
     }
     require(!memcmp(&g->cpu,&other->cpu,sizeof(Cpu)),"Replay mismatch");
+
     std::cout<<"PASS native replay and restore "<<en<<"\n";
 }
 int main(int argc,char** argv){
     try{
         S option=argc>1?argv[1]:"";
         smoke=option=="--smoke"||option=="--verify";
+        bool direct=false;
+#ifdef LONDON_PORTABLE
+        base=fs::u8path(SDL_GetBasePath());
+        runtimeDir=installGame(argc,argv,base,portableData,direct);
+        if(option=="--prepare"||runtimeDir.empty())return 0;
+#endif
         setup();
         if(smoke&&!ready()){
             std::vector<char> reply(65536);
@@ -791,14 +1586,16 @@ int main(int argc,char** argv){
             require(ready(),"Import failed");
         }
         if(option=="--verify"){
+
+
             testPortuguese();testRun(false);testRun(true);return 0;
         }
-        int result=launch(dispatch,smoke);
+        int result=launch(dispatch,direct?2:int(smoke));
         if(importing.valid())importing.get();
         return result;
     }catch(const std::exception& e){
-        std::cerr<<e.what()<<"\n";
-        if(!smoke)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"London Recompiled",e.what(),nullptr);
+        std::cerr<<"[ERROR:"<<typeid(e).name()<<"] "<<e.what()<<"\n";std::cerr.flush();
+        if(!smoke&&!(argc>1&&S(argv[1])=="--prepare"))SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"London Recompiled",e.what(),nullptr);
         return 1;
     }
 }

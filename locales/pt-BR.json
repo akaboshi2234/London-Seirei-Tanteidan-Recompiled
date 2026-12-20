@@ -56,5 +56,11 @@
   "aspect": "Proporção",
   "adaptive": "Adaptativa",
   "aspectHint": "Mapas compatíveis mostram mais cenário. Outras cenas mantêm 4:3.",
-  "ptDemoHint": "Capítulo 1 • Legendas de alguns diálogos sobre o jogo em japonês. Menus e falas sem tradução continuam em japonês."
+  "ptDemoHint": "Tradução incompleta. Apenas alguns diálogos do capítulo 1 têm legendas em português. Os menus e as demais falas continuam em inglês.",
+  "gameplayTab": "Jogabilidade",
+  "xpReward": "Experiência ganha",
+  "encounterRate": "Encontros aleatórios",
+  "encounterHint": "0% desativa os encontros aleatórios. As batalhas da história continuam.",
+  "xp15": "1,5x",
+  "xp25": "2,5x"
 }

@@ -56,5 +56,11 @@
   "aspect": "Proporción",
   "adaptive": "Adaptativa",
   "aspectHint": "Los mapas compatibles muestran más entorno. El resto se mantiene en 4:3.",
-  "ptDemoHint": "Capítulo 1 • Algunos diálogos con subtítulos en portugués de Brasil. Menús y demás textos en japonés."
+  "ptDemoHint": "Traducción incompleta. Solo algunos diálogos del capítulo 1 tienen subtítulos en portugués de Brasil. El resto sigue en inglés.",
+  "gameplayTab": "Juego",
+  "xpReward": "Experiencia ganada",
+  "encounterRate": "Encuentros aleatorios",
+  "encounterHint": "El 0% desactiva los encuentros aleatorios. Se mantienen las batallas de la historia.",
+  "xp15": "1,5x",
+  "xp25": "2,5x"
 }

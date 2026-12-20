@@ -11,7 +11,7 @@
             manualView=picture();
             loadPicture(cfg);
         }else manualView=picture();
-        if(viewMode!=Manual)aspect=viewMode==Modern?4:0;
+        if(viewMode!=Manual)applyPreset(viewMode);
         eco=cfg.value("eco",true);
         touchOn=cfg.value("touchOn",true);
         touchSize=number("touchSize",100,65,105);
@@ -30,8 +30,17 @@
         SDL_SetRenderDrawColor(renderer,0,0,0,Uint8(crtStrength*255/100));
         SDL_RenderFillRects(renderer,lines.data(),int(lines.size()));
     }
-    static float pixelScale(float scale){
-        return scale>1?floorf(scale):scale;
+    static SDL_FRect fitGame(SDL_Rect area,int width){
+        // A 16:9 frame is 426.67 pixels wide at 240p. Undo the source
+        // rounding when the viewport matches, without cropping the edges.
+        if(area.w<=0||area.h<=0)return {};
+        int w=area.w,h=area.h;
+        const double ideal=240.0*w/h;
+        if(std::lround(ideal)!=width){
+            if(ideal>width)w=int(std::lround(h*double(width)/240));
+            else h=int(std::lround(w*240.0/width));
+        }
+        return {float(area.x+(area.w-w)/2),float(area.y+(area.h-h)/2),float(w),float(h)};
     }
     bool percent(const char* key,int& value,int low,int high){
         TextUnformatted(tr(key));
@@ -54,7 +63,18 @@
         editPicture();
         if(!command("init"))throw std::runtime_error(error);
         cfg=state["config"];readDisplay();
-        if(!crt||crtStrength!=32||pixelScale(4.5f)!=4||pixelScale(.75f)!=.75f)
+        for(SDL_Rect area: {SDL_Rect{0,0,1920,1080},SDL_Rect{0,0,1366,768},
+            SDL_Rect{0,0,1920,1200},SDL_Rect{0,0,2520,1080},SDL_Rect{0,0,3840,2160},
+            SDL_Rect{0,0,1440,1080},SDL_Rect{0,0,160,120}}){
+            auto r=fitGame(area,viewWidth(4,area.w,area.h));
+            if(r.x||r.y||r.w!=area.w||r.h!=area.h)throw std::runtime_error("Game viewport");
+        }
+        auto classic=fitGame({0,0,1920,1080},320);
+        auto narrow=fitGame({0,0,800,800},320);
+        if(classic.x!=240||classic.y||classic.w!=1440||classic.h!=1080||
+           narrow.y!=100||narrow.h!=600||narrow.w!=800)throw std::runtime_error("4:3 fit");
+        std::cout<<"PASS full viewport and proportional 4:3 fallback\n";
+        if(!crt||crtStrength!=32)
             throw std::runtime_error("Display settings");
         SDL_ScaleMode scaleMode{};
         for(auto texture:{screen,preview})

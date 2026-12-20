@@ -56,5 +56,11 @@
   "aspect": "Format",
   "adaptive": "Adaptatif",
   "aspectHint": "Les cartes compatibles affichent davantage de décor. Les autres scènes restent en 4:3.",
-  "ptDemoHint": "Chapitre 1 • Certains dialogues sont sous-titrés en portugais du Brésil. Le reste est en japonais."
+  "ptDemoHint": "Traduction incomplète. Seuls certains dialogues du chapitre 1 sont sous-titrés en portugais du Brésil. Le reste demeure en anglais.",
+  "gameplayTab": "Jeu",
+  "xpReward": "Expérience gagnée",
+  "encounterRate": "Rencontres aléatoires",
+  "encounterHint": "0% désactive les rencontres aléatoires. Les combats du scénario sont conservés.",
+  "xp15": "1,5x",
+  "xp25": "2,5x"
 }

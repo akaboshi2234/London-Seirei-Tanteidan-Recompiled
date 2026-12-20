@@ -4,16 +4,17 @@ An experimental static recompilation of the Japanese PlayStation game *London Se
 
 **Active platform: Windows 10 and 11 (x64).** Linux and Android development and testing are on hold. Their source files remain in the repository.
 
-[Download the v0.1 build kit](https://github.com/thiagorowvy-pixel/London-Seirei-Tanteidan-Recompiled/releases/download/v0.1/London-Seirei-Tanteidan-Recompiled-v0.1.zip) · [Release notes](https://github.com/thiagorowvy-pixel/London-Seirei-Tanteidan-Recompiled/releases/tag/v0.1) · [Credits](CREDITS.md)
+[Download v0.2 for Windows x64](https://github.com/thiagorowvy-pixel/London-Seirei-Tanteidan-Recompiled/releases/download/v0.2/London-Recompiled-v0.2-Windows-x64.zip) · [Credits](CREDITS.md)
 
-The download contains a **local build kit**. You need your own disc image and a C++ toolchain. The kit includes no game, BIOS, precompiled game modules or saves. The full campaign has yet to be verified.
+## Play v0.2
 
-## What you need
+1. Extract the entire ZIP to a short writable path on Windows 10 or 11 x64. Allow several GB of free space.
+2. Open **LondonRecompiled.exe** and select your clean Japanese **SLPS-01787** BIN. The first run checks the disc, downloads the [Cabal Translations English patch](https://github.com/bigbanana23/london-seirei-tanteidan/releases/tag/1.2.2) and builds both editions locally. Leave the console open. This can take several minutes.
+3. Open the same executable to play again. The title screen opens directly when started through RecompLauncher Easy Setup. Press Esc for settings.
 
-- Windows 10 or 11 x64 with several GB of free disk space.
-- Visual Studio Build Tools with the x64 C++ tools and Windows SDK.
-- CMake 3.22 or later and Ninja, both available on your PATH. Python is unnecessary.
-- An unmodified BIN from the Japanese **SLPS-01787** BIN/CUE set. The English patch requires raw sectors. A converted 2048-byte-sector ISO will fail this step.
+No system compiler, Python, BIOS or administrator privileges are required for the portable ZIP. For offline setup place Cabal v1.2.2 next to the executable as `english.xdelta`. The original game and translation patch are not bundled. See [portable setup](PORTABLE.md).
+
+**Upgrading from v0.1:** Back up your old profile first. Automatic migration is not included. With the game closed, copy the contents of `%LOCALAPPDATA%\LondonRecompiled\SLPS01787` including profile keys into an empty `recompdata/profile` in the new installation. Keep the original backup. The full campaign and all existing saves have not been verified.
 
 | Disc check | Expected value |
 | --- | --- |
@@ -22,7 +23,17 @@ The download contains a **local build kit**. You need your own disc image and a 
 
 To verify your copy in PowerShell, run `Get-FileHash "C:\Discs\Japan.bin" -Algorithm SHA256` with the path to your BIN.
 
-## Build and play
+## Optional source builds
+
+The following steps are only for developers building the source checkout. Install Visual Studio Build Tools with the x64 C++ tools, Windows SDK, CMake 3.22+ and Ninja. For the portable launcher, run these commands in an x64 Developer PowerShell. Packaging uses Python and the Windows x64 ziglang 0.13.0 wheel extracted locally. The Zig path must contain zig.exe, LICENSE, README.md and lib.
+
+```powershell
+cmake -S . -B build-portable -G Ninja -DCMAKE_BUILD_TYPE=Release -DLONDON_PORTABLE=ON
+cmake --build build-portable
+python scripts/package-portable.py --zig C:/tools/ziglang
+```
+
+### Manual local game build
 
 1. Extract the kit into a writable folder.
 2. Drag your BIN onto **Build.cmd**. The script prepares both game editions, builds the launcher and opens it. Keep the console open until the build finishes.
@@ -48,7 +59,7 @@ cmake --build build-fast/windows --parallel 4
 
 The launcher supports ten languages and follows your system language by default. The game starts in English unless Japanese is your primary system language. Choose **Language → Game language** to override this. The English and Japanese editions share save slots. A language change can take effect at the next area transition.
 
-Back up the entire `%LOCALAPPDATA%\LondonRecompiled\SLPS01787` folder, including `profile.key`. The public kit does not include the Brazilian Portuguese dialogue demo.
+Back up `recompdata/profile` for portable installs, including all profile keys. The public kit does not include the Brazilian Portuguese dialogue demo.
 
 | Action | Default keys |
 | --- | --- |
@@ -62,11 +73,11 @@ Use **Controls** to remap the keyboard or gamepad. The labels follow the PlaySta
 
 ## Display settings
 
-- **Classic** keeps the original 4:3 framing.
-- **Modern** automatically expands compatible maps to fit the window, up to 21:9. [Experimental widescreen details](docs/WIDESCREEN.md)
-- **Custom** restores your last manual picture settings.
+- **Classic** keeps 4:3 framing, normal experience and the original encounter rate.
+- **Modern** sets 2x XP and 50% random encounters and automatically expands compatible maps to fit the window, up to 21:9. [Experimental widescreen details](docs/WIDESCREEN.md)
+- **Custom** restores your last manual display and gameplay settings.
 
-All modes use integer scaling when the native image fits. This can leave black borders. Under **Settings → Display**, choose an aspect ratio, adjust the optional CRT effect or set a custom window size. Changing the preset leaves audio, controls, languages and saves intact.
+Widescreen uses decorative side fill for fixed scenes. [Gameplay settings](docs/GAMEPLAY.md) let you change XP and random encounters independently. Under **Settings → Display**, choose an aspect ratio, adjust the optional CRT effect or set a custom window size. Changing the preset leaves audio, controls, languages and saves intact.
 
 ## Testing and reporting issues
 

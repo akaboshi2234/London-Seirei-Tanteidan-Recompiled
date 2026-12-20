@@ -10,15 +10,17 @@ Select **Modern** in Settings for automatic widescreen. To choose a fixed ratio,
 | 21:9 | 560 × 240 |
 | Adaptive | 320–560 columns at 240 lines, rounded to the nearest column |
 
-The renderer draws extra scenery on supported maps and scales both axes equally. Integer scaling can leave additional borders. Legacy stretch settings are ignored.
+The renderer draws extra scenery on supported maps and scales both axes equally. Fractional nearest-neighbour scaling fits the viewport. Choose Adaptive to follow the window within the supported range. Legacy stretch settings are ignored.
 
 ## How the second view works
 
 On the Japanese SLPS-01787 disc, the routine at `0x80026b50` reads a pointer from `0x800aa8b0`. On the maps examined, `0x8013d628` holds nine block IDs, slot indices at +10, camera coordinates at +20 and +22, and block data at +24. Each 160 × 128 block contains 40,960 bytes in 16-column strips. The pointer at `0x800aa8b4` identifies a header containing the type, column count and row count. The observed map origin is (cx − 159, cy − 128). GP0 A0 transfers at `0x800772f4` form 38 or 57 strips.
 
-[The panorama renderer](../src/runtime/gpu/panorama.inc) mirrors both display pages. When a block is missing, an isolated copy of the game state runs the recompiled decoder at `0x8002743c` with DMA interrupts. A cache stores up to twelve blocks by compressed content. The renderer reads original textures and palettes, widens the clipping bounds and moves the side masks to the new edges.
+[The panorama renderer](../src/runtime/gpu/panorama.inc) mirrors both display pages. When a block is missing, an isolated copy of the game state runs the recompiled decoder at `0x8002743c` with DMA interrupts. A cache stores up to twelve blocks by compressed content. The renderer reads original textures and palettes, widens the clipping bounds and omits the four verified CRT overscan masks on reconstructed maps. The original output is unchanged in Classic mode.
 
-Before displaying a wide frame, the renderer compares the central 289 × 210 region against the original page word for word. If the comparison fails, the map is too small or the drawing pattern is unknown, it uses 4:3. At map boundaries the extra area narrows symmetrically. Switching pages or aspect ratios can take a few frames.
+Before displaying a wide frame, the renderer compares the central 289 × 210 region against the original page word for word. The left and right bounds are calculated independently so reaching one edge does not hide scenery on the other side. Full-width solid overlays and the observed 290 × 217 battle dimmer are extended on the mirror.
+
+For widths above 320 the output stays the same size even when reconstruction is unavailable, e.g. during a page change or save restore. The renderer returns 1 for verified scenery and 2 for an intact 320 × 240 frame centered in the same output. Missing columns get a muted gradient sampled from the current picture. This is decorative fill only. It cannot show additional objects or remove black bands encoded in fixed artwork. No previous scene is reused. The player can select Original 4:3 to bypass the mirror and fill.
 
 The game still controls collisions, events, AI and sprite submission. A sprite culled before submission may appear late. Only background blocks are loaded beyond the original map cache.
 
@@ -31,7 +33,8 @@ The game still controls collisions, events, AI and sprite submission. A sprite c
 | Street battle | HUD stays in the center while the background expands |
 | Dialogue and street menu | Original dimensions and central placement |
 | Map-based introduction | The dimming overlay spans the wider frame |
-| Title and battle flash | Original 4:3 framing |
+| Title | Original pixels centered with decorative side fill |
+| Battle flash | Dimmer covers the expanded map |
 | Full-motion video | The diagnostic route skips the movie. Playback remains unverified. |
 
 The development tests compared game state, PCM audio and disc position across aspect ratios. The private replay fixtures and captures are excluded from the public kit. Coverage of the full campaign and all camera transitions remains incomplete.

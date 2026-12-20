@@ -2,18 +2,78 @@
 #include <climits>
 #include <initializer_list>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <vector>
 #include <cstring>
 #include <algorithm>
+// Launcher settings live outside the serialized PS1 machine.
+static unsigned xpBonus=0, encounterMode=0;
+EXPORT void gameplay_options(unsigned xp,unsigned encounters){
+    xpBonus=xp<=3?xp:0;
+    encounterMode=encounters<=2?encounters:0;
+}
 struct Machine;
 static void observePacket(const Machine&);
 static thread_local const uint16_t* textureSource=nullptr;
 
+// Portable pt-BR text-codec hook (configured by the native host from the
+// external package). Hooks are scoped to registered translated text block
+// ranges, so untranslated English text/menus keep the pristine font, CODE.TBL,
+// width table and parser semantics. Glyph rows and widths come from the
+// external pack; no FNT/overlay memory is written.
+static constexpr int kPtbrMaxGlyphs=64;
+static constexpr int kPtbrMaxRanges=1024;
+static uint8_t ptbrCodeGlyph[256]{}; // 1-based glyph index, 0 = not an accent
+static uint8_t ptbrCodeWidth[256]{};
+static bool ptbrHooksActive=false;
+static uint32_t ptbrGlyphSlots[kPtbrMaxGlyphs]{};
+static uint16_t ptbrGlyphRows[kPtbrMaxGlyphs][12]{};
+static int ptbrGlyphCount=0;
+static int ptbrCurrentGlyph=-1;
+static uint32_t ptbrRangeStart[kPtbrMaxRanges]{};
+static uint32_t ptbrRangeLen[kPtbrMaxRanges]{};
+static int ptbrRangeCount=0;
+EXPORT void ptbr_configure_glyphs(const uint32_t* slots,const uint16_t* rows,int count){
+    if(!slots||!rows||count<0||count>kPtbrMaxGlyphs){
+        ptbrGlyphCount=0;ptbrCurrentGlyph=-1;return;
+    }
+    for(int i=0;i<count;i++){
+        ptbrGlyphSlots[i]=slots[i];
+        for(int r=0;r<12;r++)ptbrGlyphRows[i][r]=rows[i*12+r];
+    }
+    ptbrGlyphCount=count;ptbrCurrentGlyph=-1;
+}
+EXPORT void ptbr_configure_codes(const uint8_t* glyphIndex,const uint8_t* width){
+    if(glyphIndex)std::memcpy(ptbrCodeGlyph,glyphIndex,256);else std::memset(ptbrCodeGlyph,0,256);
+    if(width)std::memcpy(ptbrCodeWidth,width,256);else std::memset(ptbrCodeWidth,0,256);
+    ptbrHooksActive=false;
+    for(int i=0;i<256;i++)if(ptbrCodeGlyph[i]){ptbrHooksActive=true;break;}
+}
+EXPORT void ptbr_configure_ranges(const uint32_t* starts,const uint32_t* lens,int count){
+    if(!starts||!lens||count<0)count=0;
+    if(count>kPtbrMaxRanges)count=kPtbrMaxRanges;
+    for(int i=0;i<count;i++){ptbrRangeStart[i]=starts[i]&0x1fffffu;ptbrRangeLen[i]=lens[i];}
+    ptbrRangeCount=count;
+}
+static inline bool ptbrInRange(uint32_t addr){
+    uint32_t a=addr&0x1fffffu;
+    for(int i=0;i<ptbrRangeCount;i++)
+        if(a>=ptbrRangeStart[i] && a-ptbrRangeStart[i]<ptbrRangeLen[i])return true;
+    return false;
+}
+static inline int ptbrAccentIndex(unsigned c){
+    unsigned g=ptbrCodeGlyph[c&255u];
+    return g?int(g)-1:-1;
+}
+static int ptbrHookMask(){
+    static int mask=[](){const char* s=std::getenv("LONDON_PTBR_HOOK_MASK");return s?std::atoi(s):15;}();
+    return mask;
+}
+
 using U = uint32_t;
 using I = int32_t;
 enum Result { Running, Missing, Unknown, Syscall, Break, Address, Overflow, Limit, Stop, Host };
-
 struct Machine {
     U r[32], hi, lo, pc, next, pending, value, bad, count;
     uint8_t ram[0x200000], scratch[1024];
@@ -232,6 +292,50 @@ struct Machine {
         if(pending>=32)return Address;
         r[0]=0;
         while(budget--){
+            if(ptbrHooksActive){
+                // 1) Parser-special bytes used as accent codes are treated as
+                // normal glyph bytes ONLY inside translated text ranges.
+                const int hm=ptbrHookMask();
+                if((hm&1)&&pc==0x13b2e4u){
+                    // After the overlay parser saved its registers/state and found
+                    // state==0, a reserved parser-special byte is returned through
+                    // the normal handler epilogue (0x13b3c8) as a plain glyph char.
+                    unsigned c=r[3]&0xffu;
+                    if(ptbrInRange(r[16]) && ptbrCodeGlyph[c] &&
+                       (c==0x05||c==0x06||(c>=0x16&&c<=0x1b))){
+                        pc=0x13b3c8u; next=0x13b3ccu; continue;
+                    }
+                }else if((hm&2)&&pc==0x13b064u){
+                    // 2) Shared overlay char-width probe (renderer and sprite/display
+                    // callers share this PC): inside a registered PT text range an
+                    // accent byte contributes its base-letter width. Jump via t1 so
+                    // each caller keeps its own stack frame/return path.
+                    if(ptbrInRange(r[16])){
+                        unsigned c=ram[r[16]&0x1fffffu];
+                        if(ptbrCodeGlyph[c]&&ptbrCodeWidth[c]){
+                            r[17]+=ptbrCodeWidth[c];
+                            unsigned target=r[9];
+                            pc=target; next=target+4u; continue;
+                        }
+                    }
+                }else if((hm&4)&&pc==0x80039278u){
+                    // 3) Glyph lookup result: accent char -> virtual glyph slot.
+                    if(ptbrInRange(r[16])){
+                        unsigned c=ram[r[16]&0x1fffffu];
+                        int g=ptbrAccentIndex(c);
+                        ptbrCurrentGlyph=g;
+                        if(g>=0 && g<ptbrGlyphCount)r[2]=ptbrGlyphSlots[g];
+                    }else ptbrCurrentGlyph=-1;
+                }else if((hm&8)&&pc==0x8003932cu && ptbrCurrentGlyph>=0){
+                    // 4) Glyph row fetch: emit pack row bits (inverted: 0=ink).
+                    unsigned row=r[8]&15u;
+                    if(row<12 && ptbrCurrentGlyph<ptbrGlyphCount){
+                        unsigned bits=(~unsigned(ptbrGlyphRows[ptbrCurrentGlyph][row]))&0xFFFu;
+                        r[4]=bits<<12;
+                        pc=0x80039330u; next=0x80039334u; continue;
+                    }
+                }
+            }
             if(pc==stop)return Stop;
             if(((dicr&(1u<<28)) || ((dicr&(1u<<25)) && I(count-completion)>=0)) && enabled && (mask&8))return 10;
             // SDK attempts to patch C0 ROM service code. No guest kernel in HLE.
@@ -251,6 +355,16 @@ struct Machine {
             if(pc<0x100 && service())continue;
             after=next+4; dest=delayed=0; fault=0;
             int status=step();
+            // SLPS-01787 and Cabal 1.2.2 share these two instructions.
+            if(pc==0x80022608u && xpBonus && dest==3 && r[6]<=0x7fff){
+                // Apply only to the positive award, before the level check.
+                result+=(r[6]*xpBonus+1)/2;
+            }else if(pc==0x80032568u && encounterMode && dest==2){
+                // Random field check only. The original roll is random % 101.
+                // Keep alternate buckets of 101 without advancing the RNG.
+                const U random=(r[4]>>16)|(r[5]<<16);
+                if(encounterMode==2 || ((random/101u)&1u))result=1;
+            }
             if(status==Syscall && (r[4]==1 || r[4]==2)){
                 if(r[4]==1)write(2,enabled);
                 enabled=r[4]==2;
@@ -271,6 +385,7 @@ EXPORT void rgb(Machine* m,uint8_t* output){
         U c=m->vram[((((origin>>10)+y)&511)*1024)+((origin+x)&1023)];
         for(U k=0;k<15;k+=5)*output++=uint8_t(((c>>k)&31)*255/31);
     }
+
 }
 
 EXPORT void audio_frame(Machine* m,int16_t* samples){m->mix(samples,735);}

@@ -55,6 +55,7 @@ struct App {
     json profiles=json::object();
     int profile=1;
     std::array<int,2> custom{1280,960},editSize{1280,960};
+    int xpBonus=0,encounterRate=0;
     int volume=80, mode=0, size=0, dead=22;
     bool vsync=true, crt=false;
     int aspect=0;
@@ -134,6 +135,13 @@ struct App {
         if(!command("init")) throw std::runtime_error(error);
         cfg=state["config"];
         readDisplay();
+        if(viewMode!=Manual && (cfg.value("xpBonus",-1)!=xpBonus ||
+                               cfg.value("encounterRate",-1)!=encounterRate)){
+            cfg["xpBonus"]=xpBonus;
+            cfg["encounterRate"]=encounterRate;
+            cfg["manualView"]=manualView;
+            if(!command("settings",cfg.dump()))throw std::runtime_error(error);
+        }
         profile=std::clamp(cfg.value("profile",1),1,4);
         profiles=cfg.value("profiles",json::object());
         language=cfg.value("language","");
@@ -252,10 +260,14 @@ struct App {
             if(e.type==SDL_EVENT_GAMEPAD_REMOVED && pad && SDL_GetGamepadID(pad)==e.gdevice.which){
                 SDL_CloseGamepad(pad);pad=nullptr;
             }
+#ifndef _WIN32
             if(e.type==SDL_EVENT_WINDOW_FOCUS_LOST && playing) pause();
+#endif
+#ifndef LONDON_PORTABLE
             if(e.type==SDL_EVENT_DROP_FILE && e.drop.data && !playing && !state["active"].get<bool>()){
                 page="import"; command("import",e.drop.data);
             }
+#endif
             if(capture>=0){
                 if(e.type==SDL_EVENT_KEY_DOWN && !e.key.repeat){
                     if(e.key.key!=SDLK_ESCAPE)keys[capture]=e.key.scancode;
@@ -297,6 +309,18 @@ struct App {
             }
             if(BeginTabItem(tr("soundTab"))){
                 audioOptions();EndTabItem();
+            }
+            if(BeginTabItem(tr("gameplayTab"))){
+                const char* rewards[]={"1x",tr("xp15"),"2x",tr("xp25")};
+                const char* rates[]={"100%","50%","0%"};
+                TextUnformatted(tr("xpReward"));
+                SetNextItemWidth(-1);
+                if(Combo("##xpBonus",&xpBonus,rewards,4))editPicture();
+                TextUnformatted(tr("encounterRate"));
+                SetNextItemWidth(-1);
+                if(Combo("##encounterRate",&encounterRate,rates,3))editPicture();
+                TextWrapped("%s",tr("encounterHint"));
+                EndTabItem();
             }
             EndTabBar();
         }
@@ -478,8 +502,8 @@ struct App {
             else {SameLine();TextColored(gold,"%s",tr(page));}
         }
         if(page=="home"){
-            if(state.value("portuguese",false))TextColored(gold,"Português (Brasil)   /   Demo");
-            if(state["english"].get<bool>())TextColored(gold,"English   /   Cabal Translations");
+            if(state.value("portuguese",false))TextColored(gold,"Português (Brasil) / Cap. 1 (incompleto)");
+            else if(state["english"].get<bool>())TextColored(gold,"English   /   Cabal Translations");
             if(state["english"].get<bool>()&&!state["available"].get<bool>())TextWrapped("%s",tr("missingEn"));
             BeginDisabled(!ready||busy);
             PushStyleColor(ImGuiCol_Button,ImVec4(.15f,.37f,.35f,1));
@@ -498,6 +522,9 @@ struct App {
             EndDisabled();
             int row=0;
             for(auto name:{"import","settings","controls","language","saves","about"}){
+#ifdef LONDON_PORTABLE
+                if(std::string_view(name)=="import")continue;
+#endif
                 if(action(name)){page=name;notice.clear();if(page=="saves")thumbnail();}
                 auto pos=GetItemRectMin();
                 homeButtons[row++]={pos.x+10,pos.y+10};
@@ -525,10 +552,10 @@ struct App {
             if(RadioButton("日本語",!englishGame&&!pt))command("edition","ja");
             SameLine();
             BeginDisabled(!state["available"].get<bool>());
-            if(RadioButton("English   /   Cabal Translations",englishGame))command("edition","en");
+            if(RadioButton("English   /   Cabal Translations",englishGame&&!pt))command("edition","en");
             EndDisabled();
             if(state.value("ptCount",0)>0){
-                if(RadioButton("Português (Brasil)   /   Demo",pt))command("edition","pt-BR");
+                if(RadioButton("Português (Brasil) / Cap. 1 (incompleto)",pt))command("edition","pt-BR");
                 if(state.value("portuguese",false)){
                     TextWrapped("%s",tr("ptDemoHint"));
                     TextColored(gold,"%s  (%d)",tr("subtitles"),state.value("ptCount",0));
@@ -616,15 +643,13 @@ struct App {
         }
 
         int width=(result&2)?requested:320;
-        float scale=std::min(float(w)/width,h/240.f);
-        scale=pixelScale(scale);
-        SDL_FRect dest{safe.x+(w-width*scale)/2,safe.y+(h-240*scale)/2,width*scale,240*scale};
+        auto dest=fitGame(safe,width);
         SDL_Rect update{0,0,width,240};
         SDL_FRect source{0,0,float(width),240};
         auto* texture=width==320?screen:landscape;
         SDL_UpdateTexture(texture,&update,pixels,width*3);
         SDL_RenderTexture(renderer,texture,&source,&dest);
-        scanlines(dest,scale);
+        scanlines(dest,dest.h/240.f);
 #ifdef __ANDROID__
         SDL_SetRenderViewport(renderer,&safe);
         touchDraw(w,h);
@@ -688,14 +713,23 @@ struct App {
                 throw std::runtime_error("Adaptive aspect");
             if(state.value("ptCount",0)>0){
                 Str previous=state.value("portuguese",false)?"pt-BR":state["english"].get<bool>()?"en":"ja";
-                if(!command("edition","pt-BR")||!state.value("portuguese",false)||state["english"].get<bool>())
+                if(!command("edition","pt-BR")||!state.value("portuguese",false)||!state["english"].get<bool>())
                     throw std::runtime_error("pt-BR selection");
+                std::cout<<"ptCount="<<state.value("ptCount",0)<<"\n";
+                if(state.value("ptSample",Str{}).empty())throw std::runtime_error("Missing pt-BR preview");
                 page="language";menu();page="home";
                 if(!command("edition","ja")||state.value("portuguese",false)||!command("edition",previous))
                     throw std::runtime_error("Language restore");
-                std::cout<<"PASS pt-BR demo selection and return to Japanese\n";
+                std::cout<<"PASS partial pt-BR selection and return to Japanese\n";
             }
             verifyPad();verifyModes();verifyDisplay();verifyTouch();
+            for(int bonus=0;bonus<=3;++bonus)for(int rate=0;rate<=2;++rate){
+                xpBonus=bonus;encounterRate=rate;store();
+                if(!command("init")||state["config"]["xpBonus"]!=bonus||state["config"]["encounterRate"]!=rate)
+                    throw std::runtime_error("Gameplay settings persistence");
+            }
+            xpBonus=encounterRate=0;
+            std::cout<<"PASS gameplay settings persistence\n";
             volume=63;
             store();
             page="settings";menu();menu();
@@ -711,6 +745,9 @@ struct App {
             page="home";menu();menu();
             int click=8;
             for(auto target:{"import","settings","controls","language","saves","about"}){
+#ifdef LONDON_PORTABLE
+                if(std::string_view(target)=="import")continue;
+#endif
                 menu(click);menu(click+1);menu(click);
                 if(page!=target)throw std::runtime_error(Str("Open failed: ")+target);
                 click+=2;
@@ -736,6 +773,17 @@ struct App {
                     store();
                 }
                 if(n==7 && !start(false,0))throw std::runtime_error(error);
+#ifdef _WIN32
+                if(n==8 || n==9){
+                    SDL_Event event{};
+                    event.type=n==8?SDL_EVENT_WINDOW_FOCUS_LOST:SDL_EVENT_WINDOW_MINIMIZED;
+                    event.window.windowID=SDL_GetWindowID(win);
+                    if(!SDL_PushEvent(&event))throw std::runtime_error(SDL_GetError());
+                }
+                if((n==9 || n==10) && !playing)
+                    throw std::runtime_error("Window event paused gameplay");
+                if(n==10)std::cout<<"PASS focus loss and minimize keep gameplay active\n";
+#endif
                 if(n==100){slot=2;save(slot);thumbnail();if(!hasPreview||!start(true,2))throw std::runtime_error(error);}
                 if(n==160){
                     if(!sound||!playing||!error.empty()||std::all_of(rgb.begin(),rgb.end(),[](auto x){return x==0;}))
@@ -781,10 +829,13 @@ struct App {
 #endif
 extern "C" LONDON_EXPORT int launch(Host host,int smoke){
     try{
+        const bool direct=smoke==2;
+        if(direct)smoke=0;
         App app{host};
         if(smoke)SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
         if(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO|SDL_INIT_GAMEPAD))throw std::runtime_error(SDL_GetError());
         app.init(smoke);
+        if(direct&&!app.start(false,0))throw std::runtime_error("Unable to start game");
         app.run(smoke);
         return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}

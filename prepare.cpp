@@ -17,18 +17,19 @@ using S=string;
 using J=nlohmann::json;
 using Bytes=vector<unsigned char>;
 static void check(bool ok,const S& what){if(!ok)throw runtime_error(what);}
+static S pathUtf8(const fs::path& path){auto u=path.u8string();return S((const char*)u.data(),u.size());}
 static Bytes readInput(fs::path path,size_t size,const S& expected){
-    check(fs::file_size(path)==size,"Unexpected size: "+path.string());
+    check(fs::file_size(path)==size,"Unexpected size: "+pathUtf8(path));
     Bytes b(size);
     ifstream f(path,ios::binary);
-    check(bool(f.read((char*)b.data(),b.size()))&&picosha2::hash256_hex_string(b)==expected,"SHA-256 mismatch: "+path.string());
+    check(bool(f.read((char*)b.data(),b.size()))&&picosha2::hash256_hex_string(b)==expected,"SHA-256 mismatch: "+pathUtf8(path));
     return b;
 }
 static void save(fs::path path,const void* data,size_t n){
     fs::create_directories(path.parent_path());
     ofstream out(path,ios::binary);
     out.write((const char*)data,n);out.close();
-    check(bool(out),"Write failed: "+path.string());
+    check(bool(out),"Write failed: "+pathUtf8(path));
 }
 static U word(const unsigned char* p){
     return U(p[0])|U(p[1])<<8|U(p[2])<<16|U(p[3])<<24;
@@ -261,6 +262,7 @@ static void prepare(const Bytes& raw,fs::path root,bool en){
     analyze(code,exe,overlay);
     generate(code,dir/"program.inc");
 }
+#ifndef LONDON_PORTABLE
 int main(int argc,char** argv){
     try{
         check(argc==4,"Usage: LondonPrepare Japan.bin english.xdelta output-directory");
@@ -270,3 +272,4 @@ int main(int argc,char** argv){
         prepare(translate(bin,patch),argv[3],true);
     }catch(const exception& e){cerr<<e.what()<<endl;return 1;}
 }
+#endif

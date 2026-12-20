@@ -102,10 +102,23 @@ void gp0(U v){
     used=0;
     U op=packet[0]>>24;
     observePacket(*this);
+#ifdef program_en_EXPORTS
+    bool tr=false; long long tlo=0,thi=0;
+    tr=traceFrameRange("LONDON_TRACE_GP0",tlo,thi);
+#endif
     if(op==0xa0){
         pixels=(((packet[2]-1)&1023)+1)*((((packet[2]>>16)-1)&511)+1);
+#ifdef program_en_EXPORTS
+        if(tr)std::fprintf(stderr,"[GP0] f=%lld A0 vram=(%d,%d,%d,%d) env1=%08X pc=%08X ra=%08X\n",gTraceFrame,packet[1]&1023,(packet[1]>>16)&511,((packet[2]-1)&1023)+1,(((packet[2]>>16)-1)&511)+1,env[1],pc,r[31]);
+#endif
         index=0;return;
     }
+#ifdef program_en_EXPORTS
+    if(tr && (op>=0x60 && op<0x80)){
+        std::fprintf(stderr,"[GP0] f=%lld op=%02X p0=%08X p1=%08X p2=%08X p3=%08X env1=%08X env5=%08X pc=%08X ra=%08X\n",gTraceFrame,op,packet[0],packet[1],packet[2],packet[3],env[1],env[5],pc,r[31]);
+    }
+    if(tr && op==0x80)std::fprintf(stderr,"[GP0] f=%lld 80 src=%08X dst=%08X wh=%08X pc=%08X ra=%08X\n",gTraceFrame,packet[1],packet[2],packet[3],pc,r[31]);
+#endif
     if((op&0xfd)==0x40){
         packet[3]=packet[2];
         packet[2]=packet[0];

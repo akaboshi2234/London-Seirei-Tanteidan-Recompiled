@@ -9,7 +9,7 @@ struct MapView {
     Machine* owner=nullptr;
     int width=0,building=-1;
     bool ready[2]{};
-    int strips=0,inset[2]{};
+    int strips=0,leftEdge[2]{},rightEdge[2]{};
     uint16_t frames[2][240*maxView]{};
     std::unique_ptr<Machine> canvas,decoder;
     ExtraBlock cache[12];
@@ -64,11 +64,12 @@ struct MapView {
         int cx=camera&65535,cy=camera>>16,cols=dims&65535,rows=dims>>16;
         if(kind>2||cols<3||rows<3||cols>85||rows>85||cols*rows>256)return false;
         int x0=cx-160+1-(width-320)/2,y0=cy-128;
-        if(cols*160<width||y0<0||y0+240>rows*128)return false;
-        // Follow the nearest map boundary without shifting the camera.
-        int pad=std::max({0,-x0,x0+width-cols*160});
-        if(pad>(width-320)/2)return false;
-        inset[page]=pad;
+        if(y0<0||y0+240>rows*128)return false;
+        // Keep the original camera fixed. Each edge runs out of tiles independently.
+        int first=std::max(0,-x0),last=std::min(width,cols*160-x0);
+        int margin=(width-320)/2;
+        if(first>margin+15||last<margin+304)return false;
+        leftEdge[page]=first;rightEdge[page]=last;
         if(int(m.packet[1]&1023)!=15-cx%16 || int(m.packet[2]>>16)!=128-cy%128)return false;
         if(!canvas)canvas=std::make_unique<Machine>();
         auto& target=*canvas;
@@ -76,7 +77,7 @@ struct MapView {
         // PSX image strips are 16 pixels wide in each 160 x 128 map block.
         for(int y=0;y<240;){
             int sy=y0+y,nrows=std::min(128-sy%128,240-y);
-            for(int x=pad;x<width-pad;){
+            for(int x=first;x<last;){
                 int sx=x0+x,id=(sy/128)*cols+sx/160;
                 const uint8_t* tile=nullptr;
                 for(int i=0;i<9;i++)if(ring[i]==id && ring[i+10]<9){
@@ -84,7 +85,7 @@ struct MapView {
                 }
                 if(!tile)tile=reinterpret_cast<const uint8_t*>(extra(m,id,map,kind));
                 if(!tile)return false;
-                int stop=x+std::min(160-sx%160,width-pad-x);
+                int stop=x+std::min(160-sx%160,last-x);
                 while(x<stop){
                     sx=x0+x;
                     int n=std::min(16-sx%16,stop-x);
@@ -124,7 +125,9 @@ struct MapView {
         ready[page]=false;
         if(page!=building)return;
         // The final four solid black rectangles mask the TV overscan area.
-        // Move their sides to the new edges, leaving the guest masks intact.
+        // Omit only these exact masks in the mirror. Keep guest VRAM intact.
+        if(p[0]==0x60010101 && p[2]==0x000f0140 &&
+           (p[1]==0xff88ff60||p[1]==0x0069ff60))return;
         if(p[0]==0x60010101 && p[1]==0xff88ff5f && p[2]==0xf00010){
             building=-1;
             if(strips!=38&&strips!=57)return;
@@ -134,10 +137,12 @@ struct MapView {
             return;
         }
         if(p[0]==0x60010101 && p[1]==0xff880090 && p[2]==0xf00010)return;
-        // A battle flash or shutter uses a solid rectangle. Keep it 4:3.
-        if((op&0xfc)==0x60 && (p[2]&1023)>=280 && (p[2]>>16)>=200){
-            building=-1;return;
-        }
+        // Widen full-screen solid/alpha overlays, including battle flashes.
+        // Partial shutters and panels keep their original geometry.
+        int rectX=Machine::pos(p[1])+Machine::pos(m.env[5]);
+        bool fullSpan=(op&0xfc)==0x60 && rectX<=0 && rectX+int(p[2]&1023)>=320;
+        // Battle dimmer covers the active CRT region (290 x 217).
+        bool dimmer=op==0x62 && p[1]==0xff94ff6f && p[2]==((217u<<16)|290u);
         Machine& target=*canvas;
         std::memcpy(target.env,m.env,sizeof m.env);
         const int margin=(width-320)/2;
@@ -152,6 +157,11 @@ struct MapView {
         textureSource=m.vram;
         for(U i=0;i<m.needed;i++){
             U v=p[i];
+            if(fullSpan && i==1)v=(v&0xffff0000)|uint16_t(-Machine::pos(m.env[5])-margin);
+            if(fullSpan && i==2)v=(v&0xffff0000)|U(width);
+            if(dimmer && i==1)v=uint16_t(-Machine::pos(m.env[5])-margin)|
+                (U(uint16_t(int(top)-Machine::pos(m.env[5]>>11)))<<16);
+            if(dimmer && i==2)v=(240u<<16)|U(width);
             if(op==0x2a && p[1]==0xff88ff60 && p[2]==0xff8800a0 &&
                p[3]==0x0078ff60 && p[4]==0x007800a0 && i)
                 v=(v&0xffff0000)|uint16_t(i%2?-160-margin:width-160-margin);
@@ -171,12 +181,39 @@ struct MapView {
         for(int y=15;y<225;y++)
             if(std::memcmp(original+y*1024+15,view+y*width+15+margin,289*2))return false;
         for(int y=0;y<240;y++)for(int x=0;x<width;x++){
-            U px=(x<15+inset[page]||x>=width-16-inset[page]||y<15||y>=225)?0:view[y*width+x];
+            U px=view[y*width+x];
             for(U k=0;k<15;k+=5)*dst++=uint8_t(((px>>k)&31)*255/31);
         }
         return true;
     }
 };
+// A quiet colour field for missing map columns and fixed artwork. Sample
+// only this frame, never retain sprites or text from another scene.
+static void surround(uint8_t* dst,int width,int first,int last){
+    for(int side=0;side<2;++side){
+        int span=side?width-last:first;
+        if(!span)continue;
+        int edge=side?last-1:first,step=side?1:-1;
+        int sums[241][3]{};
+        for(int y=0;y<240;++y){
+            for(int k=0;k<3;++k){
+                int sum=sums[y][k];
+                for(int x=0;x<64;x+=4)sum+=dst[3*(y*width+edge-step*x)+k];
+                sums[y+1][k]=sum;
+            }
+        }
+        for(int y=0;y<240;++y){
+            int a=std::max(0,y-30),b=std::min(240,y+31);
+            int color[3];
+            for(int k=0;k<3;++k)color[k]=(sums[b][k]-sums[a][k])/(16*(b-a));
+            for(int d=1;d<=span;++d){
+                auto* pixel=dst+3*(y*width+edge+step*d);
+                int gain=188-84*d/span;
+                for(int k=0;k<3;++k)pixel[k]=uint8_t(color[k]*gain/256);
+            }
+        }
+    }
+}
 static MapView panorama;
 }
 static void observePacket(const Machine& m){
@@ -190,6 +227,17 @@ EXPORT void view_begin(Machine* m,int width){
     }
 }
 EXPORT int view_rgb(Machine* m,uint8_t* dst,int width){
-    return m && panorama.owner==m && panorama.width==width && panorama.read(*m,dst);
+    if(!m||!dst||width<=320||width>maxView)return 0;
+    if(panorama.owner==m && panorama.width==width && panorama.read(*m,dst)){
+        int page=(m->display>>10)/240;
+        surround(dst,width,panorama.leftEdge[page],panorama.rightEdge[page]);
+        return 1;
+    }
+    // Fixed-size scenes (including video) retain every original pixel.
+    int margin=(width-320)/2;
+    rgb(m,dst);
+    for(int y=239;y>=0;--y)
+        std::memmove(dst+3*(y*width+margin),dst+3*y*320,320*3);
+    surround(dst,width,margin,margin+320);
+    return 2;
 }
-

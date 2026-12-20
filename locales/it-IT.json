@@ -56,5 +56,11 @@
   "aspect": "Formato",
   "adaptive": "Adattivo",
   "aspectHint": "Le mappe compatibili mostrano più scenario. Le altre scene restano in 4:3.",
-  "ptDemoHint": "Capitolo 1 • Alcuni dialoghi con sottotitoli in portoghese brasiliano. Il resto è in giapponese."
+  "ptDemoHint": "Traduzione incompleta. Solo alcuni dialoghi del capitolo 1 hanno sottotitoli in portoghese brasiliano. Il resto rimane in inglese.",
+  "gameplayTab": "Gioco",
+  "xpReward": "Esperienza ottenuta",
+  "encounterRate": "Incontri casuali",
+  "encounterHint": "Lo 0% disattiva gli incontri casuali. Le battaglie della storia restano attive.",
+  "xp15": "1,5x",
+  "xp25": "2,5x"
 }

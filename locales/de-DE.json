@@ -56,5 +56,11 @@
   "aspect": "Seitenverhältnis",
   "adaptive": "Automatisch",
   "aspectHint": "Mehr Umgebung auf unterstützten Karten. Sonst 4:3.",
-  "ptDemoHint": "Kapitel 1 • Einige Dialoge mit brasilianisch-portugiesischen Untertiteln. Der Rest bleibt auf Japanisch."
+  "ptDemoHint": "Unvollständige Übersetzung. Nur einige Dialoge in Kapitel 1 haben brasilianisch-portugiesische Untertitel. Der Rest bleibt auf Englisch.",
+  "gameplayTab": "Spiel",
+  "xpReward": "Erfahrungspunkte",
+  "encounterRate": "Zufallskämpfe",
+  "encounterHint": "0% deaktiviert Zufallskämpfe. Kämpfe der Handlung bleiben aktiv.",
+  "xp15": "1,5x",
+  "xp25": "2,5x"
 }

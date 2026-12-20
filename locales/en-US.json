@@ -56,5 +56,11 @@
   "aspect": "Aspect ratio",
   "adaptive": "Adaptive",
   "aspectHint": "Compatible maps show more scenery. Other scenes stay in 4:3.",
-  "ptDemoHint": "Chapter 1 • Selected dialogue subtitled in Brazilian Portuguese. Menus and other lines remain in Japanese."
+  "ptDemoHint": "Incomplete translation. Only some Chapter 1 lines have Brazilian Portuguese subtitles. Menus and other dialogue remain in English.",
+  "gameplayTab": "Gameplay",
+  "xpReward": "Experience gained",
+  "encounterRate": "Random encounters",
+  "encounterHint": "0% disables random encounters. Story battles still occur.",
+  "xp15": "1.5x",
+  "xp25": "2.5x"
 }
