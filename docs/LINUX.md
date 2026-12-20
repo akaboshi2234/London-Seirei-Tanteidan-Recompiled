@@ -1,18 +1,123 @@
-# Linux source build (x86-64)
+# Linux (x86-64)
 
-Use your own clean Japanese SLPS-01787 disc. The build prepares both Japanese and English editions. Keep the disc, generated code and build directory private.
+Two Linux builds are available from the same source tree:
 
-## Requirements
+- **Portable launcher** (recommended for players): the package contains no game
+  files. You open the launcher, choose your own clean Japanese SLPS-01787 BIN,
+  and the launcher prepares and compiles both editions locally into a private
+  data directory.
+- **Source development build**: CMake reads your BIN or CHD at configure time.
+  Keep the disc, generated code and build directory private.
 
-- GCC and G++ with C++20 support, CMake 3.22 or newer, Ninja and SDL3 development files (3.2 or newer, including the SDL3 CMake package).
-- For CHD only: `chdman` from MAME tools (`mame-tools` on some distributions), `sh`, `mktemp` and `sha256sum`.
-- Internet access for the Cabal Translations 1.2.2 patch, or put `english.xdelta` in the repository root before configuring.
+The portable mode uses the same `LONDON_PORTABLE` option as the Windows Easy
+Setup build. Both platforms share the installer core in `install.cpp`; only the
+file dialog, patcher download and compiler invocation have platform layers.
 
-No system-wide installation is required. If your tools are in `~/tools/bin`, run `export PATH="$HOME/tools/bin:$PATH"` in the build shell.
+## Portable launcher
 
-## Build
+### Requirements
 
-From the repository root, choose one input and replace the example path. For a raw BIN:
+- SDL3 3.2 or newer (runtime library, plus the SDL3 CMake package to build).
+- To build the game modules on first run: a C++20 compiler (`g++` or `clang++`
+  from PATH, or set `CXX`), **or** a Linux Zig binary placed at `tools/zig/zig`
+  (with its `lib/` directory) in the executable folder. Bundled Zig takes
+  precedence over the system compiler.
+- Internet access to download the Cabal Translations 1.2.2 patch with `curl`
+  or `wget`, or put `english.xdelta` beside `LondonRecompiled` for offline use.
+- About 2 GB of free space for the prepared disc images and compiled modules.
+
+### Build and package
+
+```sh
+cmake -S . -B build-portable -G Ninja -DCMAKE_BUILD_TYPE=Release -DLONDON_PORTABLE=ON
+cmake --build build-portable
+python3 scripts/package-portable-linux.py --build build-portable
+```
+
+The build creates `build-portable/portable/LondonRecompiled` with its assets.
+The packaging script stages `build-portable/London-Recompiled-v0.3-Linux-x64/`
+and `build-portable/London-Recompiled-v0.3-Linux-x64.tar.gz`. To bundle a Linux
+Zig directory in the package, add `--zig /path/to/zig-linux-x64`.
+
+The package contains only the launcher, UI locales, translations metadata,
+runtime C++ sources and licences. It never contains `original.iso`,
+`generated/`, `*.exe`, `program.inc`, `disc.json` or compiled `libprogram*.so`
+modules; the packaging script rejects them.
+
+### First run
+
+```sh
+./LondonRecompiled
+```
+
+A file dialog asks for your unmodified Japanese **SLPS-01787** BIN (SHA-256
+`c0924299959a03393bab8d0aa986456135a098d9b3a402ba8a9347cdcc1eab5f`,
+273,721,056 bytes). The launcher then:
+
+1. Accepts `english.xdelta` beside the executable, or downloads the Cabal
+   Translations 1.2.2 patch (SHA-256
+   `331a2f5686ad5cfce10dd5c5f2ad4ab718b9a0d3d9719a9e13e4e8af8f617b4d`)
+   using `curl`, then `wget`.
+2. Runs `prepare()` for the Japanese and English editions and compiles both
+   modules locally, writing progress lines and `compile.log` on failure.
+3. Writes everything derived from the disc into `recompdata/runtime-v3` beside
+   the executable, including `original.iso`, `generated/`, the prepared
+   executables, `disc.json` and the compiled modules, then adds the `complete`
+   marker and starts the launcher.
+
+For headless or scripted setup, or to choose the file explicitly:
+
+```sh
+./LondonRecompiled --prepare --game "/path/Japan.bin" --data /path/to/data
+./LondonRecompiled --play --data /path/to/data
+```
+
+The data directory defaults to `recompdata` beside the executable and can be
+overridden with `--data` or the `RECOMPLAUNCHER_DATA` environment variable. It
+also contains `profile/` (saves, autosave, campaign, chapter replay snapshots,
+settings) and `profile/test-profile/` for checks. Back up `profile` before
+moving the installation and keep all of `recompdata` private. If a build fails,
+a `setup-*` folder keeps `compile.log` for diagnosis; to force a rebuild, close
+the game and remove `runtime-v3` while keeping `profile`.
+
+Campaign artwork and the F2/F3 speed shortcuts remain guarded by Windows-only
+code in this version; autosave, the chapter replay selector and portable data
+layout work on both platforms.
+
+### Headless checks
+
+```sh
+scripts/test-portable.sh build-portable/London-Recompiled-v0.3-Linux-x64 \
+  "/path/Japan.bin" /tmp/london-portable-test
+```
+
+The script uses a disposable data directory, checks that a wrong BIN is
+rejected, runs a real setup, verifies the cache marker is reused, then runs
+`--smoke` and `--verify` with SDL dummy drivers and confirms the package still
+contains no game-derived files.
+
+## Source development build (disc at configure time)
+
+Use your own clean Japanese SLPS-01787 disc. The build prepares both Japanese
+and English editions. Keep the disc, generated code and build directory
+private.
+
+### Requirements
+
+- GCC and G++ with C++20 support, CMake 3.22 or newer, Ninja and SDL3
+  development files (3.2 or newer, including the SDL3 CMake package).
+- For CHD only: `chdman` from MAME tools (`mame-tools` on some distributions),
+  `sh`, `mktemp` and `sha256sum`.
+- Internet access for the Cabal Translations 1.2.2 patch, or put
+  `english.xdelta` in the repository root before configuring.
+
+No system-wide installation is required. If your tools are in `~/tools/bin`,
+run `export PATH="$HOME/tools/bin:$PATH"` in the build shell.
+
+### Build
+
+From the repository root, choose one input and replace the example path. For a
+raw BIN:
 
 ```sh
 cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DCHD= "-DBIN=$HOME/Discs/Japan.bin"
@@ -26,7 +131,10 @@ cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCHD=$HOME/Discs
 cmake --build build-linux
 ```
 
-`CHD` takes precedence over `BIN`. Clear it with `-DCHD=` when switching back. A `.chd` path passed to `BIN` also works. The build extracts `build-linux/chd/disc.cue` and `disc.bin` together and uses that BIN, ignoring any CUE beside the input. The launcher does not open CHDs directly.
+`CHD` takes precedence over `BIN`. Clear it with `-DCHD=` when switching back.
+A `.chd` path passed to `BIN` also works. The build extracts
+`build-linux/chd/disc.cue` and `disc.bin` together and uses that BIN, ignoring
+any CUE beside the input. The launcher does not open CHDs directly.
 
 To extract separately, run:
 
@@ -34,19 +142,24 @@ To extract separately, run:
 scripts/chd2bin.sh "$HOME/Discs/Japan.chd" build-linux/chd
 ```
 
-The second argument defaults to `build-linux/chd`. Use a dedicated directory: successful extraction replaces `disc.cue` and `disc.bin` there. The script checks the BIN against SHA-256 `c0924299959a03393bab8d0aa986456135a098d9b3a402ba8a9347cdcc1eab5f` before installing the pair and printing both paths.
+The second argument defaults to `build-linux/chd`. Use a dedicated directory:
+successful extraction replaces `disc.cue` and `disc.bin` there. The script
+checks the BIN against SHA-256
+`c0924299959a03393bab8d0aa986456135a098d9b3a402ba8a9347cdcc1eab5f` before
+installing the pair and printing both paths.
 
-## Run
+### Run
 
 ```sh
 ./build-linux/play/LondonRecompiled
 ```
 
-Keep the entire `play` directory together. Start a game from the launcher. At the title screen press Enter, then Down, then Z. Esc returns to the launcher. F5/F9 save/load the first slot, F6/F10 the backup slot, and F11 toggles fullscreen.
+Keep the entire `play` directory together. Start a game from the launcher. At
+the title screen press Enter, then Down, then Z. Esc returns to the launcher.
+F5/F9 save/load the first slot, F6/F10 the backup slot, and F11 toggles
+fullscreen.
 
-Portable Easy Setup and its installer are Windows-only. Campaign artwork and the F2/F3 speed shortcuts are also guarded by Windows-only code in this version.
-
-## Headless checks
+### Headless dev checks
 
 ```sh
 cd build-linux/play
@@ -54,4 +167,7 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 ./LondonRecompiled --smoke && ./LondonRecompiled --verify
 ```
 
-These use `play/test-profile` instead of your normal saves. Smoke exercises the SDL launcher, virtual input, settings and a save preview. Verify checks frame hashes, save restoration and deterministic replay in both editions. Dummy drivers do not test physical displays, audio devices or controllers.
+These use `play/test-profile` instead of your normal saves. Smoke exercises the
+SDL launcher, virtual input, settings and a save preview. Verify checks frame
+hashes, save restoration and deterministic replay in both editions. Dummy
+drivers do not test physical displays, audio devices or controllers.

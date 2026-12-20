@@ -1,12 +1,24 @@
 #define NOMINMAX
+#ifdef _WIN32
 #include <windows.h>
 #include <commdlg.h>
 #include <winhttp.h>
+#else
+#include <SDL3/SDL.h>
+#include <chrono>
+#include <ctime>
+#include <mutex>
+#include <unistd.h>
+#include <sys/wait.h>
+#include <fcntl.h>
+#include <cerrno>
+#endif
 #include <memory>
 #include "prepare.cpp"
 
 static void progress(const char* message){cout<<"progress "<<message<<endl;}
 
+#ifdef _WIN32
 static Bytes englishPatch(){
     using Http=unique_ptr<void,decltype(&WinHttpCloseHandle)>;
     const char* error="Cannot download Cabal 1.2.2. Check your connection or place english.xdelta beside LondonRecompiled.exe.";
@@ -32,7 +44,131 @@ static Bytes englishPatch(){
     patch.resize(total);
     return patch;
 }
+#else
+static bool executable(const S& command){
+    if(command.find('/')!=S::npos)
+        return access(command.c_str(),X_OK)==0 && !fs::is_directory(fs::u8path(command));
+    const char* path=getenv("PATH");
+    if(!path)return false;
+    S list=path;
+    for(size_t start=0;;){
+        auto end=list.find(':',start);
+        if(end==S::npos)end=list.size();
+        auto dir=list.substr(start,end-start);
+        if(!dir.empty()){
+            auto candidate=fs::path(dir)/command;
+            if(access(candidate.c_str(),X_OK)==0 && !fs::is_directory(candidate))return true;
+        }
+        if(end==list.size())break;
+        start=end+1;
+    }
+    return false;
+}
+// Runs a helper without a shell. Output is appended to logPath, which keeps
+// paths with spaces and non-ASCII characters intact.
+static int runProcess(const vector<S>& args,const fs::path& work,const fs::path& logPath,bool append){
+    int log=open(pathUtf8(logPath).c_str(),O_WRONLY|O_CREAT|(append?O_APPEND:O_TRUNC),0644);
+    check(log>=0,"Cannot open process log: "+pathUtf8(logPath));
+    pid_t pid=fork();
+    if(pid<0){close(log);check(false,"Cannot start process");}
+    if(pid==0){
+        dup2(log,STDOUT_FILENO);
+        dup2(log,STDERR_FILENO);
+        close(log);
+        if(chdir(pathUtf8(work).c_str())!=0)_exit(126);
+        vector<char*> argv;
+        for(const auto& arg:args)argv.push_back(const_cast<char*>(arg.c_str()));
+        argv.push_back(nullptr);
+        execvp(argv[0],argv.data());
+        _exit(127);
+    }
+    close(log);
+    int status=0;
+    while(waitpid(pid,&status,0)<0){
+        if(errno==EINTR)continue;
+        check(false,"Cannot wait for process");
+    }
+    return WIFEXITED(status)?WEXITSTATUS(status):128;
+}
+static Bytes englishPatch(const fs::path& data){
+    const char* error="Cannot download Cabal 1.2.2. Check your connection or place english.xdelta beside LondonRecompiled.";
+    const S url="https://github.com/bigbanana23/london-seirei-tanteidan/releases/download/1.2.2/London.Seirei.Tanteidan.T-EN.xdelta";
+    fs::create_directories(data);
+    auto tmp=data/"english-download.partial";
+    auto log=data/"download.log";
+    auto attempt=[&](const S& tool,const vector<S>& options){
+        if(!executable(tool))return false;
+        std::error_code ec;fs::remove(tmp,ec);
+        vector<S> args{tool};
+        args.insert(args.end(),options.begin(),options.end());
+        args.push_back(url);
+        if(runProcess(args,data,log,false)!=0)return false;
+        return fs::is_regular_file(tmp)&&fs::file_size(tmp)>0;
+    };
+    bool ok=attempt("curl",{"-fL","--retry","2","--connect-timeout","20","-o",pathUtf8(tmp)})
+         || attempt("wget",{"-q","-O",pathUtf8(tmp)});
+    check(ok,error);
+    check(fs::file_size(tmp)==39704524,error);
+    Bytes patch(39704524);
+    {
+        ifstream in(tmp,ios::binary);
+        check(bool(in.read((char*)patch.data(),patch.size())),error);
+    }
+    std::error_code ec;fs::remove(tmp,ec);fs::remove(log,ec);
+    return patch;
+}
+static fs::path chooseGameDialog(){
+    if(!SDL_Init(SDL_INIT_VIDEO))
+        throw runtime_error(S("Cannot open file dialog: ")+SDL_GetError()+". Run with --game path/to/game.bin.");
+    struct DialogState {
+        std::mutex lock;
+        S path;
+        bool done=false,failed=false;
+    } state;
+    auto callback=[](void* userdata,const char* const* files,int){
+        auto* s=(DialogState*)userdata;
+        std::lock_guard guard(s->lock);
+        if(!files)s->failed=true;
+        else if(files[0])s->path=files[0];
+        s->done=true;
+    };
+    static const SDL_DialogFileFilter filter{"PlayStation BIN","bin"};
+    SDL_ShowOpenFileDialog(callback,&state,nullptr,&filter,1,nullptr,false);
+    const auto started=chrono::steady_clock::now();
+    for(;;){
+        SDL_PumpEvents();
+        SDL_Event event;
+        while(SDL_PollEvent(&event)){}
+        bool done=false,failed=false;
+        S path;
+        {
+            std::lock_guard guard(state.lock);
+            done=state.done;failed=state.failed;path=state.path;
+        }
+        if(done){
+            SDL_Quit();
+            if(failed)throw runtime_error(S("File dialog error: ")+SDL_GetError());
+            if(path.empty())return {};
+            return fs::u8path(path);
+        }
+        if(chrono::steady_clock::now()-started>chrono::seconds(300)){
+            SDL_Quit();
+            throw runtime_error("File dialog timed out. Run with --game path/to/game.bin.");
+        }
+        SDL_Delay(10);
+    }
+}
+#endif
 
+static S moduleName(bool en){
+#ifdef _WIN32
+    return en?"program_en.dll":"program.dll";
+#else
+    return en?"libprogram_en.so":"libprogram.so";
+#endif
+}
+
+#ifdef _WIN32
 static void compileEdition(const fs::path& base,const fs::path& work,bool en){
     auto zig=base/"tools/zig/zig.exe";
     auto src=base/"src/runtime/cpu/program.cpp";
@@ -60,20 +196,56 @@ static void compileEdition(const fs::path& base,const fs::path& work,bool en){
     CloseHandle(pi.hProcess);
     check(code==0&&fs::is_regular_file(output),"Native build failed. See compile.log in the setup folder. Check free space and extract to a short writable path.");
 }
+#else
+static void compileEdition(const fs::path& base,const fs::path& work,bool en){
+    auto src=base/"src/runtime/cpu/program.cpp";
+    auto inc=work/"generated";
+    if(en)inc/="english";
+    auto output=work/(en?"libprogram_en.so":"libprogram.so");
+    check(fs::is_regular_file(src),"Missing runtime source: "+pathUtf8(src)+". Extract the entire Linux archive.");
+    vector<S> args;
+    auto zig=base/"tools/zig/zig";
+    if(fs::is_regular_file(zig) && executable(pathUtf8(zig))){
+        args={pathUtf8(zig),"c++","-std=c++20","-O1","-shared","-fPIC",
+            "-Wno-tautological-compare","-fvisibility=hidden","-I"+pathUtf8(inc),
+            pathUtf8(src),"-o",pathUtf8(output)};
+    }else{
+        S compiler;
+        if(const char* chosen=getenv("CXX");chosen&&*chosen&&executable(chosen))compiler=chosen;
+        for(const char* name:{"g++","clang++","c++"})
+            if(compiler.empty()&&executable(name))compiler=name;
+        check(!compiler.empty(),"No C++ compiler found. Install g++ or clang++, or bundle Zig at tools/zig/zig.");
+        args={compiler,"-std=c++20","-O1","-shared","-fPIC",
+            "-Wno-tautological-compare","-fvisibility=hidden","-I"+pathUtf8(inc),
+            pathUtf8(src),"-o",pathUtf8(output)};
+    }
+    auto code=runProcess(args,work,work/"compile.log",true);
+    check(code==0&&fs::is_regular_file(output),"Native build failed. See compile.log in the setup folder. Check free space and the compiler installation.");
+}
+#endif
 
 static bool complete(const fs::path& dir){
     if(!fs::is_regular_file(dir/"complete"))return false;
-    for(auto name:{"original.iso","generated/english/disc.iso","program.dll","program_en.dll",
+    vector<S> required{
+        "original.iso","generated/english/disc.iso",moduleName(false),moduleName(true),
         "generated/disc.json","generated/english/disc.json",
         "generated/c70ea26073b099d11469ef49ce88538d687e97ddaf8f8abd11627acd3fc1812d.exe",
-        "generated/english/f7825e61bccd8218f838ef6f15a15d95386bb04a50dc1468fc2c692b2b7b72a4.exe"})
+        "generated/english/f7825e61bccd8218f838ef6f15a15d95386bb04a50dc1468fc2c692b2b7b72a4.exe"};
+    for(const auto& name:required)
         if(!fs::is_regular_file(dir/name)||!fs::file_size(dir/name))return false;
     return true;
 }
 
 fs::path installGame(int argc,char** argv,const fs::path& base,fs::path& data,bool& direct){
+#ifdef _WIN32
     auto env=_wgetenv(L"RECOMPLAUNCHER_DATA");
     data=env&&*env?fs::absolute(env):base/"recompdata";
+#else
+    if(auto env=getenv("RECOMPLAUNCHER_DATA");env&&*env)
+        data=fs::absolute(fs::u8path(env));
+    else
+        data=base/"recompdata";
+#endif
     fs::path game,patch=base/"english.xdelta";
     bool headless=false,explicitPatch=false;
     for(int i=1;i<argc;i++){
@@ -90,6 +262,7 @@ fs::path installGame(int argc,char** argv,const fs::path& base,fs::path& data,bo
     if(game.empty()&&!headless){
         if(complete(dir))return dir;
         check(!direct&&S(argc>1?argv[1]:"").find("--")!=0,"Run setup with your Japanese BIN first.");
+#ifdef _WIN32
         wchar_t path[32768]={};
         OPENFILENAMEW dialog{sizeof(dialog)};
         dialog.lpstrFile=path;dialog.nMaxFile=32768;
@@ -98,6 +271,10 @@ fs::path installGame(int argc,char** argv,const fs::path& base,fs::path& data,bo
         dialog.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
         if(!GetOpenFileNameW(&dialog))return {};
         game=path;
+#else
+        game=chooseGameDialog();
+        if(game.empty())return {};
+#endif
     }
     progress("0.02 Checking Japanese disc");
     Bytes bin;
@@ -109,9 +286,18 @@ fs::path installGame(int argc,char** argv,const fs::path& base,fs::path& data,bo
     if(complete(dir)){progress("1 Ready");return dir;}
     progress("0.10 Checking English patch (Cabal Translations)");
     const S sha="331a2f5686ad5cfce10dd5c5f2ad4ab718b9a0d3d9719a9e13e4e8af8f617b4d";
+#ifdef _WIN32
     auto bytes=(explicitPatch||fs::exists(patch))?readInput(patch,39704524,sha):englishPatch();
+#else
+    auto bytes=(explicitPatch||fs::exists(patch))?readInput(patch,39704524,sha):englishPatch(data);
+#endif
     check(picosha2::hash256_hex_string(bytes)==sha,"Invalid Cabal 1.2.2 patch.");
+#ifdef _WIN32
     auto id=to_string(GetCurrentProcessId())+"-"+to_string(GetTickCount64());
+#else
+    auto now=chrono::steady_clock::now().time_since_epoch();
+    auto id=to_string((long long)getpid())+"-"+to_string(chrono::duration_cast<chrono::milliseconds>(now).count());
+#endif
     auto work=data/("setup-"+id);
     fs::create_directories(data);
     check(fs::create_directory(work),"Cannot create setup directory");
@@ -120,8 +306,13 @@ fs::path installGame(int argc,char** argv,const fs::path& base,fs::path& data,bo
     progress("0.28 Applying English translation locally");
     prepare(translate(bin,bytes),work,true);
     bin=Bytes();bytes=Bytes();
+#ifdef _WIN32
     SetEnvironmentVariableW(L"ZIG_GLOBAL_CACHE_DIR",(data/"zig-global").c_str());
     SetEnvironmentVariableW(L"ZIG_LOCAL_CACHE_DIR",(data/"zig-local").c_str());
+#else
+    setenv("ZIG_GLOBAL_CACHE_DIR",pathUtf8(data/"zig-global").c_str(),1);
+    setenv("ZIG_LOCAL_CACHE_DIR",pathUtf8(data/"zig-local").c_str(),1);
+#endif
     progress("0.40 Compiling Japanese module (this can take several minutes)");
     compileEdition(base,work,false);
     progress("0.75 Compiling English module");

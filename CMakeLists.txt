@@ -11,24 +11,41 @@ set(BIN "" CACHE FILEPATH "Clean Japanese SLPS-01787 BIN")
 set(CHD "" CACHE FILEPATH "Japanese SLPS-01787 CD image (Linux, overrides BIN)")
 set(PATCH "${ROOT}/english.xdelta" CACHE FILEPATH "Cabal 1.2.2")
 set(OUT "${CMAKE_BINARY_DIR}/play")
-option(LONDON_PORTABLE "Build Windows Easy Setup without a game image" OFF)
+option(LONDON_PORTABLE "Build portable launcher without a game image (Windows and Linux)" OFF)
 if(LONDON_PORTABLE)
-  if(NOT WIN32)
-    message(FATAL_ERROR "Easy Setup requires Windows x64")
+  if(WIN32)
+    set(SDL3_DIR "${DEPS}/SDL3/cmake")
   endif()
-  set(SDL3_DIR "${DEPS}/SDL3/cmake")
   find_package(SDL3 3.2 REQUIRED CONFIG)
   add_executable(LondonRecompiled host.cpp install.cpp src/launcher/launcher.cpp
     "${IMGUI}/imgui.cpp" "${IMGUI}/imgui_draw.cpp" "${IMGUI}/imgui_widgets.cpp" "${IMGUI}/imgui_tables.cpp"
     "${IMGUI}/backends/imgui_impl_sdl3.cpp" "${IMGUI}/backends/imgui_impl_sdlrenderer3.cpp")
   target_compile_definitions(LondonRecompiled PRIVATE LONDON_PORTABLE)
   target_include_directories(LondonRecompiled PRIVATE "${DEPS}" "${IMGUI}" "${IMGUI}/backends")
-  target_link_libraries(LondonRecompiled PRIVATE SDL3::SDL3 winhttp comdlg32)
-  set_property(TARGET LondonRecompiled PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded)
-  if(MSVC)
-    target_compile_options(LondonRecompiled PRIVATE /utf-8 /EHsc)
+  if(WIN32)
+    target_link_libraries(LondonRecompiled PRIVATE SDL3::SDL3 winhttp comdlg32)
+    set_property(TARGET LondonRecompiled PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded)
+    if(MSVC)
+      target_compile_options(LondonRecompiled PRIVATE /utf-8 /EHsc)
+    endif()
+    add_custom_command(TARGET LondonRecompiled POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:SDL3::SDL3-shared>" "$<TARGET_FILE_DIR:LondonRecompiled>")
+  else()
+    target_link_libraries(LondonRecompiled PRIVATE SDL3::SDL3)
+    if(MSVC)
+      target_compile_options(LondonRecompiled PRIVATE /utf-8 /EHsc)
+    endif()
+    set_target_properties(LondonRecompiled PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/portable")
+    # A portable package ships only the launcher, assets and runtime sources.
+    # The disc, generated code, patched executable and compiled modules are
+    # created locally from the player's BIN inside recompdata/runtime-v3.
+    add_custom_command(TARGET LondonRecompiled POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory "${ROOT}/locales" "$<TARGET_FILE_DIR:LondonRecompiled>/locales"
+      COMMAND ${CMAKE_COMMAND} -E copy_directory "${ROOT}/translations" "$<TARGET_FILE_DIR:LondonRecompiled>/translations"
+      COMMAND ${CMAKE_COMMAND} -E copy_directory "${ROOT}/src/runtime" "$<TARGET_FILE_DIR:LondonRecompiled>/src/runtime"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ROOT}/CREDITS.md" "$<TARGET_FILE_DIR:LondonRecompiled>/CREDITS.md"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ROOT}/JSON-LICENSE.txt" "$<TARGET_FILE_DIR:LondonRecompiled>/JSON-LICENSE.txt"
+      VERBATIM)
   endif()
-  add_custom_command(TARGET LondonRecompiled POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:SDL3::SDL3-shared>" "$<TARGET_FILE_DIR:LondonRecompiled>")
   return()
 endif()
 if(ANDROID)

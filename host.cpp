@@ -142,6 +142,8 @@ struct Module{
         S lib=utf(runtimeDir/(en?"program_en.dll":"program.dll"));
 #elif defined(__ANDROID__)
         S lib=en?"libprogram_en.so":"libprogram.so";
+#elif defined(LONDON_PORTABLE)
+        S lib=utf(runtimeDir/(en?"libprogram_en.so":"libprogram.so"));
 #else
         S lib=utf(base/(en?"libprogram_en.so":"libprogram.so"));
 #endif
@@ -266,7 +268,11 @@ static bool englishAvailable(){
 #ifdef _WIN32
     if(!fs::is_regular_file(runtimeDir/"program_en.dll"))return false;
 #elif !defined(__ANDROID__)
+#ifdef LONDON_PORTABLE
+    if(!fs::is_regular_file(runtimeDir/"libprogram_en.so"))return false;
+#else
     if(!fs::is_regular_file(base/"libprogram_en.so"))return false;
+#endif
 #endif
     return fs::is_regular_file(dir/"disc.json") && fs::is_regular_file(dir/(exeHash[1]+".exe"))
         && fs::is_regular_file(dir/"disc.iso") && fs::file_size(dir/"disc.iso")==sectors*2048;
@@ -2009,8 +2015,10 @@ int main(int argc,char** argv){
         runtimeDir=installGame(argc,argv,base,portableData,direct);
         if(runtimeDir.empty())return 0;
         if(option=="--prepare"){
+#ifdef _WIN32
             launcherArt(true,nullptr);
             launcherArt(false,nullptr);
+#endif
             return 0;
         }
 #endif
