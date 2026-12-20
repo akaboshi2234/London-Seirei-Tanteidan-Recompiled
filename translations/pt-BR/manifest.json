@@ -1,13 +1,23 @@
 {
+  "schema": "london-ptbr-manifest-v2",
   "name": "Português brasileiro",
-  "description": "Legendas locais",
-  "version": "0.1",
-  "author": "London Recompiled",
+  "description": "Legendas e diálogos em português do Brasil",
+  "version": "0.2",
+  "author": "Comunidade",
   "compatible": [
     "SLPS01787"
   ],
-  "priority": 0,
   "dependencies": [],
-  "subtitles": "lines.json",
-  "locale": "pt-BR"
+  "chapters": [
+    {
+      "file": "chapters/ch01.json"
+    }
+  ],
+  "codec": {
+    "schema": "london-en-codec-v1",
+    "glyphs": "codec/glyphs.json",
+    "ligatures": "codec/ligatures.json",
+    "widths": "codec/widths_134f20.json",
+    "max_line_width_px": 280
+  }
 }

@@ -1,0 +1,899 @@
+{
+"schema": "london-ptbr-chapter-v1",
+"dialogues": [
+{
+"id": "03c3ce8c4e0ff25b9e1202a7f3baa25f9317690ee69d3c086b180f7eeed89cfa",
+"en_raw_hex": "128013ab6120108420103713c361ad2c0a62c813ad61e113ab10a9ffd360",
+"ptbr": "Londres é boa,\nmas o ar é péssimo,\nnão é?",
+"block_size": 52
+},
+{
+"id": "03d54b976c65a747026665c01070ca1226be0fbd798aae3496c8703307d07d86",
+"en_raw_hex": "416821201371201284139a102113a6a121",
+"ptbr": "Ai! Obrigada!\nVocê me salvou!",
+"block_size": 34
+},
+{
+"id": "047a3ea0e99b479aa12d4e51e6d00c8952d404a3263ac12d110d48730bf88617",
+"en_raw_hex": "41688049fdd02e",
+"ptbr": "Ah, é.",
+"block_size": 8
+},
+{
+"id": "04f7cb9f660c7da5de82348f23eacdda765f6fe00b46b16deedbf5af825efcb6",
+"en_raw_hex": "5468f010372c13ad736b792c13ad61e12c13ad1094600a451014109a13b310f2642e",
+"ptbr": "A cidade, o céu,\no ar... os moradores...\nTudo mudou!",
+"block_size": 64
+},
+{
+"id": "0e0a45ce398fcb295ff3cb45b4f2211366d1795353eb57d0445ef39fd34d2d31",
+"en_raw_hex": "54a3f110a113ab612064e7a7f3a1c92e",
+"ptbr": "O mundo tá errado.",
+"block_size": 20
+},
+{
+"id": "0e65d09f3d187938139d224cf23d241140bc33a310e3f003dbc28f8f2ea217cf",
+"en_raw_hex": "45727272600a576812cc68bc6bfa6d20f81351201090603f",
+"ptbr": "Heh... nem sei\no que eu digo.",
+"block_size": 34
+},
+{
+"id": "0e82aec2e8b0f00eccf1e8cbfa77deb34deb9b0162814b8fa44fdf6d95cce4d4",
+"en_raw_hex": "13712cfde121",
+"ptbr": "Obrigado,\nirmãozão!",
+"block_size": 24
+},
+{
+"id": "0f4ab3b593b2a21dd20e92a0ecac45ab8bccd44e98b48e400e1781ceb9c631ff",
+"en_raw_hex": "54827913d8fea577f1115313a6a98ab10a6269dafbf76dc79313b0108e20dbc868732e",
+"ptbr": "Com sucata na\nboca, parecem\naté corvos!",
+"block_size": 44
+},
+{
+"id": "0f72efe7375a6637d95dde5356fac48537b33d0daf6fc1d1e9598dd5f842a549",
+"en_raw_hex": "13492010cf10e913b213602cf96f6f60",
+"ptbr": "Você vai ver.",
+"block_size": 18
+},
+{
+"id": "109a9f93b03e79eb7b2237554d042da497d45314d64ed6070c5bedff2b18f97e",
+"en_raw_hex": "4e6f7720f89a9f13a2dc79139a1268a19760",
+"ptbr": "Paga meu\ntratamento!",
+"block_size": 30
+},
+{
+"id": "155743736427a023a2789ade75cea2516a16f93c25920373f50b25a7099cae5a",
+"en_raw_hex": "486f6980ba6980ba6921",
+"ptbr": "Ura, ura, ura, ura!",
+"block_size": 26
+},
+{
+"id": "1596e910043f80772aa9df55a4592f01cae15f0395d3d6af754d37aad6416dc6",
+"en_raw_hex": "53d0796121",
+"ptbr": "Tchau!",
+"block_size": 10
+},
+{
+"id": "17718489b663accad3ff8ab33a46861c1adf6f9735b380cd89230b2dc3bc10fe",
+"en_raw_hex": "427913ad776179600a48619f139914eb20426f6fda3f",
+"ptbr": "E aí, quer\no negócio?",
+"block_size": 32
+},
+{
+"id": "17d9dc268dedb23a6f728015a31bd91fd2ce5130b710125b7e7dbc49b54b18a3",
+"en_raw_hex": "487568212049f71332f99af2105f2c0a7482f4646f13b210ff21",
+"ptbr": "Hah! Se pode mudar,\nentão muda logo!",
+"block_size": 40
+},
+{
+"id": "182973ecc649f4fa034be308bfad95d763fbeac8e605739b16ad5b2d704b6f37",
+"en_raw_hex": "12a820779b600a48f0779bfa20108bca6df01382205468cf662e",
+"ptbr": "Specter... ele era\num vilão terrível.",
+"block_size": 44
+},
+{
+"id": "19336945c1b5165a634b5fd63cdb078ba4f8fb78e947a0284a36ab2f7c0cc7a1",
+"en_raw_hex": "1333ca2068cc677279600a47140a6461f2138a21",
+"ptbr": "Tô com fome.\nPassa isso pra cá!",
+"block_size": 34
+},
+{
+"id": "206f084ed68bee9144f49abd5e4d209acce61865101144514a2b41db14ae29d3",
+"en_raw_hex": "5788acfbc8139a1059d6636b65da13c36d7567cecb2e0a5413d3206d79fa64eaaa139a799c2e",
+"ptbr": "Cuidado com\nbatedores de carteira,\nviu? Fica avisado.",
+"block_size": 62
+},
+{
+"id": "21c5227de6bb832b538c7e9c09cb48a5b6fa56eb6d6a6df3789179a361048924",
+"en_raw_hex": "1333133f20cef2af7272cf6413aff8103f2075702e",
+"ptbr": "Quando eu\ncrescer, vou ser\nesposa!",
+"block_size": 46
+},
+{
+"id": "254538cf6c0a662bac9f74eb1cf4810b9a237a3219e0bd0d836b7afd2049cdac",
+"en_raw_hex": "486579807712c11399676f69983f21",
+"ptbr": "Ei! Onde você vai?!",
+"block_size": 26
+},
+{
+"id": "26c79497729738ee2ae584988b90341f5d4d022f2ffbd090769ab6f96a87fa68",
+"en_raw_hex": "54a3f110ba27f1be77fe72e7a16413a113752013767360",
+"ptbr": "Até por aqui\né só máquina a vapor\nagora, hein.",
+"block_size": 54
+},
+{
+"id": "2a3e02f6587818ed5038b17a2c832e1eb5857c37b4366c3d687f26dabb81ba59",
+"en_raw_hex": "599c2010a06e27f2676f2010912e",
+"ptbr": "Melhor não ir\nlá, viu?",
+"block_size": 30
+},
+{
+"id": "2a8e9cb24c6129e73f50718457d2972a606621a1dc26ebe03a693b275850800d",
+"en_raw_hex": "4c6fda61ff61f312792010e2206884f014b22e",
+"ptbr": "Hoje em dia tem muito\nvilão por aí.",
+"block_size": 38
+},
+{
+"id": "2d2be5079dcbc8dea56bc094cb1aa2e9bb8e5ced40766aeebd4493ab37c31c9c",
+"en_raw_hex": "5312ac204212",
+"ptbr": "Lojas",
+"block_size": 6
+},
+{
+"id": "2d840fd2f57ef1f5deadf0876452768369b3de85332af137472537d1e4aa36c1",
+"en_raw_hex": "48657980133462d0f410f86998139913eec52c0a15212e",
+"ptbr": "Olá! Eu estava\nobservando você.",
+"block_size": 34
+},
+{
+"id": "2d9497a4c75b6bc80b82499d222f1f97a940da470a9883495e00aac7d0bc42c1",
+"en_raw_hex": "5468f06ee76527f1459f72c7742c13c31333612011322011c8206579652e0a41206412b52cfc661399d1ad2e",
+"ptbr": "Eu sou Everett,\nsou detetive nesta cidade.",
+"block_size": 46
+},
+{
+"id": "2e0ed741f776ddda8c1aff2b9fd95bd06c6b89cadfd5833383d1defb0927498b",
+"en_raw_hex": "53131573",
+"ptbr": "Esgoto",
+"block_size": 10
+},
+{
+"id": "3200f9e96a917122fcce27502f9f37b1c62d3a9cf091c561b5a0fd48db773857",
+"en_raw_hex": "13432010142062a99f2e0a133310a9fc6dbd65c9902e",
+"ptbr": "Que coragem, hein!\nFiquei admirado.",
+"block_size": 38
+},
+{
+"id": "33bf18c3b5cdafcb3d1ffe04ce515aaa052942646e188be11dda2351cacc5a70",
+"en_raw_hex": "4d756dfd6179f14913c9af727279fa20a4ac206775792cffc860",
+"ptbr": "A mamãe diz que eu\ntem que casar com\nalguém rico...",
+"block_size": 58
+},
+{
+"id": "34199a3010d6bc229c83d7f1be3eb30e51983e189c72b533ee38c8e8d639a92b",
+"en_raw_hex": "5712c249fd6179210a548279fdb46c2012af",
+"ptbr": "Compra, compra!",
+"block_size": 18
+},
+{
+"id": "3737c71f08d8645c23002227444194d2eaa2c1f842d4a54d6fc98cbc635b48df",
+"en_raw_hex": "5368d0e06020446f8c6e277413d82079612067c20a10fcfbf711592e",
+"ptbr": "Tsc. Você\nnão parece ter nada mesmo...",
+"block_size": 42
+},
+{
+"id": "39cce356d7d0239726c8399502d6d74f033bc07366c2457de4935728b1097c8c",
+"en_raw_hex": "57ba13ad68b46c2064756dbb64f99a74fd74126f206d12da2010913f",
+"ptbr": "Quem jogou fora\naquela máquina\nesquisita?",
+"block_size": 44
+},
+{
+"id": "3a205f8f4255f2fb41221dc0c361c5821c532e449084330121802fc942a9d194",
+"en_raw_hex": "549a7427adfe68d0721399757021",
+"ptbr": "Beba isso e anime-se!",
+"block_size": 22
+},
+{
+"id": "3b35852282681aa5f8a972e0db1169d2a1e63281c571561f2c16f61854593b5f",
+"en_raw_hex": "57f01394207075cbf010152e",
+"ptbr": "Recuperou a bolsa.",
+"block_size": 20
+},
+{
+"id": "3e1b866e80a380c050a5631eb91eb6c7452ba8b3c69699da8e84c64d05e90cac",
+"en_raw_hex": "1465",
+"ptbr": "Tá.",
+"block_size": 6
+},
+{
+"id": "3eedbbc53e497a12e727bd429bc8da46cebedf43fbb38f8c04942cfebfe6dbbb",
+"en_raw_hex": "49fd6177fa20cd74fbf7a974f110e2206884f0a8726ccf722e",
+"ptbr": "Saiu um monte\nde rato agora.",
+"block_size": 32
+},
+{
+"id": "3f85859335adc45c6b0030b7176a9991794193ab33b791e2b088bcf6d1d466a6",
+"en_raw_hex": "1342201197139a11de6e21",
+"ptbr": "Tô preocupado.",
+"block_size": 16
+},
+{
+"id": "427d9fb49cbb0cac518921240675a61641468f7405748bc45a3e5bd3f3f1c305",
+"en_raw_hex": "133513e09efc7480be20778d72cf732e",
+"ptbr": "Relaxa,\ndeixa comigo.",
+"block_size": 24
+},
+{
+"id": "42b6e963e7a8fcdb7d2729a12fe1c8e50b1c7e7d9636c76c618557acfab2fedc",
+"en_raw_hex": "4f68808279210a1343ff75cb8b9813a165a7726779faf175e29321",
+"ptbr": "Ora, ora!\nQue energia hoje!",
+"block_size": 36
+},
+{
+"id": "43294bbb90437e6f7435b67d87dc82ef22ad1787a1467c7ec9923f659dc2844f",
+"en_raw_hex": "4e65777311647313ae66cc210a4e65777311647313aec06566d821",
+"ptbr": "Jornal é divertido\ne muito útil!",
+"block_size": 40
+},
+{
+"id": "439a7b547fd25c497340b40f6ee8e9e11ac7e1d7b1e55b13dd1d9dd9f8498210",
+"en_raw_hex": "596120100afe94f06ec213a2cef26d7567ce642e",
+"ptbr": "Cuidado pra não\nser atacado.",
+"block_size": 30
+},
+{
+"id": "4618d61b3eb700bed3af83d4ff7c11c427172af40b128d8a7a8f0a5c8625801f",
+"en_raw_hex": "416880133220799c804272757621",
+"ptbr": "Ah! Irmão!",
+"block_size": 14
+},
+{
+"id": "4674750b99814503b6e98e629606ee8bf149d165b25e0788982775a5a55e10aa",
+"en_raw_hex": "579a7413b291fc743f0a1346206dd365fa20de73100a3f",
+"ptbr": "O que foi?\nErrou?",
+"block_size": 26
+},
+{
+"id": "472efec999da36a6abcf8e1c7d43823f0cfc0d6f480ed6b16fb7948ba58234fc",
+"en_raw_hex": "4973f99a74fd6f3f0a4312d32010bbf9688921",
+"ptbr": "Ah, é?\nVolte depois.",
+"block_size": 24
+},
+{
+"id": "478a1d812e3e0a8beaeaf817d5bafd38ea98b6712447a80a8bfcbbaf58e1a3f9",
+"en_raw_hex": "14a67713d3206675b413a679618065683f",
+"ptbr": "Qual o segredo\ndessa energia?",
+"block_size": 34
+},
+{
+"id": "491af6e7b656501f299afc11a7bbb5ea5d4cb91b6589eed329d47d02bc482a7b",
+"en_raw_hex": "49f711c0f972cf7313a262d86cf6799c2c0a64872774fe727913c313ecf968d22e",
+"ptbr": "Se mexerem com você,\nnão chore.",
+"block_size": 34
+},
+{
+"id": "49380911b44cb652793af2c8e78fabbe1753cc815c75cbf202ce07d5cd84a3d1",
+"en_raw_hex": "5712bc65fa2013e2fbf7de6c6b0a8dfdb165109a3f",
+"ptbr": "Que cara deprimida!\nQuer um leite?",
+"block_size": 40
+},
+{
+"id": "4f9e03e82fc26ebad712855a2e83f4371200a3d584db2f4e2133d80eb39e8166",
+"en_raw_hex": "579a7413ab923f",
+"ptbr": "O que quer?",
+"block_size": 16
+},
+{
+"id": "56d5421a0ff3462193fe8f36f9939eba6032bdf670150b24e3648a49ebfd825f",
+"en_raw_hex": "4261f36c75636b8064e7de7421",
+"ptbr": "Droga! Que azar!",
+"block_size": 22
+},
+{
+"id": "5cf6f9d96a524e9ba768a68b3a7af2b24c07a55620ed161710214720aa7b0417",
+"en_raw_hex": "549af27761f110a9fe6fd48042727576210a4772a874fded666621",
+"ptbr": "Irmão! Você foi demais!\nFoi um caso e tanto!",
+"block_size": 50
+},
+{
+"id": "60162cad04a93e7c5b23563237aeb8b4e767009e958248f0786614b3bd64970c",
+"en_raw_hex": "5412c1fa20cd74fbf764e499cb0a10e22082862e",
+"ptbr": "Por aqui tem muito\nsem-teto, sabe...",
+"block_size": 42
+},
+{
+"id": "61ae90688d0a4c541323009c1c8ef7e535150af82796524dd5ea543e1be49f95",
+"en_raw_hex": "53b5f6114421",
+"ptbr": "Viva com força.",
+"block_size": 16
+},
+{
+"id": "64ff63261875306bf7bb7ea7a62d939d7bac3d6ab8fe51f4e9b97a9ba3ebc427",
+"en_raw_hex": "133462d06efdd013a6749af2aff410e70a9bfbf710382e",
+"ptbr": "Vejo muito\naquela pessoa...",
+"block_size": 32
+},
+{
+"id": "66881a3393d40cae85663702c0f0fee7ea9d6dc349e88c6673bccf89b0b2135e",
+"en_raw_hex": "1343206de4f213bd2e",
+"ptbr": "De nada!",
+"block_size": 16
+},
+{
+"id": "66a7ed75e82ca6790d9703adc8548638c17bbf96a2bcb92f5cdef7a151eed5a1",
+"en_raw_hex": "4c12e62010912773ffd0f4db86fa8a0adb72f06be37313ce79612010e2206884f0109720646179732e",
+"ptbr": "Tá aparecendo muito\nmoleque igual a você\npor aqui.",
+"block_size": 54
+},
+{
+"id": "66dc2fda011ae62c2a14813ca7da3bec906b602cf0e15570b7d5e746d7b8c0df",
+"en_raw_hex": "579a74fa20727564f0cd7421",
+"ptbr": "Que grosseria!",
+"block_size": 22
+},
+{
+"id": "6b7209b7f2dac556a7b27c7bdf2248821382f906c0eb93ac0168d8bd4164a92d",
+"en_raw_hex": "1333778d72cf64f96812ccb372676f201337206412e90a138dfdd6c365f310bb2e",
+"ptbr": "E se mexerem nas\ncargas outra vez?\nQue medo.",
+"block_size": 52
+},
+{
+"id": "6b7e1ebd55d3245977daa6d3f78cdeea4244641d38a8bde15a750de165a4c101",
+"en_raw_hex": "1333a0de9813cd818921",
+"ptbr": "Eu também vou junto!",
+"block_size": 24
+},
+{
+"id": "6d908e43f4afa7a34ee4702da7ff7568aced948e4ba2b9883eaac7d64385feb1",
+"en_raw_hex": "137d2010102061ad20102f73fbf713fe730a61f2a777f110e9732e",
+"ptbr": "A banca tem\nvários jornais,\nnão é?",
+"block_size": 48
+},
+{
+"id": "6e5a60016ab73c8b8e61e5afcf7055db4916a1ff6013ed2fb8663e2743fb70b9",
+"en_raw_hex": "5374c36cfa646de110448010d92e",
+"ptbr": "Mas continua\nsendo curioso.",
+"block_size": 36
+},
+{
+"id": "6eefd4953d6daa7121565518b85ea5e1b8bc31a92d5a7ca78fd48e88785543ef",
+"en_raw_hex": "4275f2133368cc6772f6be77fd6f201333676f13a6baa12e",
+"ptbr": "Ah, tchau!\nTô com fome, vou pra casa.",
+"block_size": 40
+},
+{
+"id": "715ad9a63a6d77638dfba87b1554f9513f012aaff9d7d94df42925a672a8ca2c",
+"en_raw_hex": "5782f4f877659713a2749af276c185f2cd74ff8ce365fc742c0a109120779bfafd74126f206d12da13b010912e",
+"ptbr": "No terreno ao lado\ntinha uma máquina\nesquisita.",
+"block_size": 50
+},
+{
+"id": "721e7455b3046ad1c996d3b40ed99e7b3d557bb957822b524b854d862ed9d226",
+"en_raw_hex": "52756666807275666621",
+"ptbr": "Au! Au! Au!",
+"block_size": 20
+},
+{
+"id": "747e7b50cb7a8895667ba51381e3c09e62325fe978383d1f3df8654f0861f83c",
+"en_raw_hex": "4c12e620796120676ff2cdda612066cc0a6182d3fbf7796121",
+"ptbr": "Você promete.\nTem futuro, hein.",
+"block_size": 36
+},
+{
+"id": "76e02ae29581d7e46adfbeee977d238b57f9bffe4ee7706cfc72a2df3adcd946",
+"en_raw_hex": "412072a86c20af6e13b396fff011442e",
+"ptbr": "Homem precisa\nser forte.",
+"block_size": 28
+},
+{
+"id": "7dde92eaf496597b221f76a21ad5dd15635d4ccbbffcaf954a29e5206342960d",
+"en_raw_hex": "599cff65fe946566d8201029f9dd6521",
+"ptbr": "Toma mais\ncuidado!",
+"block_size": 24
+},
+{
+"id": "7e5b13c8c14e80c361f8864827275dc39b7455fefc561dfa645e24c6af8381f9",
+"en_raw_hex": "486568600a1333ca2012f711c321",
+"ptbr": "Hmm... que orgulho\nde mim!",
+"block_size": 32
+},
+{
+"id": "810b52bcf521c6f789dfe31f6bae21a23a5b5a891fc58a1c1a8220b689876f0c",
+"en_raw_hex": "4913c9102313ad13e09e0a139620137613a21040fc742e",
+"ptbr": "A alça ao lado abre\na janela.",
+"block_size": 34
+},
+{
+"id": "81f4aed72986baa07ddacd367558224f9969468405deecb93b501cdaeefeb326",
+"en_raw_hex": "f810a6206ba777f99af2a974f1100d64f96f0a63d49ebffda36ef6109a732e",
+"ptbr": "Rato juntando\ncoisas que brilham?\nNunca vi.",
+"block_size": 48
+},
+{
+"id": "8392f83a68da1e154e90b9b7e6c4b49b5ad5b8894a92a1eeaaa00683220d71aa",
+"en_raw_hex": "418af9688913ad6d12da2010b690fe689b13a6a10a10e213c3c4cf6413a267a96220a113a169dafa726d732e",
+"ptbr": "Aí a máquina veio\nme pegar com os dois\nbraços e me perseguiu.",
+"block_size": 72
+},
+{
+"id": "84d432287e4c4ab861c099f38d922ad0d465caf427c58c072ff0897267b0d037",
+"en_raw_hex": "f867c2b5201523fbf76df07275626269e021",
+"ptbr": "Onde é que\neu jogo o lixo?",
+"block_size": 30
+},
+{
+"id": "864afeae06fd2a53ce9e4d455e5867910f0a49cd3794dee9c4cfee5fa6bbf8a8",
+"en_raw_hex": "549af26412b58077e4736ee76580459f72c7742c0a86d37313a410142013fe2064dfc521",
+"ptbr": "Até o famoso\ndetetive Everett lê\nnosso jornal todo dia.",
+"block_size": 58
+},
+{
+"id": "86b13dd25fc015ede55887c9e523c94bbe1867582afe694954fa41f8ee3b8a17",
+"en_raw_hex": "43b16513a214e380147a2068a872640a10fc2010902012a813b410ad20be7760",
+"ptbr": "Falando nisso,\nnão se fala mais\nno Specter.",
+"block_size": 56
+},
+{
+"id": "86c0997023608c9e770c7885e78b5782d8f843c76abab63d3329516b641fe197",
+"en_raw_hex": "49fd617720799c210a599c20b8f310af2e",
+"ptbr": "Eu vi, sim!\nFoi bem!",
+"block_size": 24
+},
+{
+"id": "884e21cf8a0b83e7143d66a2f0154d12706aa280b7e01f6fd02ec2548d915f34",
+"en_raw_hex": "48657980827980827921",
+"ptbr": "Ora, ora, ora, ora!",
+"block_size": 24
+},
+{
+"id": "8be6a739b2396f3d0462f4d16a0aefedeea252f7d7bb3575dd98f1a526e8dc3b",
+"en_raw_hex": "14ea13c9db9ffdb16510b30ad181fe6ca8a772fae12e",
+"ptbr": "Vou mudar para um\nlugar com ar bom.",
+"block_size": 40
+},
+{
+"id": "908bd37964b823d8c9ddc96a4c3e51b46c337735dc9fdf9a08ecf99773761b58",
+"en_raw_hex": "4487277413991092f99a74ff6513a661201382205468cf660a91fe6fd484f99a6eff6513a661206412b53f",
+"ptbr": "Vilão é bem mais\nlegal que detetive,\nnão acha?",
+"block_size": 52
+},
+{
+"id": "91022ebd4181fe9ef38549ee8ca5c9e98d555a02e2510e3345ea53fda7977a22",
+"en_raw_hex": "486fbaba21204df610ab27f110a720101420a4ac2e0a41ad2011577313a213752d10e665f313767321",
+"ptbr": "Oohohoho!\nAté minha casa\nenriqueceu graças ao\nmotor a vapor!",
+"block_size": 68
+},
+{
+"id": "92ac0bc3d1900adb654b45a60eecbb2db8c75d0d1e63ea161e1318bd4d535e7e",
+"en_raw_hex": "57f010a06e27f211d92e",
+"ptbr": "Se entrarmos,\nvai dar ruim.",
+"block_size": 32
+},
+{
+"id": "93b7958255fb5e07b60abe5e5dba92887264ff932ab1fa7ed19f5678520f3f75",
+"en_raw_hex": "41682cff7913ad77617960",
+"ptbr": "Ah, aliás...",
+"block_size": 14
+},
+{
+"id": "948f7a6cb14f6c8cf162fc7d0120b7b65b6818a59b0ed583b62ff6bcbcdd2f25",
+"en_raw_hex": "41682c13b27761f1ba7272e32e2e",
+"ptbr": "Aaah, que\nmedo...",
+"block_size": 20
+},
+{
+"id": "9563634d6f9edeaee041cd393cafc07a64c220c53193f2e4c2268cdacbdd61f0",
+"en_raw_hex": "486579210a5413d313adb6c921",
+"ptbr": "Ooh! É a mana!",
+"block_size": 22
+},
+{
+"id": "958cba2c915e04f35df901ae537238d5d9a36f2b867faeedbc7a43119ab0e3db",
+"en_raw_hex": "57b46c600a57a3ac2013fe20108f13cb6ed0643f",
+"ptbr": "...Então, qual\njornal eu entrego?",
+"block_size": 40
+},
+{
+"id": "97ea78b1aba57a2e83d5fbde5afc83e46968f1f879f83ad22be27e55e6509da3",
+"en_raw_hex": "45d0656b210a41205468cf6621205396702068dd21",
+"ptbr": "Ai! Ladrão!!!",
+"block_size": 28
+},
+{
+"id": "981f5baa04c9d90067fd4137b900f9b897c054c979755edf36b36ebfde64fb04",
+"en_raw_hex": "48657980100a13b2105f7f4312d313af799c0a1122204e45454420149b20a8742e",
+"ptbr": "Calma, calma.\nSe acabar, volte aqui.",
+"block_size": 44
+},
+{
+"id": "99a976c3947b7d65085121020e7933b803c15b87d235d5f15d0e37601dcb25ab",
+"en_raw_hex": "417010fbc52c13b289a2f3757013b110668010d960",
+"ptbr": "Mas parece que\ndeu empate.",
+"block_size": 34
+},
+{
+"id": "9f8fabb468c5192b83bb6afaa0e8190f12b179f7b61e2bdc24de9c57c255e8dc",
+"en_raw_hex": "486f77feb165801336fa736b13a6a13f0a57b46c801358fafdbc72c721",
+"ptbr": "Por que graças ao\nmotor a vapor?\nIsso é segredo!",
+"block_size": 58
+},
+{
+"id": "a14d5047f04e45819264b39fa7f2d104557cf6dd2423dfa5c152bca204c90740",
+"en_raw_hex": "579af212b02022d779223f21",
+"ptbr": "Como?!",
+"block_size": 16
+},
+{
+"id": "a1973e00f6f03c7c38468442c64c72917211c78f1d194757cc8973be2cd8029b",
+"en_raw_hex": "1346ffd0f46c12f2fc6e105a889df410df0a799c20776586fa206be37f5765861399eb856e13a6962010a70a61206412b520ee89f968893f",
+"ptbr": "Atento a fofocas\ndesde pequeno...\nVai ser detetive?",
+"block_size": 56
+},
+{
+"id": "a1ac5d9ed32f3d64ce90a5c581beb52d613d4acb5793c90232582108063781ff",
+"en_raw_hex": "4f688010132e0a57b46c2cfd65f0128bf9688921",
+"ptbr": "Ah, é? Volte aí!",
+"block_size": 20
+},
+{
+"id": "a2f1181e8f1cedd9ad25b77dc3f2e8caf79441886e6f5363fe8353b2cf403671",
+"en_raw_hex": "5212aa204212",
+"ptbr": "Vila",
+"block_size": 6
+},
+{
+"id": "a3e00850b2c189fe61a09aff360342a47beda813512113eb02b5546d44ba2587",
+"en_raw_hex": "57b46cf9688980123e13ad13fe21",
+"ptbr": "Então, leva o\nnosso jornal!",
+"block_size": 32
+},
+{
+"id": "a403afc8c3b8c37b589d7fccfcbd745de2500beb12b4a4b71a09d8c18547b511",
+"en_raw_hex": "13331476fb66ffbc6fde980a61201382205468cf662cffc860",
+"ptbr": "Pretendo ser\num vilão no futuro.",
+"block_size": 40
+},
+{
+"id": "a696c89cd89f1d4ec7b9ee0530292f3be6c4f44fc6181c36573d62919a631912",
+"en_raw_hex": "426fc2f11158642e",
+"ptbr": "Ganhou item.",
+"block_size": 14
+},
+{
+"id": "ac5e5cd8375c562b8b1e86377b124a8e68043ec03799a94024f22e76918204fb",
+"en_raw_hex": "4672b120124521",
+"ptbr": "Ouvi lá de cima!",
+"block_size": 26
+},
+{
+"id": "ac8df8b007d23f29815e52fdcae909ef03f87b39ef966466fb34097a81cf55a0",
+"en_raw_hex": "f81092204913c964756d702068dd80109ffaad60",
+"ptbr": "Será melhor\nterminar, né...",
+"block_size": 32
+},
+{
+"id": "ac9cdfecb4567772b9da71988d7fdce8c19b0ed79f196fe3253d6f5f85f1b46e",
+"en_raw_hex": "f811fa20f810952064756d70206df07275626269e0fa740a749af2cdf2102913a96112cf2010de60",
+"ptbr": "Ia jogar lixo na\ncasa abandonada\ne...",
+"block_size": 42
+},
+{
+"id": "b01284ccfc6ce4627cf443fe4d9d5def9c8873a765be5ad54b735e0bbfe418b6",
+"en_raw_hex": "5412cba777ff72d064fbf7a974f1109720646179732e",
+"ptbr": "Rato tá\nestranho, hein.",
+"block_size": 28
+},
+{
+"id": "b23ecf7292cbe3c5eb19a7d8e6c1cd2cc204c8fde1bff42c816677c2b44b598c",
+"en_raw_hex": "2a4d726767602a",
+"ptbr": "Mnhã...",
+"block_size": 8
+},
+{
+"id": "b4e4acd6261520b1436e2bceff69680249b58f29540a57313316cbb10fc92864",
+"en_raw_hex": "579a74fc6613a86ce4f04d946b3f",
+"ptbr": "E se perdermos\no Mark?!",
+"block_size": 34
+},
+{
+"id": "b8a6139ff902ad8a59e9f742a9e8a2b0fb50bec1eb857a1f7d2824521cb33da1",
+"en_raw_hex": "41ad6579",
+"ptbr": "Viela",
+"block_size": 6
+},
+{
+"id": "bfc10bdc48a84af2c1acc08c27baca9c9b3af0c93de27b016f84694b34d78c4d",
+"en_raw_hex": "5713d32075703f0a4120a777fe9b653f",
+"ptbr": "O quê? Aconteceu\nalgo?",
+"block_size": 26
+},
+{
+"id": "c0382ced45218c29fc7b19502b7a9cedfcfaa79ece104aa675630b9a404c633a",
+"en_raw_hex": "128013b310a7fa201037fbf7137560",
+"ptbr": "Londres já está\numa cidade a vapor.",
+"block_size": 42
+},
+{
+"id": "c24b4ef78651fb5f08c9afd1df96cd4eba25d2c39d35c8de65e1421aaf041b3b",
+"en_raw_hex": "59656f77ac210af867c2f1a1faffa56b89ff6fa721",
+"ptbr": "Ai, ai!\nDeslocou meu osso!",
+"block_size": 40
+},
+{
+"id": "c24cab332ff449ca2a72d94998ab6738ca03ebe185e83c7187e668207a5bf820",
+"en_raw_hex": "48657921",
+"ptbr": "Ei!",
+"block_size": 10
+},
+{
+"id": "c2abf08f91ef69879bc99f8b2705e441561c7208140115fc29dd3706c504a6ab",
+"en_raw_hex": "2a5a7a7a",
+"ptbr": "Zzz",
+"block_size": 4
+},
+{
+"id": "c2e0a793e14a3c07e32e01d42279d66fcee4d0b5fad752a7e63c447dc73d1e26",
+"en_raw_hex": "4fc8b5206df077617921",
+"ptbr": "Sai da frente!",
+"block_size": 18
+},
+{
+"id": "c2eba959ebb5fd17e0e7080bae60acb2bb0ab32be0c36522ab67c04177b8d8e9",
+"en_raw_hex": "3639",
+"ptbr": "Não deu pra levar\ntudo. Desistiu.",
+"block_size": 36
+},
+{
+"id": "c4e5cf3ef3600a2f42ce4e056cefa57a1f507820c8539d4c1deb3600e310c686",
+"en_raw_hex": "579a6161603f",
+"ptbr": "U-uaaah...?",
+"block_size": 14
+},
+{
+"id": "c59d95a70b43644e208cd523f08dff7f68723e2d0762e24bbfdaed5127bff661",
+"en_raw_hex": "128013ab6485cea5c013ac10c50aca20799c27f3114020104720126b2e",
+"ptbr": "Londres de noite\né perigosa.",
+"block_size": 38
+},
+{
+"id": "c6e1bca99d1ecd822dd086caf01455ecfe6983d33d1c816a2dd188e77cf428cc",
+"en_raw_hex": "49f2779b13ad6de4f266e79cf122626fc82220828613b012802e",
+"ptbr": "Foi o maior\nduelo desta\nLondres!",
+"block_size": 44
+},
+{
+"id": "c83756b5afc0ea3ade2127edb4ffd7d65e26f9d8324b810eacb1902da8d7b1f6",
+"en_raw_hex": "1346206487f010af13c3799c20138b0aee89fe727921",
+"ptbr": "Não chore.\nVocê foi bem.",
+"block_size": 26
+},
+{
+"id": "cb799539fa59f673662db4ea6dad8861ef526480b492a9a3c30ac207a895d9a6",
+"en_raw_hex": "549af2779b6e2774ffd32e0a4ec2ffd313ac61ad8049fd617921",
+"ptbr": "Você até que não é mau, hein.",
+"block_size": 30
+},
+{
+"id": "cb8d465b094461c93d0a5c566c281b4a2fd92851efc7957cabcfbdd3603aacd0",
+"en_raw_hex": "599c13c993ca2010f8fbc80ab972fdd774ac65cb21",
+"ptbr": "Cuidado com os\nbatedores de carteira!",
+"block_size": 42
+},
+{
+"id": "cc0cb35d1413928fea3d17a9d24a13b0549461903fad50526a4b01242ecbbffe",
+"en_raw_hex": "53b1f04acc6b20b9cc642e",
+"ptbr": "Você encontrou: Tralha.",
+"block_size": 34
+},
+{
+"id": "d0255ff649b96ba8e59d7655a2000a800ed3fdc2890707f9903bdaaa07ee6465",
+"en_raw_hex": "57b46c600a57a3ac2013fe207712bc653f",
+"ptbr": "Então, qual jornal\neu entrego?",
+"block_size": 36
+},
+{
+"id": "d0296f03a935e31f990b63019b3b72d52cd39470efed379d63161ea7c55621d1",
+"en_raw_hex": "576884f0646f13996ce5658010d620af6e3f",
+"ptbr": "E você, onde mora?",
+"block_size": 22
+},
+{
+"id": "d482330268e1c002c0caee22a84d64912e922f3ec7f9a36f8a7e212806a6378a",
+"en_raw_hex": "4ac0f210ac20a1facda72e",
+"ptbr": "Me deixa em paz!",
+"block_size": 18
+},
+{
+"id": "d504450ec3e9fe8de7e7990e245900d3bb4aa19833bed28049427f37134bbda3",
+"en_raw_hex": "5961206cd313aee7617a699860",
+"ptbr": "Você é demais!",
+"block_size": 16
+},
+{
+"id": "d54cfbc5351d82437a109f6122d533ca29722db23c52ee42d8fa363395bc9242",
+"en_raw_hex": "42c16b2010bb804cd33f",
+"ptbr": "Opa, garoto.\nVoltou!",
+"block_size": 22
+},
+{
+"id": "d73d55ef277e2bd2ef3691ec633099570d385a9930e9ee60108b869bd576cb4e",
+"en_raw_hex": "134220243520bbf511e721",
+"ptbr": "São 5 libras\npor matéria.",
+"block_size": 32
+},
+{
+"id": "d8bb65d0a6c63983920b3c2098d37147e93267ffe77bd6ec8ce947078fcfc686",
+"en_raw_hex": "243130302011586421",
+"ptbr": "Ganhou 100 libras.",
+"block_size": 20
+},
+{
+"id": "d921a60cf621f6c2da8bb44496bf951c748d098f44da6168f16ac0eac45a605a",
+"en_raw_hex": "49f11091fdb165109a13c76df013ec3f",
+"ptbr": "Tem algo na\nminha cara?",
+"block_size": 30
+},
+{
+"id": "dae32c6d02cf3551ebba4046e38b7a49e1bc8f45270209a419b1a3b8a6d1490c",
+"en_raw_hex": "576f77212041646de1104421",
+"ptbr": "Uau! Que\nobservador!",
+"block_size": 24
+},
+{
+"id": "dc272f7143aa104bc84086b3950e13ba8c692690f60886de883786ca67c7d04b",
+"en_raw_hex": "418613999310be3f0a418613996875d53f",
+"ptbr": "Você está bem?\nSe machucou?",
+"block_size": 36
+},
+{
+"id": "dd19b93a08361d1716b0099bfff474f43b4854a1ca165e2a0026e56ce51f75c5",
+"en_raw_hex": "53b1f04272a8f31158642e",
+"ptbr": "Ganhou pão.",
+"block_size": 14
+},
+{
+"id": "dd6e4c1e7bb6cf91486847494dfd6fea63f893c2734fbc4074c69b0e265ad08f",
+"en_raw_hex": "134320133f20866772c7fc7421",
+"ptbr": "Se arrepende!",
+"block_size": 18
+},
+{
+"id": "e069b92411476e5534523ff5977e0f67853ece6ad494656a82f06af8314f6fe8",
+"en_raw_hex": "53b1f01094fd6179f96812ccd4f312800a779bfa2011402010ba2c13c379c760",
+"ptbr": "Dizem que a Londres\nde antes era melhor.",
+"block_size": 46
+},
+{
+"id": "e15eacda09c4c9366f8d7fc45f1fbd46d75c47130f616d3006f176203060d03f",
+"en_raw_hex": "431081658010f28010f221",
+"ptbr": "Vai mudar tudo, é?",
+"block_size": 20
+},
+{
+"id": "e1cb509337373a467ccd6a5c85213196ae187dd97c4d0a56e0fce49b00b55a8d",
+"en_raw_hex": "4875683f0a141113ad13822013833f",
+"ptbr": "Hã? Você parou?",
+"block_size": 20
+},
+{
+"id": "e2056fa900bc4942d565476db68ac6bf31f137681036c417354b70134e915a20",
+"en_raw_hex": "536372e721",
+"ptbr": "Sai fora!",
+"block_size": 14
+},
+{
+"id": "e248022a0b6ba29527678cbfef09fb0537ae69c8965419886d44a4354399c6c9",
+"en_raw_hex": "486527f110387f4167df6e60",
+"ptbr": "Ele de novo\natrasado...",
+"block_size": 28
+},
+{
+"id": "e2b50db960caf2d22a8dddc20f4b75bd70f2dc081c4aa1eb74085659b756fe93",
+"en_raw_hex": "14102c13996be373fa8613dc10570a6ff765a772677921",
+"ptbr": "Isso!\nCriança precisa\né de energia!",
+"block_size": 40
+},
+{
+"id": "e6065f5cdbf2a4718c7d01a3d6d7a1a2084858f0b248993d201a6fdaf699f8c5",
+"en_raw_hex": "4d726d6d6d60",
+"ptbr": "Mnhã...",
+"block_size": 8
+},
+{
+"id": "e9ea4490bc2320448b3280080e7fc06564562bfd2ea1a11927d33175bbb0ad94",
+"en_raw_hex": "486f7720646f1399128f3f0a41af7a69988065683f",
+"ptbr": "Não é ótimo?",
+"block_size": 22
+},
+{
+"id": "eaebe9304975bfb4bd079a5cbb90da2b3b741201a9e5f8150343a9e4e8b0a142",
+"en_raw_hex": "4c12e6208227f111d99013ad54dfcd7227732e",
+"ptbr": "Entrou na alfaiataria,\nviu?",
+"block_size": 32
+},
+{
+"id": "eb9df61d6b184285a562c6e4811502f2948ea7df357a1d41d8d6175efd6314c7",
+"en_raw_hex": "133386d313a6109013ad10a689b8980a22459f72c7f276737f12a822fe8710632e",
+"ptbr": "Everett contra\nSpecter, né?",
+"block_size": 34
+},
+{
+"id": "ebd29faef53906411771635b3ba108660d89de7db28a76302a99a5551c5ccdac",
+"en_raw_hex": "1333bef2103c7069981399149821",
+"ptbr": "Eu não seguro\nvocê mais!",
+"block_size": 30
+},
+{
+"id": "ed6ee61be1ccd4d5fe4c1000875d773d58888d4dd5e36273360dabf7ce404148",
+"en_raw_hex": "f811fa20135dfa20676fa7722e",
+"ptbr": "Sério, quase\nmorri!",
+"block_size": 24
+},
+{
+"id": "ef5ee048c6d0ea1f6c6e8a5dea406f6692b9a970f81917157342cac9e399580d",
+"en_raw_hex": "41682cfa6c10be2e0a4ca89f13b29620a1f968892e",
+"ptbr": "Ah, tá.\nDeixa comigo.",
+"block_size": 28
+},
+{
+"id": "f09fa7c6ab9d7a6c6c82a20dc4fb1383961ec89975fed3930b804b3502390b22",
+"en_raw_hex": "1343fa2010142062a976f010d6206cd313a210e90a757013c313ecfaf4126d20128f21",
+"ptbr": "Enfrentar um adulto...\nQue criança corajosa!",
+"block_size": 46
+},
+{
+"id": "f0c7fc3acffc4ddfbd4642f00355d348caa96596abeb343d71d4c3a6bcb2c069",
+"en_raw_hex": "243520b9cc642e",
+"ptbr": "Achou 5 libras.",
+"block_size": 16
+},
+{
+"id": "f34ec70e0fef509be9d58be226db634c9ecc94c491f180d74bbb65a0fa269a84",
+"en_raw_hex": "4120468dd28527f148e7a1f5b9cc642e",
+"ptbr": "Você encontrou: Martelo do Mestre.",
+"block_size": 40
+},
+{
+"id": "f3c0972051b70a00c2af62973f1bdafb3ea7aa448c31cd93a3fb9cb1cbb052c8",
+"en_raw_hex": "4d6179ae13a8b3f411912068dd3f",
+"ptbr": "Pego o ladrão?",
+"block_size": 16
+},
+{
+"id": "f40f7b462762c4faeb065a1d186d10cbd25360049796a5198ec22a33f4cb423b",
+"en_raw_hex": "128013c2c461b7105afc976ffa0a1375206d12da72f6dc72d3699921",
+"ptbr": "Londres, o paraíso\ndo vapor!",
+"block_size": 32
+},
+{
+"id": "f4c496753171c1c7ae8cf6c96827300d1446606fead002e2a06289c47c1f7cbb",
+"en_raw_hex": "49f710f213ab139620baa47a872c0af87785d7ff65fa201026fb66fc7421",
+"ptbr": "Se Londres vai mudar,\nquero é aproveitar!",
+"block_size": 58
+},
+{
+"id": "f7f5af82e77b8ae349819168fa3e8be861425971b91d29b48887f3ba4ed10b41",
+"en_raw_hex": "4865792cfd876e79210a4c13a0fe68d07266d8faf1ee8421",
+"ptbr": "Olá, garoto.\nQue energia, hein!",
+"block_size": 32
+},
+{
+"id": "f8e87c84124e0b1f4152a759b624cdeb83367325b843d05bebd494cf1dfeaf3c",
+"en_raw_hex": "4875683f20549af27765e1646f2010bb21",
+"ptbr": "Hã? Lá vem de novo\num cara estranho.",
+"block_size": 40
+},
+{
+"id": "f9b365da083bc3a030d0fef5511206ff3bb1dc62b9f5bdc7e532e72fc0ad5f8a",
+"en_raw_hex": "599c2077c274743f210a599c2012f420dc793f21",
+"ptbr": "O quê?! Não tem\ndinheiro?!",
+"block_size": 34
+},
+{
+"id": "fd14a1d68643944b5328e660922382b41e4b5586f3dda105447ccedc03384974",
+"en_raw_hex": "2a4d756161616868603f2a",
+"ptbr": "M-muaaah...?",
+"block_size": 14
+}
+]
+}
