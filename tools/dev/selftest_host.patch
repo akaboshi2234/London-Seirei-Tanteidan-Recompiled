@@ -1,0 +1,62 @@
+diff --git a/host.cpp b/host.cpp
+index 5548334..9288246 100644
+--- a/host.cpp
++++ b/host.cpp
+@@ -1869,6 +1869,57 @@ int main(int argc,char** argv){
+ 
+             testPortuguese();testRun(false);testRun(true);return 0;
+         }
++        if(option=="--selftest-ptbr"){
++            requested=true; portuguese=!ptLines.empty();
++            std::cout<<"ptBR: lines="<<ptLines.size()<<" pkg="<<ptPkg.loaded<<" static="<<ptPkg.staticEntries.size()
++                     <<" glyphs="<<ptPkg.glyphs.size()<<" dynamic="<<ptPkg.dynamicEntries.size()<<"\n";
++            fs::create_directories(root/"selftest");
++            {
++                int matchOk=0, matchFail=0;
++                for(const auto& e:ptPkg.staticEntries){
++                    auto g2=std::make_unique<Game>(true);
++                    auto& ram=g2->cpu.ram;
++                    memset(ram,0,sizeof ram);
++                    ram[0x100]=0xa2; ram[0x101]=0;
++                    put(ram+0x104,U(e.blockSize));
++                    memcpy(ram+0x10a,e.raw.data(),e.raw.size());
++                    if(patchEnglishDialogue(*g2) && ram[0x10a+e.pt.size()]==0 &&
++                       memcmp(ram+0x10a,e.pt.data(),e.pt.size())==0) matchOk++;
++                    else{ matchFail++; if(matchFail<4)SDL_Log("patch fail %s rawlen=%zu ptlen=%zu bs=%d",e.id.c_str(),e.raw.size(),e.pt.size(),e.blockSize); }
++                }
++                std::cout<<"ptBR synthetic patch: ok="<<matchOk<<" fail="<<matchFail<<"\n";
++            }
++            {
++                auto jp=std::make_unique<Game>(false);
++                std::vector<B> frame(230400); std::array<short,1470> pcm{};
++                std::map<S,S> seen;
++                for(int i=0;i<=3500;i++){
++                    U keys=(50<=i&&i<55)?0x800:(80<=i&&i<83)?0x4000:((100<=i&&i<105)||(i>190&&i%30<4))?32:0;
++                    jp->tick(keys,frame.data(),pcm.data());
++                    auto raw=dialogue(*jp);
++                    if(!raw.empty()&&seen.size()<40&&!seen.contains(hexDigest(raw)))
++                        seen[hexDigest(raw)]=std::to_string(i)+":"+ptHexEncode(std::vector<B>(raw.begin(),raw.end()));
++                }
++                std::cout<<"JP opening dialogues: "<<seen.size()<<"\n";
++                for(auto& [k,v]:seen)std::cout<<"DLG "<<k<<" "<<v.substr(0,12)<<" "<<v.substr(12,400)<<"\n";
++            }
++            auto g=std::make_unique<Game>(true);
++            std::vector<B> frame(230400); std::array<short,1470> pcm{};
++            int patchedTicks=0, maxRanges=0, shots=0;
++            for(int i=0;i<=3500;i++){
++                U keys=(50<=i&&i<55)?0x800:(80<=i&&i<83)?0x4000:((100<=i&&i<105)||(i>190&&i%30<4))?32:0;
++                g->tick(keys,frame.data(),pcm.data());
++                if(!ptPatchedRanges.empty()){
++                    patchedTicks++; maxRanges=std::max(maxRanges,int(ptPatchedRanges.size()));
++                    if(i%125==0 && shots<40){
++                        S ppm="P6\n320 240\n255\n"; ppm.append((const char*)frame.data(),frame.size());
++                        writeFile(root/"selftest"/("frame_"+std::to_string(i)+".ppm"),ppm); shots++;
++                    }
++                }
++            }
++            std::cout<<"ptBR: patchedTicks="<<patchedTicks<<" maxRanges="<<maxRanges<<" shots="<<shots<<"\n";
++            return 0;
++        }
+         int result=launch(dispatch,direct?2:int(smoke));
+         if(importing.valid())importing.get();
+         return result;
