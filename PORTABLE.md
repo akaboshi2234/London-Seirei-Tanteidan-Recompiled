@@ -34,5 +34,5 @@ notices in tools/zig/lib.
 
 ## How this ZIP is built
 
-Windows packages are produced automatically by the **Windows portable package** GitHub Actions workflow (`.github/workflows/windows-package.yml`) on a `windows-latest` runner with MSVC and Ninja. Each run publishes `London-Recompiled-v0.3-Windows-x64.zip` as a workflow artifact and, for `v*` tags, uploads it to the matching GitHub release. The package bundles the `translations/pt-BR` files of the built commit as an experimental option; game files are never included.
+Windows packages are produced automatically by the **Windows portable package** GitHub Actions workflow (`.github/workflows/windows-package.yml`) on a `windows-latest` runner with MSVC and Ninja. Each run publishes `London-Recompiled-v0.3-Windows-x64.zip` as a workflow artifact and uploads it to the matching GitHub release on `v*` tags or when started manually with `attach_tag` set to the release tag. The package bundles the `translations/pt-BR` files of the built commit as an experimental option; game files are never included.
 

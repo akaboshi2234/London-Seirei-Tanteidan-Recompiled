@@ -8,6 +8,11 @@ on:
     branches: [main, linux-port]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      attach_tag:
+        description: "Attach the built ZIP to this release tag (for example v0.3). Leave empty for artifact only."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -112,13 +117,14 @@ jobs:
           retention-days: 30
           compression-level: 0
 
-      - name: Attach ZIP to release (v* tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Attach ZIP to release (v* tags or attach_tag input)
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.attach_tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          ATTACH_TAG: ${{ inputs.attach_tag }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $tag = $env:GITHUB_REF_NAME
+          $tag = if ($env:ATTACH_TAG) { $env:ATTACH_TAG.Trim() } else { $env:GITHUB_REF_NAME }
           gh release view $tag --json tagName | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "No GitHub release for tag $tag; download the workflow artifact instead." }
           gh release upload $tag "build-portable/$env:PACKAGE_NAME" --clobber
