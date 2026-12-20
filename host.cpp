@@ -1108,7 +1108,6 @@ struct Game{
 };
 
 static std::unique_ptr<Game> game;
-#ifdef _WIN32
 // Own complete machine snapshots, never a save file. The expanded view
 // also needs its pixels because the renderer caches geometry outside Cpu.
 struct PastFrame {
@@ -1119,13 +1118,14 @@ struct PastFrame {
     PastFrame(const Game& g,int w,const B* rgb,const S& text):
         machine(g),width(w),pixels(rgb,rgb+w*240*3),caption(text){}
 };
+// Ten snapshots per second, at most ~234 MiB including wide frames.
+static constexpr size_t kHistoryLimit=60;
 static std::deque<PastFrame> history;
 static unsigned elapsedTicks=0, rewindWait=0;
 static void clearHistory(){
     history.clear();
     elapsedTicks=rewindWait=0;
 }
-#endif
 static J lines,packages=J::array(),warnings=J::array();
 static std::vector<S> selected;
 static std::map<S,fs::path> folders;
@@ -1632,7 +1632,6 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
 #endif
         if(importing.valid() && (op=="new"||op=="load"||op=="toggle"||op=="reload"))
             throw std::runtime_error("Import in progress");
-#ifdef _WIN32
         if(op=="stop"||op=="new"||op=="load"||op=="edition"||op=="init")clearHistory();
         if(op=="rewind"){
             int width=std::stoi(arg);
@@ -1660,7 +1659,6 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             module(game->english).rgb(&game->cpu,(B*)rgb);
             return 1;
         }
-#endif
         if(op=="tick"||op=="playTick"){
             int width=arg.empty()?320:std::stoi(arg);
             require(width>=320&&width<=560,"Unsupported view width");
@@ -1677,18 +1675,16 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
                 source.viewRgb(&game->cpu,(B*)rgb,width);
             S caption=captionFor(*game);
             memcpy(out,caption.c_str(),caption.size()+1);
-#ifdef _WIN32
             if(op=="playTick"){
                 if(restored)clearHistory();
                 rewindWait=0;
-                // Ten snapshots per second, at most ~234 MiB including wide frames.
+                // Ten snapshots per second, capped by kHistoryLimit.
                 if(history.empty() || ++elapsedTicks>=6){
-                    if(history.size()>=60)history.pop_front();
+                    if(history.size()>=kHistoryLimit)history.pop_front();
                     history.emplace_back(*game,expanded?width:320,(B*)rgb,caption);
                     elapsedTicks=0;
                 }
             }
-#endif
             return int(restored)|(expanded?2:0);
         }
         if(op=="init"){
@@ -1979,13 +1975,13 @@ static void testRun(bool en){
         std::cout<<"PASS latest valid campaign, party order and chapter art "<<en<<"\n";
     }
 #endif
-#ifdef _WIN32
     clearHistory();
     game=std::make_unique<Game>(*g);
     std::vector<char> msg(65536);
-    auto step=[&](const char* op){
-        int rc=dispatch(op,"320",32768,frame.data(),pcm.data(),msg.data());
+    auto step=[&](const char* op,int keys=32768){
+        int rc=dispatch(op,"320",keys,frame.data(),pcm.data(),msg.data());
         require(rc>=0,msg.data());
+        return rc;
     };
     step("playTick");
     auto first=std::make_unique<Game>(*game);
@@ -2000,10 +1996,34 @@ static void testRun(bool en){
     require(frame==lastPixels && pcm==lastAudio && !memcmp(&last->cpu,&game->cpu,sizeof(Cpu)) &&
         last->events==game->events && last->enabled==game->enabled && last->pending==game->pending &&
         last->lba==game->lba,"Rewind replay mismatch");
+    // F3 runs two playTicks per frame: snapshots still advance at ~10/s and
+    // memory stays capped at kHistoryLimit complete machine snapshots.
+    for(int i=0;i<kHistoryLimit*6+30;i++)step("playTick",i%2?32768:0);
+    require(history.size()==kHistoryLimit,"Speed history cap mismatch");
+    require(history.back().pixels.size()==320*240*3,"History frame size");
+    // Holding F2 restores the previous snapshot and repeats it while the key
+    // is held, then steps back again on a fresh press.
+    auto expected=std::make_unique<Game>(history[history.size()-2].machine);
+    auto expectedPixels=history[history.size()-2].pixels;
+    const size_t full=history.size();
+    require(step("rewind")==1 && frame==expectedPixels &&
+        !memcmp(&expected->cpu,&game->cpu,sizeof(Cpu)),"Held rewind state mismatch");
+    for(int i=0;i<2;i++){
+        step("rewind");
+        require(history.size()==full-1 && frame==expectedPixels &&
+            !memcmp(&expected->cpu,&game->cpu,sizeof(Cpu)),"Held rewind repeat mismatch");
+    }
+    step("rewind");
+    require(history.size()==full-2,"Held rewind step mismatch");
+    // Rewinding must never touch save files: saving after a rewind stores the
+    // restored machine and loads back identically.
+    game->save(slots[2]);
+    auto restored=std::make_unique<Game>(!en);
+    restored->load(slots[2]);
+    require(!memcmp(&game->cpu,&restored->cpu,sizeof(Cpu)),"Rewind save mismatch");
     step("stop");
     require(history.empty()&&!game,"Stale rewind data");
-    std::cout<<"PASS rewind state, replay, RGB, PCM and cleanup "<<en<<"\n";
-#endif
+    std::cout<<"PASS rewind state, replay, RGB, PCM, speed cap, hold, saves and cleanup "<<en<<"\n";
     std::cout<<"PASS native replay and restore "<<en<<"\n";
 }
 int main(int argc,char** argv){

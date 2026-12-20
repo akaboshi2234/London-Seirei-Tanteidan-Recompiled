@@ -729,13 +729,11 @@ struct App {
         }
         auto* pixels=requested>320?widePixels.data():rgb.data();
         int rate=1;
-#ifdef _WIN32
         if(SDL_GetKeyboardFocus()==win){
             const bool* held=SDL_GetKeyboardState(nullptr);
             rate=held[SDL_SCANCODE_F2]?-1:held[SDL_SCANCODE_F3]?2:1;
         }
         if(testRate)rate=testRate;
-#endif
         int result=0;
         const auto widthArg=std::to_string(requested);
         const int controls=input();
