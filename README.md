@@ -1,10 +1,10 @@
 # London Seirei Tanteidan Recompiled
 
-An experimental static recompilation of the Japanese PlayStation game *London Seirei Tanteidan*. The build tools turn code from your own disc into native Windows modules.
+A fan-made native port of the Japanese PlayStation game *London Seirei Tanteidan*. The game itself is not included: you bring your own copy of the Japanese disc (SLPS-01787), and the tools build native modules from it on your machine. It works on Windows 10/11 (x64) and on Linux.
 
-**Windows 10 and 11 (x64)** is the release platform. [Linux builds from source](docs/LINUX.md) support BIN and CHD images, plus a portable launcher that builds both editions locally from your own BIN without bundling game files. Android development remains on hold.
+On Windows, grab the release below, pick your BIN once, and play. On Linux, there is a [portable launcher and source build](docs/LINUX.md) that take a BIN or CHD image and ship no game files either. Android work is on hold for now.
 
-[Download v0.3 for Windows x64](https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/download/v0.3/London-Recompiled-v0.3-Windows-x64.zip) · [Credits](CREDITS.md)
+[Download v0.3 for Windows x64](https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/download/v0.3/London-Recompiled-v0.3-Windows-x64.zip) · [Linux guide](docs/LINUX.md) · [Credits](CREDITS.md)
 
 
 ## What's new in v0.3
@@ -13,7 +13,7 @@ An experimental static recompilation of the Japanese PlayStation game *London Se
 - The home screen shows artwork from your latest valid save. Menus show your active party. The launcher reads these images locally from your Japanese disc.
 - Open Shortcuts for the key list. Under Settings → Debugging, optional party immortality leaves allies at 1 HP after lethal damage. It is off by default. Disable it for normal play or scripted defeats.
 
-**Upgrading from v0.2** — Back up recompdata/profile and keep it with the new installation. Select your original BIN again to build the updated runtime-v3 modules. Keep your old installation until you have checked your saves. The Brazilian Portuguese game translation remains incomplete and is excluded from this release.
+**Upgrading from v0.2:** back up recompdata/profile and keep it with the new installation. Select your original BIN again to build the updated runtime-v3 modules. Keep your old installation until you have checked your saves. The Brazilian Portuguese game translation remains incomplete and is excluded from this release.
 
 ## Play v0.3
 
@@ -92,6 +92,6 @@ Widescreen uses decorative side fill for fixed scenes. [Gameplay settings](docs/
 
 ## Testing and reporting issues
 
-Run the executable with `--smoke` to check the launcher or `--verify` to check replay and save restoration. Both use a separate test profile. When reporting an issue, include the Windows version, game language, scene and steps to reproduce it.
+Run the executable with `--smoke` to check the launcher or `--verify` to check replay and save restoration. Both use a separate test profile. When reporting an issue, say which OS (and version) you are on, plus the game language, scene and steps to reproduce it.
 
 Keep your disc image, profile keys, saves, locally generated code and the entire `build-fast` folder private. See [LICENSE](LICENSE) and [third-party credits](CREDITS.md).
