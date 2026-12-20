@@ -109,6 +109,7 @@ struct Module{
     void (*gameplayOptions)(U,U)=nullptr;
     SDL_SharedObject* obj=nullptr;
     int (*execute)(Cpu*,U,U)=nullptr;
+    unsigned (*takeEvents)()=nullptr;
     void (*audio)(Cpu*,short*)=nullptr;
     void (*rgb)(Cpu*,B*)=nullptr;
     void (*viewBegin)(Cpu*,int)=nullptr;
@@ -158,6 +159,8 @@ struct Module{
         ptbrConfigureGlyphs=(decltype(ptbrConfigureGlyphs))SDL_LoadFunction(obj,"ptbr_configure_glyphs");
         execute=(decltype(execute))SDL_LoadFunction(obj,"execute");
         require(audio&&rgb&&execute,"Missing runtime exports");
+        takeEvents=(decltype(takeEvents))SDL_LoadFunction(obj,"take_game_events");
+        require(takeEvents,"Rebuild both game modules for progress events");
         gameplayOptions=(decltype(gameplayOptions))SDL_LoadFunction(obj,"gameplay_options");
         require(gameplayOptions,"Rebuild both game modules for gameplay settings");
         survival=(decltype(survival))SDL_LoadFunction(obj,"debug_survival");
@@ -224,6 +227,39 @@ struct Slot{
     }
 };
 static std::vector<Slot> slots;
+static constexpr int kChapterCount=20;
+static std::set<int> unlockedChapters;
+static int replayChapter=-1;
+static Slot chapterSlot(int chapter){return Slot{root/"chapters"/std::to_string(chapter),false};}
+static Slot campaignSlot(){return Slot{root/"campaign",false};}
+static Slot replaySlot(){return Slot{root/"replay-autosave",false};}
+static void loadChapters(){
+    unlockedChapters.clear();
+    try{
+        auto doc=readJson(root/"chapters.json");
+        if(doc.contains("unlocked")&&doc.at("unlocked").is_array())
+            for(const auto& v:doc.at("unlocked"))
+                if(v.is_number_integer()){
+                    int c=v.get<int>();
+                    if(c>=0&&c<kChapterCount)unlockedChapters.insert(c);
+                }
+    }catch(const std::exception& e){SDL_Log("Chapters: %s",e.what());}
+}
+static void saveChapters(){
+    J arr=J::array();
+    for(int c:unlockedChapters)arr.push_back(c);
+    writeFile(root/"chapters.json",J{{"schema","london-chapters-v1"},{"unlocked",arr}}.dump(2));
+}
+static void unlockChapter(int chapter){
+    if(chapter<0||chapter>=kChapterCount)return;
+    if(unlockedChapters.insert(chapter).second)saveChapters();
+}
+static bool hasCampaignBackup(){return campaignSlot().exists();}
+static void clearCampaignBackup(){
+    std::error_code ec;
+    auto slot=campaignSlot();
+    fs::remove(slot.main(),ec);fs::remove(slot.previous(),ec);fs::remove(slot.dir/"profile.key",ec);
+}
 static bool requested=false,portuguese=false;
 static bool englishAvailable(){
     auto dir=runtimeDir/"generated/english";
@@ -780,6 +816,7 @@ static void loadPortuguese(){
     }
 }
 static void indexSlots(){
+    slots={{root/"autosave",false}};
     auto owners=root/"shared-slots.txt";
     S old=fs::exists(owners)?readFile(owners,64):"",mapping;
     std::vector<Slot> extra;
@@ -800,6 +837,9 @@ struct Game{
     bool english;
     bool refreshView=true;
     int lba=-1;
+    bool fresh=true;
+    int lastChapter=-1, pendingChapterStart=-1, lastMapId=-1;
+    bool armed=false, inBattle=false, pendingArea=false, pendingBattle=false;
     std::map<U,std::array<U,4>> events;
     std::set<U> enabled,pending;
     Game(bool en):english(en){
@@ -948,13 +988,86 @@ struct Game{
         events=std::move(ev);enabled=std::move(active);pending=std::move(queue);
         memcpy(&cpu,data.data()+data.size()-sizeof cpu,sizeof cpu);
         english=en;
+        resetTracking();
+    }
+    void resetTracking(){
+        fresh=false;lastChapter=-1;pendingChapterStart=-1;lastMapId=-1;
+        armed=false;inBattle=false;pendingArea=false;pendingBattle=false;
+    }
+    int modeValue()const{return int(word(cpu.ram+0xaa85c));}
+    int chapterValue()const{return int(word(cpu.ram+0xaa840));}
+    int mapValue()const{return int(cpu.ram[0xba71a]|(U(cpu.ram[0xba71b])<<8));}
+    void saveAutomatic(){
+        const Slot target=replayChapter>=0?replaySlot():slots.front();
+        save(target);
+        std::vector<B> shot(230400,0);
+        module(english).rgb(&cpu,shot.data());
+        writeFile(target.dir/"preview.rgb",S((const char*)shot.data(),shot.size()));
+    }
+    void saveChapterStart(int chapter){
+        if(chapter<0||chapter>=kChapterCount)return;
+        auto slot=chapterSlot(chapter);
+        if(replayChapter>=0&&slot.exists())return;
+        save(slot);
+    }
+    void advanceProgress(unsigned events){
+        const bool replaying=replayChapter>=0;
+        int mode=modeValue();
+        int chapter=chapterValue();
+        if(chapter<0||chapter>=kChapterCount)chapter=-1;
+        int fade=int(cpu.ram[0xaa60b]);
+        int map=mapValue();
+        bool stable=(mode==1&&fade<32);
+        if(events&1u)pendingArea=true;
+        if(events&2u){pendingBattle=true;inBattle=false;}
+        if(mode==6)inBattle=true;
+        else if(inBattle){
+            inBattle=false;
+            if(mode!=7&&mode!=9&&mode!=10)pendingBattle=true;
+        }
+        if(mode==10&&chapter>=0)unlockChapter(chapter);
+        if(!armed){
+            if(!stable)return;
+            armed=true;
+            lastMapId=map;
+            pendingArea=false;
+            if(lastChapter<0)lastChapter=chapter;
+            if(fresh){
+                fresh=false;
+                if(chapter>=0)pendingChapterStart=chapter;
+            }else if(chapter>=0&&!chapterSlot(chapter).exists()){
+                pendingChapterStart=chapter;
+            }
+            return;
+        }
+        if(map!=lastMapId){lastMapId=map;pendingArea=true;}
+        if(chapter>=0&&chapter!=lastChapter){
+            int old=lastChapter;
+            if(old>=0&&chapter>old)unlockChapter(old);
+            lastChapter=chapter;
+            if(!replaying)pendingChapterStart=chapter;
+            else if(!chapterSlot(chapter).exists())pendingChapterStart=chapter;
+        }
+        if(stable&&pendingChapterStart>=0){
+            int c=pendingChapterStart;pendingChapterStart=-1;
+            if(c==chapter)saveChapterStart(c);
+        }
+        bool automatic=false;
+        if(stable&&pendingArea){pendingArea=false;automatic=true;}
+        if(pendingBattle&&!inBattle&&mode!=6&&mode!=7&&mode!=9&&mode!=10&&(mode==1||mode==0)){
+            pendingBattle=false;automatic=true;
+        }
+        if(automatic)saveAutomatic();
     }
     bool tick(U keys,B* rgb,short* pcm){
         auto& m=cpu;
         if(m.pad)put(m.at(m.pad),~keys);
         U stop=0x8007070c;
+        module(english).takeEvents();
+        unsigned events=0;
         for(int i=0;i<4096;i++){
             int rc=run(100000,stop);
+            events|=module(english).takeEvents();
             if(rc==7){
                 if(m.enabled&&(m.mask&1)&&m.hook){
                     U handler=word(m.at(m.hook-0x34));
@@ -962,6 +1075,7 @@ struct Game{
                 }
                 module(english).audio(&m,pcm);
                 module(english).rgb(&m,rgb);
+                advanceProgress(events);
                 return false;
             }
             if(rc==8){
@@ -1329,10 +1443,22 @@ static S status(){
         }
         stamps.push_back(stamp);
     }
+    J chapterList=J::array();
+    for(int c=0;c<kChapterCount;c++){
+        bool snapshot=false;
+        try{snapshot=chapterSlot(c).exists();}catch(const std::exception&){}
+        chapterList.push_back(J{{"chapter",c},{"unlocked",unlockedChapters.contains(c)},{"snapshot",snapshot}});
+    }
+    int currentChapter=-1;
+    if(game){
+        U chapter=word(game->cpu.ram+0xaa840);
+        if(chapter<kChapterCount)currentChapter=int(chapter);
+    }
     bool available=englishAvailable();
     return J{{"portuguese",portuguese},{"ptCount",ptLines.size()},{"ptSample",ptLines.empty()?S{}:ptLines.begin().value().get<S>()},{"english",requested},{"available",available},
         {"packages",packages},{"warnings",warnings},{"directory",utf(root/"mods")},{"local",fs::exists(local)},
         {"ready",requested?available:ready()},{"progress",double(imported.load())/sectors},{"busy",importing.valid()},{"error",failure},{"slots",stamps},
+        {"chapters",chapterList},{"replay",replayChapter},{"hasCampaign",hasCampaignBackup()},{"chapter",currentChapter},
         {"active",bool(game)},{"config",readJson(root/"launcher.json")}}.dump();
 }
 static void importImage(fs::path src){
@@ -1581,8 +1707,13 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             modules[0].reset();
             imported=0;
             importing=std::async(std::launch::async,importImage,arg=="local"?local:fs::u8path(arg));
-        }else if(op=="stop")game.reset();
-        else if(op=="new")game=std::make_unique<Game>(requested);
+        }else if(op=="stop"){game.reset();replayChapter=-1;}
+        else if(op=="new"){
+            replayChapter=-1;
+            clearCampaignBackup();
+            game=std::make_unique<Game>(requested);
+            game->fresh=true;
+        }
         else if(op=="toggle"||op=="reload"){
             require(!game,"End session first");
             auto old=selected;
@@ -1604,12 +1735,34 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
                 SDL_free(text);
                 writeFile(file,rows.dump(2));
             }
+        }else if(op=="replay"){
+            int chapter=int(std::stoul(arg));
+            require(chapter>=0&&chapter<kChapterCount,"Invalid chapter");
+            require(unlockedChapters.contains(chapter),"Chapter is locked");
+            auto source=chapterSlot(chapter);
+            require(source.exists(),"Chapter snapshot missing");
+            if(game&&replayChapter<0)game->save(campaignSlot());
+            auto candidate=std::make_unique<Game>(requested);
+            candidate->load(source);
+            game=std::move(candidate);
+            replayChapter=chapter;
+        }else if(op=="resumeCampaign"){
+            bool backup=hasCampaignBackup();
+            Slot source=backup?campaignSlot():slots.front();
+            require(backup||source.exists(),"No main campaign available");
+            auto candidate=std::make_unique<Game>(requested);
+            candidate->load(source);
+            game=std::move(candidate);
+            replayChapter=-1;
+            if(backup)clearCampaignBackup();
         }else if(op=="save"||op=="load"||op=="preview"){
             auto& slot=slots.at(std::stoul(arg));
             if(op=="load"){
                 auto candidate=std::make_unique<Game>(requested);
                 candidate->load(slot);game=std::move(candidate);
+                replayChapter=-1;
             }else if(op=="save"){
+                require(&slot!=&slots.front(),"Automatic slot is read-only");
                 require(bool(game),"No active game");
                 game->save(slot);
                 S shot(230400,0);
@@ -1664,6 +1817,9 @@ static void setup(){
 #else
     runtimeDir=base;
     root=smoke?base/"test-profile":profile();
+    if(smoke){
+        if(const char* testRoot=SDL_getenv("LONDON_TEST_ROOT"))if(*testRoot)root=fs::u8path(testRoot);
+    }
 #endif
     fs::create_directories(root);
     local=base/"original.bin";
@@ -1688,6 +1844,7 @@ static void setup(){
     portuguese=choice=="pt-BR"&&!ptLines.empty();
     if(!smoke)applyGameplayOptions(readJson(root/"launcher.json"));
     indexSlots();
+    loadChapters();
 }
 // Exercise the real lookup with dialogue records from the local test disc.
 // Only the disposable test machine receives a staged dialogue pointer.

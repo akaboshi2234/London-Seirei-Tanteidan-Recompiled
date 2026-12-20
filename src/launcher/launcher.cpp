@@ -64,14 +64,17 @@ struct App {
     std::vector<unsigned char> widePixels;
     bool command(const char* op,Str arg="0"){
         if(host(op,arg.c_str(),0,rgb.data(),pcm.data(),output)<0){ error=output; return false; }
-        if(Str(op)=="save"||Str(op)=="stop"||Str(op)=="load"||Str(op)=="new")refreshCampaign=true;
+        if(Str(op)=="save"||Str(op)=="stop"||Str(op)=="load"||Str(op)=="new"||Str(op)=="replay"||Str(op)=="resumeCampaign")refreshCampaign=true;
         state=json::parse(output);
         if(!state["error"].get<Str>().empty()) error=state["error"];
         return true;
     }
     const char* tr(const Str& k){
         auto& t=lang.contains(k)?lang:english;
-        return t.at(k).get_ref<const Str&>().c_str();
+        if(auto it=t.find(k);it!=t.end())return it->get_ref<const Str&>().c_str();
+        static const std::map<Str,Str> extra{{"chapters","Chapters"}};
+        if(auto it=extra.find(k);it!=extra.end())return it->second.c_str();
+        return "Menu";
     }
     void languages(){
         locales.clear();
@@ -222,6 +225,20 @@ struct App {
         if(sound) SDL_ClearAudioStream(sound);
         return true;
     }
+    bool replay(int index){
+        notifyUntil=0;
+        if(!command("replay",std::to_string(index))) return false;
+        playing=true; error.clear(); notice.clear();
+        if(sound) SDL_ClearAudioStream(sound);
+        return true;
+    }
+    bool resumeCampaign(){
+        notifyUntil=0;
+        if(!command("resumeCampaign")) return false;
+        playing=true; error.clear(); notice.clear();
+        if(sound) SDL_ClearAudioStream(sound);
+        return true;
+    }
     Uint64 notifyUntil=0;
     void save(int i){
         if(command("save",std::to_string(i))){
@@ -303,10 +320,10 @@ struct App {
             }else if(playing){
                 switch(e.key.key){
                 case SDLK_F8:if(command("export"))notice=tr("saved");break;
-                case SDLK_F5:save(0);break;
-                case SDLK_F6:save(1);break;
-                case SDLK_F9:start(true,0);break;
-                case SDLK_F10:start(true,1);break;
+                case SDLK_F5:save(1);break;
+                case SDLK_F6:save(2);break;
+                case SDLK_F9:start(true,1);break;
+                case SDLK_F10:start(true,2);break;
                 case SDLK_F11:mode=mode==1?0:1;video();store();break;
                 }
                 if(!error.empty())pause();
@@ -467,7 +484,7 @@ struct App {
     }
     Str lastPage;
     bool goHome=false;
-    ImVec2 backCenter{},modeButtons[3]{},homeButtons[6]{};
+    ImVec2 backCenter{},modeButtons[3]{},homeButtons[8]{};
     bool quitFocused=false;
     void menu(int click=-1){
         if(state["busy"].get<bool>()){
@@ -557,7 +574,7 @@ struct App {
             }
             EndDisabled();
             int row=0;
-            for(auto name:{"import","settings","controls","language","saves","about"}){
+            for(auto name:{"import","settings","controls","language","chapters","saves","about"}){
 #ifdef LONDON_PORTABLE
                 if(std::string_view(name)=="import")continue;
 #endif
@@ -617,16 +634,43 @@ struct App {
             if(action("reload"))languages();
         }else if(page=="saves"){
             for(int i=0;i<int(state["slots"].size());i++){
-                Str label=std::to_string(i+1)+"     "+state["slots"][i].get<Str>();
+                Str label=(i==0?Str("Auto"):std::to_string(i))+"     "+state["slots"][i].get<Str>();
                 if(Selectable(label.c_str(),slot==i,0,{0,26})){slot=i;thumbnail();}
             }
             if(hasPreview)Image((ImTextureID)(intptr_t)preview,{160,120});
-            BeginDisabled(!active);
+            BeginDisabled(!active||slot==0);
             if(action("save")){save(slot);thumbnail();}
             EndDisabled();
             BeginDisabled(!ready||busy||state["slots"][slot]=="");
             if(action("load"))start(true,slot);
             EndDisabled();
+        }else if(page=="chapters"){
+            if(state.contains("chapters")){
+                int replaying=state.value("replay",-1);
+                if(replaying>=0){
+                    TextColored(gold,"Replaying chapter %d",replaying+1);
+                    if(state.value("hasCampaign",false)){
+                        if(Button("Resume main campaign",{-1,34}))resumeCampaign();
+                    }else{
+                        TextWrapped("Your main campaign remains in the automatic and manual save slots.");
+                    }
+                    Separator();
+                }
+                for(int i=0;i<int(state["chapters"].size());i++){
+                    const auto& ch=state["chapters"][i];
+                    bool unlocked=ch.value("unlocked",false);
+                    bool snapshot=ch.value("snapshot",false);
+                    Str label="Chapter "+std::to_string(i+1);
+                    if(!unlocked)label+="     locked";
+                    else if(!snapshot)label+="     snapshot missing";
+                    else if(replaying==i)label+="     replaying";
+                    PushID(i);
+                    BeginDisabled(!unlocked||!snapshot||replaying==i);
+                    if(Button(label.c_str(),{-1,32}))replay(i);
+                    EndDisabled();
+                    PopID();
+                }
+            }
         }else if(page=="about"){
             auto shortcut=[&](const char* key,const char* label){
                 TextUnformatted(key);SameLine(148);TextWrapped("%s",tr(label));
@@ -820,7 +864,7 @@ struct App {
             std::cout<<"PASS quick setup buttons and manual restore\n";
             page="home";menu();menu();
             int click=8;
-            for(auto target:{"import","settings","controls","language","saves","about"}){
+            for(auto target:{"import","settings","controls","language","chapters","saves","about"}){
 #ifdef LONDON_PORTABLE
                 if(std::string_view(target)=="import")continue;
 #endif
@@ -834,7 +878,7 @@ struct App {
             }
             if(!command("init") || state["config"]["volume"]!=63)
                 throw std::runtime_error("Settings did not persist");
-            std::cout<<"PASS clicks and Back on six menus without focusing Quit, saved volume\n";
+            std::cout<<"PASS clicks and Back on seven menus without focusing Quit, saved volume\n";
         }
         Uint64 next=SDL_GetTicksNS();
         for(int n=0;running;n++){

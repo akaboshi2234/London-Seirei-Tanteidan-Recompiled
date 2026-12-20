@@ -10,6 +10,8 @@
 // Launcher settings live outside the serialized PS1 machine.
 static unsigned xpBonus=0, encounterMode=0;
 static bool debugSurvival=false;
+static unsigned gameEvents=0;
+EXPORT unsigned take_game_events(){unsigned e=gameEvents;gameEvents=0;return e;}
 EXPORT void debug_survival(unsigned enabled){debugSurvival=enabled!=0;}
 EXPORT void gameplay_options(unsigned xp,unsigned encounters){
     xpBonus=xp<=3?xp:0;
@@ -347,6 +349,9 @@ struct Machine {
                 }
             }
             if(pc==stop)return Stop;
+            // Area load/warp routine and battle-end return to field.
+            if(pc==0x8002d5e4u||pc==0x8002d744u)gameEvents|=1u;
+            else if(pc==0x80014cb0u)gameEvents|=2u;
             if(((dicr&(1u<<28)) || ((dicr&(1u<<25)) && I(count-completion)>=0)) && enabled && (mask&8))return 10;
             // SDK attempts to patch C0 ROM service code. No guest kernel in HLE.
             switch(pc){
