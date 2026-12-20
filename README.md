@@ -4,7 +4,7 @@ A fan-made native port of the Japanese PlayStation game *London Seirei Tanteidan
 
 On Windows, grab the release below, pick your BIN once, and play. On Linux, there is a [portable launcher and source build](docs/LINUX.md) that take a BIN or CHD image and ship no game files either. Android work is on hold for now.
 
-[Download v0.3 for Windows x64](https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/download/v0.3/London-Recompiled-v0.3-Windows-x64.zip) · [Linux guide](docs/LINUX.md) · [Credits](CREDITS.md)
+[Download v0.3 (Windows and Linux)](https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/tag/v0.3) · [Linux guide](docs/LINUX.md) · [Credits](CREDITS.md)
 
 
 ## What's new in v0.3
