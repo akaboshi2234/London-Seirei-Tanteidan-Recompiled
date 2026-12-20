@@ -13,12 +13,12 @@ On Windows, grab the release below, pick your BIN once, and play. On Linux, ther
 - The home screen shows artwork from your latest valid save. Menus show your active party. The launcher reads these images locally from your Japanese disc.
 - Open Shortcuts for the key list. Under Settings → Debugging, optional party immortality leaves allies at 1 HP after lethal damage. It is off by default. Disable it for normal play or scripted defeats.
 
-**Upgrading from v0.2:** back up recompdata/profile and keep it with the new installation. Select your original BIN again to build the updated runtime-v3 modules. Keep your old installation until you have checked your saves. The Brazilian Portuguese game translation remains incomplete and is excluded from this release.
+**Upgrading from v0.2:** back up recompdata/profile and keep it with the new installation. Select your original BIN again to build the updated runtime-v3 modules. Keep your old installation until you have checked your saves. The Brazilian Portuguese game translation remains incomplete; the portable packages include it as an experimental option.
 
 ## Play v0.3
 
 1. Extract the entire ZIP to a short writable path on Windows 10 or 11 x64. Allow several GB of free space.
-2. Open **LondonRecompiled.exe** and select your clean Japanese **SLPS-01787** BIN. The first run checks the disc, downloads the [Cabal Translations English patch](https://github.com/bigbanana23/london-seirei-tanteidan/releases/tag/1.2.2) and builds both editions locally. Leave the console open. This can take several minutes.
+2. Open **LondonRecompiled.exe** and select your clean Japanese **SLPS-01787** BIN. The first run opens a preparation window, checks the disc, downloads the [Cabal Translations English patch](https://github.com/bigbanana23/london-seirei-tanteidan/releases/tag/1.2.2) and builds both editions locally. Keep the window open during setup. This can take several minutes.
 3. Open the same executable to play again. The title screen opens directly when started through RecompLauncher Easy Setup. Press Esc for settings.
 
 No system compiler, Python, BIOS or administrator privileges are required for the portable ZIP. For offline setup place Cabal v1.2.2 next to the executable as `english.xdelta`. The original game and translation patch are not bundled. See [portable setup](PORTABLE.md).
@@ -34,13 +34,17 @@ To verify your copy in PowerShell, run `Get-FileHash "C:\Discs\Japan.bin" -Algor
 
 ## Optional source builds
 
-The following steps are only for developers building the source checkout. Install Visual Studio Build Tools with the x64 C++ tools, Windows SDK, CMake 3.22+ and Ninja. For the portable launcher, run these commands in an x64 Developer PowerShell. Packaging uses Python and the Windows x64 ziglang 0.13.0 wheel extracted locally. The Zig path must contain zig.exe, LICENSE, README.md and lib.
+The following steps are only for developers building the source checkout. Install Visual Studio Build Tools with the x64 C++ tools, Windows SDK, CMake 3.22+ and Ninja. For the portable launcher, run these commands in an x64 Developer PowerShell. Packaging uses Python and the official Zig 0.13.0 Windows archive (`zig-windows-x86_64-0.13.0.zip`) extracted locally; the Zig path must contain zig.exe, LICENSE, README.md and lib. Add `--allow-experimental-translation` to bundle `translations/pt-BR`, otherwise the packager refuses non-empty translations. `SDL3.dll` is read from `vendor/SDL3/lib/x64` and checked by SHA-256.
 
 ```powershell
 cmake -S . -B build-portable -G Ninja -DCMAKE_BUILD_TYPE=Release -DLONDON_PORTABLE=ON
 cmake --build build-portable
-python scripts/package-portable.py --zig C:/tools/ziglang
+python scripts/package-portable.py --zig C:/tools/ziglang --allow-experimental-translation
 ```
+
+### Automated Windows package (GitHub Actions)
+
+`.github/workflows/windows-package.yml` builds the Windows ZIP on `windows-latest` with MSVC and Ninja. It runs on pushes to `main` and `linux-port`, on `v*` tags and on manual `workflow_dispatch`. The job configures with `-DLONDON_PORTABLE=ON`, compiles the launcher, downloads the official Zig 0.13.0 Windows archive and verifies its SHA-256, takes `SDL3.dll` from `vendor/SDL3`, runs `scripts/package-portable.py --allow-experimental-translation`, smoke-tests the packaged executable and uploads `London-Recompiled-v0.3-Windows-x64.zip` as the **London-Recompiled-v0.3-Windows-x64** workflow artifact (Actions → run → Artifacts). The ZIP contains the `translations/pt-BR` files of the commit that was built. Pushing a `v*` tag also attaches the ZIP to that GitHub release with `gh release upload --clobber`; create the release first. To ship updated sources, push the commit and either download the artifact or push a new tag.
 
 ### Manual local game build
 

@@ -10,7 +10,8 @@ or administrator access is needed.
 Setup downloads only [Cabal Translations v1.2.2](https://github.com/bigbanana23/london-seirei-tanteidan/releases/tag/1.2.2).
 For offline use, place that patch beside the executable as english.xdelta.
 The disc and patch are checked by SHA-256. See [credits](CREDITS.md).
-The Brazilian Portuguese translation is incomplete and is not included.
+The Brazilian Portuguese translation is incomplete and included as an
+experimental option: pick Português (Brasil) in the launcher to try it.
 
 RecompLauncher Easy Setup uses the same executable and opens the game directly.
 Use Escape to return to the menu. Standalone play opens the menu first.
@@ -29,5 +30,9 @@ notices in tools/zig/lib.
 - The home screen shows artwork from your latest valid save. Menus show your active party. The launcher reads these images locally from your Japanese disc.
 - Open Shortcuts for the key list. Under Settings → Debugging, optional party immortality leaves allies at 1 HP after lethal damage. It is off by default. Disable it for normal play or scripted defeats.
 
-**Upgrading from v0.2** — Back up recompdata/profile and keep it with the new installation. Select your original BIN again to build the updated runtime-v3 modules. Keep your old installation until you have checked your saves. The Brazilian Portuguese game translation remains incomplete and is excluded from this release.
+**Upgrading from v0.2** — Back up recompdata/profile and keep it with the new installation. Select your original BIN again to build the updated runtime-v3 modules. Keep your old installation until you have checked your saves. The Brazilian Portuguese game translation remains incomplete; it is included as an experimental option.
+
+## How this ZIP is built
+
+Windows packages are produced automatically by the **Windows portable package** GitHub Actions workflow (`.github/workflows/windows-package.yml`) on a `windows-latest` runner with MSVC and Ninja. Each run publishes `London-Recompiled-v0.3-Windows-x64.zip` as a workflow artifact and, for `v*` tags, uploads it to the matching GitHub release. The package bundles the `translations/pt-BR` files of the built commit as an experimental option; game files are never included.
 
