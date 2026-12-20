@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $Install = (Resolve-Path -LiteralPath $Install).Path
 $Disc = (Resolve-Path -LiteralPath $Disc).Path
 $Data = (Resolve-Path -LiteralPath $Data).Path
-if (!(Test-Path "$Data/runtime-v2/complete") -or (Test-Path "$Data/profile")) {
+if (!(Test-Path "$Data/runtime-v3/complete") -or (Test-Path "$Data/profile")) {
     throw 'Use a prepared disposable QA directory without a player profile.'
 }
 $manifest = Get-Content -Raw -LiteralPath "$Install/recomplauncher.json" | ConvertFrom-Json
@@ -25,7 +25,7 @@ function Invoke-DiscCheck([string]$Path, [bool]$Valid) {
         if ($code -ne 0 -or !($output -match '^progress 1 Ready')) { throw 'Cache miss' }
     } elseif ($code -eq 0 -or !($output -match '^wrong-input game ')) { throw 'Wrong BIN accepted' }
 }
-$marker = "$Data/runtime-v2/complete"
+$marker = "$Data/runtime-v3/complete"
 $before = (Get-Item $marker).LastWriteTimeUtc
 Invoke-DiscCheck "$Install/README.md" $false
 Invoke-DiscCheck $Disc $true

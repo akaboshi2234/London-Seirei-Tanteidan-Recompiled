@@ -16,7 +16,16 @@ Use Escape to return to the menu. Standalone play opens the menu first.
 Back up recompdata/profile before moving or updating. Keep all of recompdata
 private. Never distribute it. Failed builds can leave setup-* folders with
 diagnostics in compile.log. To force a rebuild, close the game and move
-runtime-v2 out of recompdata, keeping profile in place.
+runtime-v3 out of recompdata, keeping profile in place.
 
 Includes Zig 0.13.0 for local compilation. See tools/zig/LICENSE and the
 notices in tools/zig/lib.
+
+## What's new in v0.3
+
+- Hold F2 to rewind up to about six seconds or F3 to run at twice normal speed. Release to resume with audio. Rewind uses up to about 235 MiB of RAM and never rolls back files on disk.
+- The home screen shows artwork from your latest valid save. Menus show your active party. The launcher reads these images locally from your Japanese disc.
+- Open Shortcuts for the key list. Under Settings → Debugging, optional party immortality leaves allies at 1 HP after lethal damage. It is off by default. Disable it for normal play or scripted defeats.
+
+**Upgrading from v0.2** — Back up recompdata/profile and keep it with the new installation. Select your original BIN again to build the updated runtime-v3 modules. Keep your old installation until you have checked your saves. The Brazilian Portuguese game translation remains incomplete and is excluded from this release.
+

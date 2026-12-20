@@ -4,9 +4,18 @@ An experimental static recompilation of the Japanese PlayStation game *London Se
 
 **Active platform: Windows 10 and 11 (x64).** Linux and Android development and testing are on hold. Their source files remain in the repository.
 
-[Download v0.2 for Windows x64](https://github.com/thiagorowvy-pixel/London-Seirei-Tanteidan-Recompiled/releases/download/v0.2/London-Recompiled-v0.2-Windows-x64.zip) · [Credits](CREDITS.md)
+[Download v0.3 for Windows x64](https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/download/v0.3/London-Recompiled-v0.3-Windows-x64.zip) · [Credits](CREDITS.md)
 
-## Play v0.2
+
+## What's new in v0.3
+
+- Hold F2 to rewind up to about six seconds or F3 to run at twice normal speed. Release to resume with audio. Rewind uses up to about 235 MiB of RAM and never rolls back files on disk.
+- The home screen shows artwork from your latest valid save. Menus show your active party. The launcher reads these images locally from your Japanese disc.
+- Open Shortcuts for the key list. Under Settings → Debugging, optional party immortality leaves allies at 1 HP after lethal damage. It is off by default. Disable it for normal play or scripted defeats.
+
+**Upgrading from v0.2** — Back up recompdata/profile and keep it with the new installation. Select your original BIN again to build the updated runtime-v3 modules. Keep your old installation until you have checked your saves. The Brazilian Portuguese game translation remains incomplete and is excluded from this release.
+
+## Play v0.3
 
 1. Extract the entire ZIP to a short writable path on Windows 10 or 11 x64. Allow several GB of free space.
 2. Open **LondonRecompiled.exe** and select your clean Japanese **SLPS-01787** BIN. The first run checks the disc, downloads the [Cabal Translations English patch](https://github.com/bigbanana23/london-seirei-tanteidan/releases/tag/1.2.2) and builds both editions locally. Leave the console open. This can take several minutes.
@@ -65,6 +74,8 @@ Back up `recompdata/profile` for portable installs, including all profile keys. 
 | --- | --- |
 | Start from the title screen | Enter, then Down, then Z |
 | Return to the launcher | Esc |
+| Rewind (hold, about six seconds of history) | F2 |
+| Fast-forward (hold, 2×) | F3 |
 | Save / load the first slot | F5 / F9 |
 | Save / load the backup slot | F6 / F10 |
 | Toggle fullscreen | F11 |

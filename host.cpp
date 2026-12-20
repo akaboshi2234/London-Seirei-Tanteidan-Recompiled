@@ -1,3 +1,5 @@
+#include <deque>
+#include <chrono>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include "json.hpp"
@@ -101,8 +103,9 @@ struct Cpu{
 };
 static_assert(sizeof(Cpu)==3676196 && offsetof(Cpu,pad)==3148164 && offsetof(Cpu,hook)==2098368);
 static_assert(offsetof(Cpu,ram)==160 && alignof(Cpu)>=4 && alignof(U)==4);
-static U xpOption=0,encounterOption=0;
+static U xpOption=0,encounterOption=0,survivalOption=0;
 struct Module{
+    void (*survival)(U)=nullptr;
     void (*gameplayOptions)(U,U)=nullptr;
     SDL_SharedObject* obj=nullptr;
     int (*execute)(Cpu*,U,U)=nullptr;
@@ -157,6 +160,9 @@ struct Module{
         require(audio&&rgb&&execute,"Missing runtime exports");
         gameplayOptions=(decltype(gameplayOptions))SDL_LoadFunction(obj,"gameplay_options");
         require(gameplayOptions,"Rebuild both game modules for gameplay settings");
+        survival=(decltype(survival))SDL_LoadFunction(obj,"debug_survival");
+        require(survival,"Rebuild game modules for debugging controls");
+        survival(survivalOption);
         gameplayOptions(xpOption,encounterOption);
     }
     S read(U sector,U n){
@@ -178,7 +184,11 @@ static void applyGameplayOptions(const J& settings){
     };
     xpOption=option("xpBonus",3);
     encounterOption=option("encounterRate",2);
-    for(auto& item:modules)if(item)item->gameplayOptions(xpOption,encounterOption);
+    survivalOption=settings.contains("debugSurvival")&&settings["debugSurvival"]==true;
+    for(auto& item:modules)if(item){
+        item->gameplayOptions(xpOption,encounterOption);
+        item->survival(survivalOption);
+    }
 }
 static Module& module(bool en){
     if(!modules[en]){
@@ -978,6 +988,24 @@ struct Game{
 };
 
 static std::unique_ptr<Game> game;
+#ifdef _WIN32
+// Own complete machine snapshots, never a save file. The expanded view
+// also needs its pixels because the renderer caches geometry outside Cpu.
+struct PastFrame {
+    Game machine;
+    int width;
+    std::vector<B> pixels;
+    S caption;
+    PastFrame(const Game& g,int w,const B* rgb,const S& text):
+        machine(g),width(w),pixels(rgb,rgb+w*240*3),caption(text){}
+};
+static std::deque<PastFrame> history;
+static unsigned elapsedTicks=0, rewindWait=0;
+static void clearHistory(){
+    history.clear();
+    elapsedTicks=rewindWait=0;
+}
+#endif
 static J lines,packages=J::array(),warnings=J::array();
 static std::vector<S> selected;
 static std::map<S,fs::path> folders;
@@ -1340,12 +1368,167 @@ static void importImage(fs::path src){
     }
     fs::rename(tmp,root/"disc.iso");
 }
+#ifdef _WIN32
+struct CampaignArt {
+    int chapter=-1;
+    S party;
+};
+static CampaignArt readCampaign(const B* ram){
+    CampaignArt a;
+    // 0x148f0 indexes the chapter TIM table. 0x20a84 copies a character
+    // record into one of three 40-byte active slots (0xff means empty).
+    U chapter=word(ram+0xaa840);
+    if(chapter>=20||ram[0xab2f8]!=0)return a;
+    a.chapter=int(chapter);
+    for(int i=0;i<3;i++){
+        B id=ram[0xab2f8+i*40];
+        if(id<4&&a.party.find(char('0'+id))==S::npos)a.party+=char('0'+id);
+    }
+    return a;
+}
+static CampaignArt lastCampaign(const std::vector<Slot>& available){
+    std::vector<std::pair<fs::file_time_type,std::pair<const Slot*,fs::path>>> candidates;
+    for(auto& slot:available)for(auto path:{slot.main(),slot.previous()}){
+        std::error_code ec;
+        auto time=fs::last_write_time(path,ec);
+        if(!ec)candidates.push_back({time,{&slot,path}});
+    }
+    std::stable_sort(candidates.begin(),candidates.end(),[](auto& a,auto& b){return a.first>b.first;});
+    for(auto& entry:candidates)try{
+        auto& [slot,path]=entry.second;
+        S bytes=slot->verified(path);
+        auto meta=J::parse(bytes.substr(magic.size(),bytes.size()-magic.size()-sizeof(Cpu)));
+        if(meta.at("abi")!=abi||meta.at("size")!=sizeof(Cpu)||meta.at("boot").get<bool>())continue;
+        return readCampaign((const B*)bytes.data()+bytes.size()-sizeof(Cpu)+offsetof(Cpu,ram));
+    }catch(const std::exception&){continue;}
+    return {};
+}
+static bool campaignTexture(const S& key,B* dst){
+    const bool member=key.starts_with("member");
+    int id=std::stoi(key.substr(member?6:7));
+    if(id<0||id>=(member?4:20))return false;
+    static const char* names[]={"SHJ","HRN","AIB","SRT"};
+    S file=member?S("PTY/T/")+names[id]+".TIM":"T/"+std::to_string(100+id).substr(1)+"T.TIM";
+    auto entry=readJson(runtimeDir/"generated"/"disc.json").at("files").at(file);
+    auto size=entry.at(1).get<U>();
+    if(size<32832||size>77344)return false;
+    std::ifstream iso(japanDisc(),std::ios::binary);
+    iso.seekg(entry.at(0).get<U>()*2048ull);
+    S buf(size,0);
+    if(!iso.read(buf.data(),size))return false;
+    auto p=(const B*)buf.data();
+    if(word(p)!=16||word(p+4)!=(member?8:9))return false;
+    U clut=word(p+8);
+    if(clut<44||clut>524||size!=20+clut+(member?32768:76800))return false;
+    if((!member&&clut!=524)||(member&&clut<(id==3?108u:76u)))return false;
+    auto pixels=p+20+clut;
+    auto paint=[&](B* out,int index){
+        U color=p[20+2*index]|(U(p[21+2*index])<<8);
+        for(int j=0;j<3;j++)out[j]=B(((color>>(5*j))&31)*255/31);
+        out[3]=255;
+    };
+    if(!member){
+        for(int i=0;i<320*240;i++)paint(dst+i*4,pixels[i]);
+        return true;
+    }
+    // Independent head/body tiles in the original 4-bit party atlases.
+    memset(dst,0,40*64*4);
+    auto tile=[&](int x,int y,int w,int h,int dx,int dy,int palette){
+        for(int j=0;j<h;j++)for(int i=0;i<w;i++){
+            int k=(y+j)*256+x+i;
+            int index=(pixels[k/2]>>(4*(k%2)))&15;
+            if(index)paint(dst+((dy+j)*40+dx+i)*4,index+16*palette);
+        }
+    };
+    switch(id){
+    case 0:tile(27,19,26,31,7,31,1);tile(27,0,26,18,7,15,1);break;
+    case 1:tile(0,24,32,34,1,28,0);tile(0,0,25,22,6,11,1);break;
+    case 2:tile(0,0,24,38,8,24,1);break;
+    case 3:tile(0,42,35,44,1,18,2);tile(0,0,21,20,9,1,2);break;
+    }
+    return true;
+}
+// Original SLPS-01787, indexed 8-bit TIM. Only cache the two verified
+// blocks, beside the player's local ISO, never beside public binaries.
+static bool launcherArt(bool title,void* dst){
+    try{
+        const int w=title?320:232,h=title?240:116;
+        const S name=title?"TITLE.TIM":"LOAD.TIM";
+        const S hash=title?"c014f29321c65dd60c6fedb57d9725b047c86ff0e9451384f97a044a7a28c025":
+                           "fdca5d3e3bad81b5b76de8c42a38ec44daafe06f2752e54d5c9417317aeb3858";
+        auto path=japanDisc().parent_path()/"launcher-art"/name;
+        const size_t size=544+w*h;
+        S tim;
+        try{tim=readFile(path,size);}catch(...){}
+        if(tim.size()!=size||hexDigest(tim)!=hash){
+            auto entry=readJson(runtimeDir/"generated"/"disc.json").at("files").at("FONT/"+name);
+            if(entry.at(1).get<size_t>()!=size)return false;
+            std::ifstream iso(japanDisc(),std::ios::binary);
+            iso.seekg(entry.at(0).get<U>()*2048ull);
+            tim.resize(size);
+            if(!iso.read(tim.data(),size)||hexDigest(tim)!=hash)return false;
+            try{writeFile(path,tim);}catch(...){ /* read-only profile */ }
+        }
+        if(dst){
+            auto out=static_cast<B*>(dst);
+            for(int i=0;i<w*h;i++){
+                int off=20+2*B(tim[544+i]);
+                U color=B(tim[off])|(U(B(tim[off+1]))<<8);
+                for(int shift:{0,5,10})*out++=B(((color>>shift)&31)*255/31);
+                *out++=(title||color)?255:0;
+            }
+        }
+        return true;
+    }catch(...){return false;}
+}
+#endif
 static int dispatch(const char* operation,const char* argument,int keys,void* rgb,void* samples,char* out){
     try{
         S op=operation,arg=argument;
+#ifdef _WIN32
+        if(op=="campaign"){
+            auto saved=lastCampaign(slots);
+            auto current=game?readCampaign(game->cpu.ram):saved;
+            S description=std::to_string(saved.chapter)+":"+current.party;
+            memcpy(out,description.c_str(),description.size()+1);
+            return 0;
+        }
+        if(op=="art"&&(arg.starts_with("member")||arg.starts_with("chapter")))
+            return rgb&&ready()&&campaignTexture(arg,(B*)rgb)?0:-1;
+        if(op=="art")return rgb&&ready()&&launcherArt(arg=="title",rgb)?0:-1;
+#endif
         if(importing.valid() && (op=="new"||op=="load"||op=="toggle"||op=="reload"))
             throw std::runtime_error("Import in progress");
-        if(op=="tick"){
+#ifdef _WIN32
+        if(op=="stop"||op=="new"||op=="load"||op=="edition"||op=="init")clearHistory();
+        if(op=="rewind"){
+            int width=std::stoi(arg);
+            require(game && width>=320 && width<=560,"Invalid rewind");
+            out[0]=0;
+            if(history.empty()){
+                module(game->english).rgb(&game->cpu,(B*)rgb);
+                return 1;
+            }
+            if(!rewindWait){
+                // Keep the oldest frame available while the key is held.
+                if(!elapsedTicks && history.size()>1)history.pop_back();
+                *game=history.back().machine;
+                game->refreshView=true;
+                elapsedTicks=0;
+                rewindWait=3;
+            }
+            --rewindWait;
+            const auto& past=history.back();
+            memcpy(out,past.caption.c_str(),past.caption.size()+1);
+            if(width==past.width || past.width==320){
+                memcpy(rgb,past.pixels.data(),past.pixels.size());
+                return past.width>320?3:1;
+            }
+            module(game->english).rgb(&game->cpu,(B*)rgb);
+            return 1;
+        }
+#endif
+        if(op=="tick"||op=="playTick"){
             int width=arg.empty()?320:std::stoi(arg);
             require(width>=320&&width<=560,"Unsupported view width");
             auto& source=module(game->english);
@@ -1361,6 +1544,18 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
                 source.viewRgb(&game->cpu,(B*)rgb,width);
             S caption=captionFor(*game);
             memcpy(out,caption.c_str(),caption.size()+1);
+#ifdef _WIN32
+            if(op=="playTick"){
+                if(restored)clearHistory();
+                rewindWait=0;
+                // Ten snapshots per second, at most ~234 MiB including wide frames.
+                if(history.empty() || ++elapsedTicks>=6){
+                    if(history.size()>=60)history.pop_front();
+                    history.emplace_back(*game,expanded?width:320,(B*)rgb,caption);
+                    elapsedTicks=0;
+                }
+            }
+#endif
             return int(restored)|(expanded?2:0);
         }
         if(op=="init"){
@@ -1566,6 +1761,85 @@ static void testRun(bool en){
     }
     require(!memcmp(&g->cpu,&other->cpu,sizeof(Cpu)),"Replay mismatch");
 
+    {
+        auto probe=std::make_unique<Game>(*g);
+        auto& m=probe->cpu;
+        auto hit=[&](int slot,U hp,U damage,U member,U expected){
+            U base=0xb5ac0+200*slot;
+            if(slot<3)m.ram[0xab2f8+40*slot]=B(member);
+            put(m.ram+base+30,(20u<<16)|hp);
+            m.pc=0x8001a6f4;m.next=m.pc+4;m.pending=0;
+            m.r[19]=0x80000000|base;m.r[3]=damage;
+            probe->run(4);
+            require(m.pc==0x8001a704&&word(m.ram+base+30)==((20u<<16)|expected),"Debug HP damage mismatch");
+        };
+        applyGameplayOptions(J::object());
+        hit(0,5,5,0,0);
+        applyGameplayOptions(J{{"debugSurvival",true}});
+        for(int i=0;i<3;i++){
+            hit(i,5,3,i,2);hit(i,5,5,i,1);hit(i,5,8,i,1);hit(i,1,1,i,1);
+        }
+        hit(1,0,0,1,0);hit(2,5,5,255,0);hit(3,5,5,0,0);
+        applyGameplayOptions(J::object());
+        hit(0,5,5,0,0);
+        std::cout<<"PASS Debugging party HP floor, enemy, empty slot, KO and disable "<<en<<"\n";
+    }
+#ifdef _WIN32
+    // Use isolated signed fixtures, never write to a player's slots.
+    {
+        auto fixture=std::make_unique<Game>(*g);
+        auto ram=fixture->cpu.ram;
+        auto dir=root/"artwork-test";
+        std::vector<Slot> candidates{{dir/"a",en},{dir/"b",en},{dir/"bad",en}};
+        auto now=fs::file_time_type::clock::now();
+        for(int i=0;i<2;i++){
+            put(ram+0xaa840,i);
+            ram[0xab2f8]=0;ram[0xab320]=i?2:255;ram[0xab348]=i?1:255;
+            fixture->save(candidates[i]);
+            fs::last_write_time(candidates[i].main(),now+std::chrono::seconds(i*5));
+            if(fs::exists(candidates[i].previous()))
+                fs::last_write_time(candidates[i].previous(),now-std::chrono::seconds(10));
+        }
+        writeFile(candidates[2].main(),"incomplete");
+        fs::last_write_time(candidates[2].main(),now+std::chrono::seconds(10));
+        auto recent=lastCampaign(candidates);
+        require(recent.chapter==1&&recent.party=="021","Latest valid campaign");
+        fs::last_write_time(candidates[0].main(),now+std::chrono::seconds(7));
+        recent=lastCampaign(candidates);
+        require(recent.chapter==0&&recent.party=="0","Solo campaign");
+        if(!en){
+            std::vector<B> image(320*240*4);
+            for(int chapter=0;chapter<20;chapter++)
+                require(campaignTexture("chapter"+std::to_string(chapter),image.data()),"Chapter TIM");
+        }
+        std::cout<<"PASS latest valid campaign, party order and chapter art "<<en<<"\n";
+    }
+#endif
+#ifdef _WIN32
+    clearHistory();
+    game=std::make_unique<Game>(*g);
+    std::vector<char> msg(65536);
+    auto step=[&](const char* op){
+        int rc=dispatch(op,"320",32768,frame.data(),pcm.data(),msg.data());
+        require(rc>=0,msg.data());
+    };
+    step("playTick");
+    auto first=std::make_unique<Game>(*game);
+    auto firstPixels=frame;
+    for(int i=0;i<6;i++)step("playTick");
+    auto last=std::make_unique<Game>(*game);
+    auto lastPixels=frame;
+    auto lastAudio=pcm;
+    step("rewind");
+    require(history.size()==1 && frame==firstPixels && !memcmp(&first->cpu,&game->cpu,sizeof(Cpu)),"Rewind state mismatch");
+    for(int i=0;i<6;i++)step("playTick");
+    require(frame==lastPixels && pcm==lastAudio && !memcmp(&last->cpu,&game->cpu,sizeof(Cpu)) &&
+        last->events==game->events && last->enabled==game->enabled && last->pending==game->pending &&
+        last->lba==game->lba,"Rewind replay mismatch");
+    step("stop");
+    require(history.empty()&&!game,"Stale rewind data");
+    std::cout<<"PASS rewind state, replay, RGB, PCM and cleanup "<<en<<"\n";
+#endif
     std::cout<<"PASS native replay and restore "<<en<<"\n";
 }
 int main(int argc,char** argv){
@@ -1576,7 +1850,12 @@ int main(int argc,char** argv){
 #ifdef LONDON_PORTABLE
         base=fs::u8path(SDL_GetBasePath());
         runtimeDir=installGame(argc,argv,base,portableData,direct);
-        if(option=="--prepare"||runtimeDir.empty())return 0;
+        if(runtimeDir.empty())return 0;
+        if(option=="--prepare"){
+            launcherArt(true,nullptr);
+            launcherArt(false,nullptr);
+            return 0;
+        }
 #endif
         setup();
         if(smoke&&!ready()){

@@ -53,14 +53,14 @@
             if(i)SameLine();
             bool selected=viewMode==modes[i];
             if(selected){
-                PushStyleColor(ImGuiCol_Button,ImVec4(.10f,.39f,.35f,1));
-                PushStyleColor(ImGuiCol_ButtonHovered,ImVec4(.14f,.45f,.40f,1));
+                PushStyleColor(ImGuiCol_Button,ImVec4(.22f,.35f,.24f,1));
+                PushStyleColor(ImGuiCol_ButtonHovered,ImVec4(.28f,.42f,.29f,1));
             }
             if(Button(names[i],{width,38}))selectView(modes[i]);
             modeButtons[i]=GetItemRectMin();modeButtons[i].x+=10;modeButtons[i].y+=10;
             if(selected){
                 auto a=GetItemRectMin(),b=GetItemRectMax();
-                GetWindowDrawList()->AddLine({a.x+5,b.y-2},{b.x-5,b.y-2},IM_COL32(139,237,207,255),2);
+                GetWindowDrawList()->AddLine({a.x+5,b.y-2},{b.x-5,b.y-2},IM_COL32(219,177,105,255),2);
                 PopStyleColor(2);
             }
         }

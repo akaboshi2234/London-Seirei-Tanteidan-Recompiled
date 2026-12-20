@@ -10,7 +10,7 @@ parser.add_argument("--build", type=Path, default=Path("build-portable"))
 parser.add_argument("--zig", type=Path, required=True)
 args = parser.parse_args()
 build, zig = args.build, args.zig
-out = build / "London-Recompiled-v0.2-Windows-x64.zip"
+out = build / "London-Recompiled-v0.3-Windows-x64.zip"
 tmp = out.with_suffix(".zip.partial")
 files = {}
 

@@ -9,6 +9,8 @@
 #include <algorithm>
 // Launcher settings live outside the serialized PS1 machine.
 static unsigned xpBonus=0, encounterMode=0;
+static bool debugSurvival=false;
+EXPORT void debug_survival(unsigned enabled){debugSurvival=enabled!=0;}
 EXPORT void gameplay_options(unsigned xp,unsigned encounters){
     xpBonus=xp<=3?xp:0;
     encounterMode=encounters<=2?encounters:0;
@@ -276,6 +278,14 @@ struct Machine {
         if(n==2 && physical>=0x1f801d88 && physical<=0x1f801d8e && !(physical&1))
             key(physical&0x1ff,v);
         auto p=map(a,n);
+        // Active combatants are 200 bytes apart. Only the first three
+        // records are party members. Preserve empty slots and KO state.
+        if(debugSurvival && n==2 && p && physical>=0xb5ade && physical<=0xb5c6e &&
+           (physical-0xb5ade)%200==0 && int16_t(v)<=0){
+            U slot=(physical-0xb5ade)/200;
+            if(ram[0xab2f8+40*slot]<4 && int16_t(p[0]|(p[1]<<8))>0 &&
+               pc!=0x80016bc8u && pc!=0x80016c38u && pc!=0x8001ed4cu)v=1;
+        }
         if(p)for(U i=0;i<n;i++)p[i]=uint8_t(v>>(8*i));
     }
     void merge(U a,U t,U op){

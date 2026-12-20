@@ -1,7 +1,7 @@
 {
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
-  "repo": "thiagorowvy-pixel/London-Seirei-Tanteidan-Recompiled",
+  "repo": "akaboshi2234/London-Seirei-Tanteidan-Recompiled",
   "inputs": [{
     "id": "game",
     "label": "Original Japanese disc (.bin), SLPS-01787",

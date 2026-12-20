@@ -56,6 +56,7 @@ struct App {
     int profile=1;
     std::array<int,2> custom{1280,960},editSize{1280,960};
     int xpBonus=0,encounterRate=0;
+    bool debugSurvival=false;
     int volume=80, mode=0, size=0, dead=22;
     bool vsync=true, crt=false;
     int aspect=0;
@@ -63,6 +64,7 @@ struct App {
     std::vector<unsigned char> widePixels;
     bool command(const char* op,Str arg="0"){
         if(host(op,arg.c_str(),0,rgb.data(),pcm.data(),output)<0){ error=output; return false; }
+        if(Str(op)=="save"||Str(op)=="stop"||Str(op)=="load"||Str(op)=="new")refreshCampaign=true;
         state=json::parse(output);
         if(!state["error"].get<Str>().empty()) error=state["error"];
         return true;
@@ -103,7 +105,7 @@ struct App {
              {"viewMode",int(viewMode)},{"manualView",manualView},{"eco",eco},{"touchOn",touchOn},
              {"useTouchSize",useTouchSize},{"useTouchAlpha",useTouchAlpha},{"useTouchY",useTouchY},
              {"touchSize",touchSize},{"touchAlpha",touchAlpha},{"touchY",touchY},
-             {"dead",dead},
+             {"dead",dead},{"debugSurvival",debugSurvival},
              {"keys",keys},{"buttons",buttons}};
         cfg.update(picture());
         command("settings",cfg.dump());
@@ -134,6 +136,7 @@ struct App {
     void init(bool smoke){
         if(!command("init")) throw std::runtime_error(error);
         cfg=state["config"];
+        debugSurvival=cfg.contains("debugSurvival")&&cfg["debugSurvival"]==true;
         readDisplay();
         if(viewMode!=Manual && (cfg.value("xpBonus",-1)!=xpBonus ||
                                cfg.value("encounterRate",-1)!=encounterRate)){
@@ -180,19 +183,31 @@ struct App {
             io.Fonts->AddFontFromFileTTF(file,19,&fc);
             first=false;
         }
+        if(fs::exists("C:/Windows/Fonts/georgiab.ttf"))
+            displayFont=io.Fonts->AddFontFromFileTTF("C:/Windows/Fonts/georgiab.ttf",48);
+        loadArt();
         auto& s=GetStyle();
-        s.FrameRounding=6; s.FramePadding={12,8}; s.ItemSpacing={10,9};
-        s.Colors[ImGuiCol_WindowBg]={.046f,.085f,.11f,1};
-        s.Colors[ImGuiCol_Button]={.095f,.19f,.23f,1};
-        s.Colors[ImGuiCol_ButtonHovered]={.13f,.32f,.35f,1};
-        s.Colors[ImGuiCol_ButtonActive]={.18f,.42f,.43f,1};
-        s.Colors[ImGuiCol_CheckMark]={1,.76f,.4f,1};
+        s.FrameRounding=4;s.FramePadding={12,8};s.ItemSpacing={10,9};s.ScrollbarSize=10;
+        auto c=s.Colors;
+        c[ImGuiCol_WindowBg]=c[ImGuiCol_PopupBg]={.06f,.13f,.11f,1};
+        c[ImGuiCol_Text]={.98f,.93f,.81f,1};
+        c[ImGuiCol_TextDisabled]={.69f,.73f,.65f,1};
+        c[ImGuiCol_Button]=c[ImGuiCol_FrameBg]=c[ImGuiCol_Tab]={.12f,.235f,.19f,1};
+        c[ImGuiCol_ButtonHovered]=c[ImGuiCol_HeaderHovered]=c[ImGuiCol_FrameBgHovered]=
+            c[ImGuiCol_TabHovered]={.2f,.38f,.295f,1};
+        c[ImGuiCol_ButtonActive]=c[ImGuiCol_Header]=c[ImGuiCol_HeaderActive]=
+            c[ImGuiCol_FrameBgActive]=c[ImGuiCol_TabSelected]={.17f,.32f,.25f,1};
+        c[ImGuiCol_Separator]=c[ImGuiCol_Border]={.64f,.51f,.32f,.46f};
+        c[ImGuiCol_NavCursor]=c[ImGuiCol_CheckMark]=c[ImGuiCol_SliderGrab]=
+            c[ImGuiCol_TabSelectedOverline]={.91f,.73f,.43f,1};
+        c[ImGuiCol_SliderGrabActive]={1,.86f,.6f,1};
         if(!ImGui_ImplSDL3_InitForSDLRenderer(win,renderer)||!ImGui_ImplSDLRenderer3_Init(renderer))
             throw std::runtime_error("ImGui");
         ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual,nullptr,0);
         if(!state["ready"].get<bool>()) page="import";
     }
     void pause(){
+        refreshCampaign=true;
         playing=false; page="home";
         navArmed=false;GetIO().ClearInputKeys();GetIO().ClearEventsQueue();
         if(sound) SDL_ClearAudioStream(sound);
@@ -300,7 +315,7 @@ struct App {
         std::lock_guard guard(lockPath);
         if(!picked.empty()){command("import",picked);picked.clear();}
     }
-    bool action(const char* key){return Button(tr(key),{-1,40});}
+#include "artwork.inc"
     void options(){
         quickSetup();
         if(BeginTabBar("adjustments")){
@@ -320,6 +335,11 @@ struct App {
                 SetNextItemWidth(-1);
                 if(Combo("##encounterRate",&encounterRate,rates,3))editPicture();
                 TextWrapped("%s",tr("encounterHint"));
+                EndTabItem();
+            }
+            if(BeginTabItem(tr("debugTab"))){
+                if(Checkbox(tr("debugSurvival"),&debugSurvival))store();
+                TextWrapped("%s",tr("debugHint"));
                 EndTabItem();
             }
             EndTabBar();
@@ -470,24 +490,35 @@ struct App {
         dim={float(area.w),float(area.h)};
         SetNextWindowPos({float(area.x),float(area.y)});SetNextWindowSize(dim);
         Begin("London",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoSavedSettings);
-        float w=std::min(555.f,dim.x-36);
-        bool compact=page=="settings";
-        SetCursorPos({(dim.x-w)/2,std::max(10.f,(dim.y-(compact?690:610))/2)});
+        loadArt();
+        bool home=page=="home";
+        float split=dim.x>=(home?820:1010)&&dim.y>=540?dim.x-(home?std::clamp(dim.x*.43f,390.f,570.f):620.f):0;
+        backdrop(dim,split);
+        float w=std::min(home?460.f:555.f,dim.x-split-64);
+        float top=std::max(26.f,(dim.y-(home?(split?540:615):670))/2);
+        SetCursorPos({split+(dim.x-split-w)/2,top});
         // Each page owns its scroll and navigation state.
         const Str shown=page;
-        BeginChild(shown.c_str(),{w,-5});
+        BeginChild(shown.c_str(),{w,dim.y-top-26});
         if(lastPage!=shown){
             SetScrollY(0);
             lastPage=shown;
         }
         ImVec4 gold{1,.77f,.44f,1};
-        if(!compact){
-            TextColored(gold,"L O N D O N    /    S L P S   0 1 7 8 7");
-            PushFont(nullptr,dim.x<600?21:29);
-            TextUnformatted("London Seirei Tanteidan");
+        if(home&&!split){
+            const bool badge=dim.x>=480&&(chapterArt||detective);
+            if(badge){
+                if(chapterArt)Image((ImTextureID)(intptr_t)chapterArt,{72,54});
+                else Image((ImTextureID)(intptr_t)detective,{32,52},{0,0},{72.f/232.f,1});
+                SameLine();
+                BeginGroup();
+            }
+            PushFont(displayFont,dim.x<600?21:29);
+            TextColored(gold,"London Seirei Tanteidan");
             PopFont();
             TextDisabled("R E C O M P I L E D");
-            Spacing(); Separator(); Spacing();
+            if(badge)EndGroup();
+            Separator();
         }
         bool active=state["active"], ready=state["ready"], busy=state["busy"];
         if(!error.empty()){
@@ -498,20 +529,25 @@ struct App {
         if(page!="home"){
             const bool back=Button(tr("back"));
             backCenter=GetItemRectMin();backCenter.x+=6;backCenter.y+=6;
+            if(!split&&!roster.empty()&&dim.x>=400){
+                auto end=GetWindowPos();
+                drawParty(GetWindowDrawList(),end.x+w-56,end.y+21,.24f);
+            }
             if(back){capture=-1;goHome=true;}
             else {SameLine();TextColored(gold,"%s",tr(page));}
         }
         if(page=="home"){
             if(state.value("portuguese",false))TextColored(gold,"Português (Brasil) / Cap. 1 (incompleto)");
             else if(state["english"].get<bool>())TextColored(gold,"English   /   Cabal Translations");
+            else TextColored(gold,"日本語");
+            Separator();
             if(state["english"].get<bool>()&&!state["available"].get<bool>())TextWrapped("%s",tr("missingEn"));
             BeginDisabled(!ready||busy);
-            PushStyleColor(ImGuiCol_Button,ImVec4(.15f,.37f,.35f,1));
+
             if(action(active?"resume":"play")){
                 if(active) playing=true;
                 else start(false,0);
             }
-            PopStyleColor();
             if(active){
                 if(action("stop"))command("stop");
             }else{
@@ -592,9 +628,16 @@ struct App {
             if(action("load"))start(true,slot);
             EndDisabled();
         }else if(page=="about"){
-            TextWrapped("%s",tr("info"));
-            TextUnformatted("SDL 3.2.28    /    Dear ImGui 1.92.5");
-            TextUnformatted("Esc   ·   F5 / F9   ·   F6 / F10   ·   F11");
+            auto shortcut=[&](const char* key,const char* label){
+                TextUnformatted(key);SameLine(148);TextWrapped("%s",tr(label));
+            };
+            shortcut("Esc / Guide","pauseKey");
+            shortcut("F2","rewindKey");
+            shortcut("F3","fastKey");
+            shortcut("F5 / F6","saveKeys");
+            shortcut("F9 / F10","loadKeys");
+            shortcut("F11","full");
+            Separator();
         }
         EndChild();End();Render();
         if(goHome){page="home";goHome=false;}
@@ -617,7 +660,7 @@ struct App {
         constexpr int widths[]={320,427,384,560};
         return widths[choice];
     }
-    bool frame(){
+    bool frame(int testRate=0){
         int outputW=0,outputH=0;
         SDL_GetRenderOutputSize(renderer,&outputW,&outputH);
         auto safe=safeArea(outputW,outputH);
@@ -631,9 +674,24 @@ struct App {
             }else{error=SDL_GetError();aspect=0;requested=320;}
         }
         auto* pixels=requested>320?widePixels.data():rgb.data();
-        int result=host("tick",std::to_string(requested).c_str(),input(),pixels,pcm.data(),output);
-        if(result<0){error=output;pause();return false;}
-        if(sound){
+        int rate=1;
+#ifdef _WIN32
+        if(SDL_GetKeyboardFocus()==win){
+            const bool* held=SDL_GetKeyboardState(nullptr);
+            rate=held[SDL_SCANCODE_F2]?-1:held[SDL_SCANCODE_F3]?2:1;
+        }
+        if(testRate)rate=testRate;
+#endif
+        int result=0;
+        const auto widthArg=std::to_string(requested);
+        const int controls=input();
+        for(int i=0;i<(rate==2?2:1);++i){
+            result=host(rate<0?"rewind":"playTick",widthArg.c_str(),controls,pixels,pcm.data(),output);
+            if(result<0){error=output;pause();return false;}
+            if(result&1)break;
+        }
+        if(sound && rate!=1)SDL_ClearAudioStream(sound);
+        if(sound && rate==1){
             if((result&1) || SDL_GetAudioStreamQueued(sound)>2940*6)SDL_ClearAudioStream(sound);
             if(SDL_GetAudioStreamQueued(sound)==0){
                 static const short silence[1470]{};
@@ -656,10 +714,17 @@ struct App {
         SDL_SetRenderViewport(renderer,nullptr);
 #endif
         bool hasSubtitle=output[0]!=0;
-        if(hasSubtitle || SDL_GetTicks()<notifyUntil){
+        if(rate!=1 || hasSubtitle || SDL_GetTicks()<notifyUntil){
             ImGui_ImplSDLRenderer3_NewFrame();ImGui_ImplSDL3_NewFrame();NewFrame();
             auto dim=GetIO().DisplaySize;
             auto area=safeArea(int(dim.x),int(dim.y));
+            if(rate!=1){
+                SetNextWindowPos({area.x+12.f,area.y+12.f});
+                Begin("##speed",nullptr,ImGuiWindowFlags_NoInputs|ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoSavedSettings);
+                TextUnformatted(rate<0?"<<":">> 2x");
+                End();
+            }
+            if(hasSubtitle || SDL_GetTicks()<notifyUntil){
             float captionWidth=std::min(area.w*.90f,860.f);
             SetNextWindowPos({area.x+area.w/2.f,area.y+area.h*.96f},{},{.5f,1});
             SetNextWindowSize({captionWidth,0});
@@ -668,7 +733,9 @@ struct App {
             PushFont(nullptr,std::clamp(area.h/27.f,16.f,36.f));
             TextWrapped("%s",hasSubtitle?output:notice.c_str());
             PopFont();
-            End();PopStyleColor();Render();
+            End();PopStyleColor();
+            }
+            Render();
             ImGui_ImplSDLRenderer3_RenderDrawData(GetDrawData(),renderer);
         }
         return true;
@@ -708,6 +775,10 @@ struct App {
     }
     void run(bool smoke){
         if(smoke){
+#ifdef _WIN32
+            if(!cover||!detective||std::find(cast.begin(),cast.end(),nullptr)!=cast.end())throw std::runtime_error("Missing launcher artwork");
+            std::cout<<"PASS original TIM title and loading art\n";
+#endif
             if(viewWidth(4,1920,1080)!=427 || viewWidth(4,1920,1200)!=384 ||
                viewWidth(4,2520,1080)!=560 || viewWidth(4,400,900)!=320)
                 throw std::runtime_error("Adaptive aspect");
@@ -729,6 +800,11 @@ struct App {
                     throw std::runtime_error("Gameplay settings persistence");
             }
             xpBonus=encounterRate=0;
+            debugSurvival=true;store();
+            if(!command("init")||state["config"]["debugSurvival"]!=true)throw std::runtime_error("Debug settings");
+            debugSurvival=false;store();
+            if(!command("init")||state["config"]["debugSurvival"]!=false)throw std::runtime_error("Debug reset");
+            std::cout<<"PASS Debugging toggle persistence\n";
             std::cout<<"PASS gameplay settings persistence\n";
             volume=63;
             store();
@@ -766,6 +842,9 @@ struct App {
             SDL_SetRenderDrawColor(renderer,0,0,0,255);
             SDL_RenderClear(renderer);
             if(smoke){
+                if(n==1)roster="012";
+                if(n==2)roster="3";
+                if(n==6)roster.clear();
                 if(n<6)page=std::array{"home","settings","language","controls","saves","import"}[n];
                 if(n==6){
                     page="about";
@@ -788,10 +867,10 @@ struct App {
                 if(n==160){
                     if(!sound||!playing||!error.empty()||std::all_of(rgb.begin(),rgb.end(),[](auto x){return x==0;}))
                         throw std::runtime_error("Smoke failed: "+error);
-                    std::cout<<"PASS SDL renderer, audio stream, 153 ticks, slot and preview\n";break;
+                    std::cout<<"PASS SDL renderer, audio stream, speed controls, slot and preview\n";break;
                 }
             }
-            if(playing)frame();else menu();
+            if(playing)frame(smoke?(n>=40&&n<50?2:n>=50&&n<59?-1:1):0);else menu();
             if(smoke && (n==0 || n==1 || n==2 || n==6 || n==159)){
                 auto surf=SDL_RenderReadPixels(renderer,nullptr);
                 if(!surf)throw std::runtime_error(SDL_GetError());
@@ -814,6 +893,10 @@ struct App {
         }
         if(pad)SDL_CloseGamepad(pad);
         if(sound)SDL_DestroyAudioStream(sound);
+        if(chapterArt)SDL_DestroyTexture(chapterArt);
+        for(auto t:cast)if(t)SDL_DestroyTexture(t);
+        if(cover)SDL_DestroyTexture(cover);
+        if(detective)SDL_DestroyTexture(detective);
         if(landscape)SDL_DestroyTexture(landscape);
         if(screen)SDL_DestroyTexture(screen);
         if(preview)SDL_DestroyTexture(preview);

@@ -86,7 +86,7 @@ fs::path installGame(int argc,char** argv,const fs::path& base,fs::path& data,bo
             (arg=="--game"?game:arg=="--patch"?patch:data)=fs::absolute(fs::u8path(argv[i]));
         }else if(!arg.starts_with("--"))game=fs::absolute(fs::u8path(arg));
     }
-    auto dir=data/"runtime-v2";
+    auto dir=data/"runtime-v3";
     if(game.empty()&&!headless){
         if(complete(dir))return dir;
         check(!direct&&S(argc>1?argv[1]:"").find("--")!=0,"Run setup with your Japanese BIN first.");
