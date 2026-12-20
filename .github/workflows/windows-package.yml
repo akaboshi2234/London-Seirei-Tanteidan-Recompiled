@@ -68,25 +68,43 @@ jobs:
       - name: Smoke test packaged launcher
         run: |
           $ErrorActionPreference = 'Stop'
-          $dir = Join-Path $env:RUNNER_TEMP 'smoke'
-          python -m zipfile -e "build-portable/$env:PACKAGE_NAME" $dir
-          foreach ($name in 'LondonRecompiled.exe', 'SDL3.dll', 'recomplauncher.json',
-                           'translations/pt-BR/lines.json', 'translations/pt-BR/manifest.json',
-                           'tools/zig/zig.exe') {
-            if (!(Test-Path -LiteralPath (Join-Path $dir $name))) { throw "Missing from package: $name" }
-          }
-          $env:SDL_VIDEODRIVER = 'dummy'
-          $env:SDL_AUDIODRIVER = 'dummy'
-          Push-Location $dir
+          $stage = 'start'
           try {
-            $output = & .\LondonRecompiled.exe --prepare --game .\README.md --data (Join-Path $env:RUNNER_TEMP 'smoke-data') 2>&1 | Out-String
-            $code = $LASTEXITCODE
-          } finally {
-            Pop-Location
+            $dir = Join-Path $env:RUNNER_TEMP 'smoke'
+            $stage = 'extract'
+            python -m zipfile -e "build-portable/$env:PACKAGE_NAME" $dir
+            if ($LASTEXITCODE -ne 0) { throw "zip extraction failed ($LASTEXITCODE)" }
+            $stage = 'layout'
+            foreach ($name in 'LondonRecompiled.exe', 'SDL3.dll', 'recomplauncher.json',
+                             'translations/pt-BR/lines.json', 'translations/pt-BR/manifest.json',
+                             'tools/zig/zig.exe') {
+              if (!(Test-Path -LiteralPath (Join-Path $dir $name))) { throw "Missing from package: $name" }
+            }
+            $stage = 'launch'
+            $env:SDL_VIDEODRIVER = 'dummy'
+            $env:SDL_AUDIODRIVER = 'dummy'
+            $log = Join-Path $env:RUNNER_TEMP 'smoke.log'
+            Push-Location $dir
+            try {
+              $previous = $ErrorActionPreference
+              $ErrorActionPreference = 'Continue'
+              & .\LondonRecompiled.exe --prepare --game .\README.md --data (Join-Path $env:RUNNER_TEMP 'smoke-data') *> $log
+              $code = $LASTEXITCODE
+              $ErrorActionPreference = $previous
+            } finally {
+              Pop-Location
+            }
+            $text = if (Test-Path -LiteralPath $log) { Get-Content -Raw -LiteralPath $log } else { '' }
+            Write-Output "launcher exit code: $code"
+            Write-Output $text
+            $flat = ($text -replace "`r?`n", ' | ')
+            "### Smoke test`n- stage: $stage`n- exit code: $code`n- output: $flat" | Out-File -Append -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8
+            if ($code -eq 0) { throw 'A non-disc file was accepted as the Japanese BIN' }
+            if ("$text" -notmatch 'wrong-input game') { throw "Launcher did not report the invalid BIN (exit $code)" }
+          } catch {
+            "::error title=Smoke test::$stage : $($_.Exception.Message)" | Write-Output
+            throw
           }
-          Write-Output $output
-          if ($code -eq 0) { throw 'A non-disc file was accepted as the Japanese BIN' }
-          if ($output -notmatch 'wrong-input game') { throw 'Launcher did not report the invalid BIN' }
 
       - name: Upload ZIP artifact
         uses: actions/upload-artifact@v4
