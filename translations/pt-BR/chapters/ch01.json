@@ -4,7 +4,7 @@
 {
 "id": "03c3ce8c4e0ff25b9e1202a7f3baa25f9317690ee69d3c086b180f7eeed89cfa",
 "en_raw_hex": "128013ab6120108420103713c361ad2c0a62c813ad61e113ab10a9ffd360",
-"ptbr": "Londres é boa,\nmas o ar é péssimo,\nnão é?",
+"ptbr": "Londres é uma boa cidade,\nmas o ar é ruim, viu...",
 "block_size": 52
 },
 {
@@ -64,7 +64,7 @@
 {
 "id": "155743736427a023a2789ade75cea2516a16f93c25920373f50b25a7099cae5a",
 "en_raw_hex": "486f6980ba6980ba6921",
-"ptbr": "Ura, ura, ura, ura!",
+"ptbr": "Rá-rá-rá-rá!",
 "block_size": 26
 },
 {
@@ -82,7 +82,7 @@
 {
 "id": "17d9dc268dedb23a6f728015a31bd91fd2ce5130b710125b7e7dbc49b54b18a3",
 "en_raw_hex": "487568212049f71332f99af2105f2c0a7482f4646f13b210ff21",
-"ptbr": "Hah! Se pode mudar,\nentão muda logo!",
+"ptbr": "Hah! Se é que dá\npra mudar, tenta!",
 "block_size": 40
 },
 {
@@ -106,7 +106,7 @@
 {
 "id": "21c5227de6bb832b538c7e9c09cb48a5b6fa56eb6d6a6df3789179a361048924",
 "en_raw_hex": "1333133f20cef2af7272cf6413aff8103f2075702e",
-"ptbr": "Quando eu\ncrescer, vou ser\nesposa!",
+"ptbr": "Quando eu crescer,\nvou me casar!",
 "block_size": 46
 },
 {
@@ -130,7 +130,7 @@
 {
 "id": "2a8e9cb24c6129e73f50718457d2972a606621a1dc26ebe03a693b275850800d",
 "en_raw_hex": "4c6fda61ff61f312792010e2206884f014b22e",
-"ptbr": "Hoje em dia tem muito\nvilão por aí.",
+"ptbr": "Hoje tem muita gente\nmá por aí.",
 "block_size": 38
 },
 {
@@ -166,7 +166,7 @@
 {
 "id": "33bf18c3b5cdafcb3d1ffe04ce515aaa052942646e188be11dda2351cacc5a70",
 "en_raw_hex": "4d756dfd6179f14913c9af727279fa20a4ac206775792cffc860",
-"ptbr": "A mamãe diz que eu\ntem que casar com\nalguém rico...",
+"ptbr": "A mamãe diz que eu\ntenho que casar com\nalguém rico...",
 "block_size": 58
 },
 {
@@ -208,7 +208,7 @@
 {
 "id": "3eedbbc53e497a12e727bd429bc8da46cebedf43fbb38f8c04942cfebfe6dbbb",
 "en_raw_hex": "49fd6177fa20cd74fbf7a974f110e2206884f0a8726ccf722e",
-"ptbr": "Saiu um monte\nde rato agora.",
+"ptbr": "Saiu um monte de\nrato há pouco.",
 "block_size": 32
 },
 {
@@ -274,7 +274,7 @@
 {
 "id": "49380911b44cb652793af2c8e78fabbe1753cc815c75cbf202ce07d5cd84a3d1",
 "en_raw_hex": "5712bc65fa2013e2fbf7de6c6b0a8dfdb165109a3f",
-"ptbr": "Que cara deprimida!\nQuer um leite?",
+"ptbr": "Que cara abatida!\nQuer um leite?",
 "block_size": 40
 },
 {
@@ -334,7 +334,7 @@
 {
 "id": "6b7209b7f2dac556a7b27c7bdf2248821382f906c0eb93ac0168d8bd4164a92d",
 "en_raw_hex": "1333778d72cf64f96812ccb372676f201337206412e90a138dfdd6c365f310bb2e",
-"ptbr": "E se mexerem nas\ncargas outra vez?\nQue medo.",
+"ptbr": "E se mexerem nas\ncargas outra vez?\nTô preocupado.",
 "block_size": 52
 },
 {
@@ -400,7 +400,7 @@
 {
 "id": "810b52bcf521c6f789dfe31f6bae21a23a5b5a891fc58a1c1a8220b689876f0c",
 "en_raw_hex": "4913c9102313ad13e09e0a139620137613a21040fc742e",
-"ptbr": "A alça ao lado abre\na janela.",
+"ptbr": "A manivela ao lado\nabre a janela.",
 "block_size": 34
 },
 {
@@ -448,7 +448,7 @@
 {
 "id": "8be6a739b2396f3d0462f4d16a0aefedeea252f7d7bb3575dd98f1a526e8dc3b",
 "en_raw_hex": "14ea13c9db9ffdb16510b30ad181fe6ca8a772fae12e",
-"ptbr": "Vou mudar para um\nlugar com ar bom.",
+"ptbr": "Será que vou pra\num lugar com ar puro?",
 "block_size": 40
 },
 {
@@ -460,7 +460,7 @@
 {
 "id": "91022ebd4181fe9ef38549ee8ca5c9e98d555a02e2510e3345ea53fda7977a22",
 "en_raw_hex": "486fbaba21204df610ab27f110a720101420a4ac2e0a41ad2011577313a213752d10e665f313767321",
-"ptbr": "Oohohoho!\nAté minha casa\nenriqueceu graças ao\nmotor a vapor!",
+"ptbr": "Oohohoho!\nAté minha casa\nenriqueceu graças à\nmáquina a vapor!",
 "block_size": 68
 },
 {
@@ -514,7 +514,7 @@
 {
 "id": "9f8fabb468c5192b83bb6afaa0e8190f12b179f7b61e2bdc24de9c57c255e8dc",
 "en_raw_hex": "486f77feb165801336fa736b13a6a13f0a57b46c801358fafdbc72c721",
-"ptbr": "Por que graças ao\nmotor a vapor?\nIsso é segredo!",
+"ptbr": "Por que é graças\nà máquina a vapor?\nIsso é segredo!",
 "block_size": 58
 },
 {
@@ -568,13 +568,13 @@
 {
 "id": "ac8df8b007d23f29815e52fdcae909ef03f87b39ef966466fb34097a81cf55a0",
 "en_raw_hex": "f81092204913c964756d702068dd80109ffaad60",
-"ptbr": "Será melhor\nterminar, né...",
+"ptbr": "Será que é melhor\nterminar...?",
 "block_size": 32
 },
 {
 "id": "ac9cdfecb4567772b9da71988d7fdce8c19b0ed79f196fe3253d6f5f85f1b46e",
 "en_raw_hex": "f811fa20f810952064756d70206df07275626269e0fa740a749af2cdf2102913a96112cf2010de60",
-"ptbr": "Ia jogar lixo na\ncasa abandonada\ne...",
+"ptbr": "Jogar lixo no terreno\nda casa velha e...",
 "block_size": 42
 },
 {
@@ -604,13 +604,13 @@
 {
 "id": "bfc10bdc48a84af2c1acc08c27baca9c9b3af0c93de27b016f84694b34d78c4d",
 "en_raw_hex": "5713d32075703f0a4120a777fe9b653f",
-"ptbr": "O quê? Aconteceu\nalgo?",
+"ptbr": "O quê?\nFoi um caso?",
 "block_size": 26
 },
 {
 "id": "c0382ced45218c29fc7b19502b7a9cedfcfaa79ece104aa675630b9a404c633a",
 "en_raw_hex": "128013b310a7fa201037fbf7137560",
-"ptbr": "Londres já está\numa cidade a vapor.",
+"ptbr": "Londres já virou\numa cidade a vapor.",
 "block_size": 42
 },
 {
@@ -652,7 +652,7 @@
 {
 "id": "c59d95a70b43644e208cd523f08dff7f68723e2d0762e24bbfdaed5127bff661",
 "en_raw_hex": "128013ab6485cea5c013ac10c50aca20799c27f3114020104720126b2e",
-"ptbr": "Londres de noite\né perigosa.",
+"ptbr": "Londres de noite\né perigosa. Cuidado.",
 "block_size": 38
 },
 {
@@ -670,7 +670,7 @@
 {
 "id": "cb799539fa59f673662db4ea6dad8861ef526480b492a9a3c30ac207a895d9a6",
 "en_raw_hex": "549af2779b6e2774ffd32e0a4ec2ffd313ac61ad8049fd617921",
-"ptbr": "Você até que não é mau, hein.",
+"ptbr": "Você não é ruim,\nhein.",
 "block_size": 30
 },
 {
@@ -772,7 +772,7 @@
 {
 "id": "e1cb509337373a467ccd6a5c85213196ae187dd97c4d0a56e0fce49b00b55a8d",
 "en_raw_hex": "4875683f0a141113ad13822013833f",
-"ptbr": "Hã? Você parou?",
+"ptbr": "Largou o vilão,\né?",
 "block_size": 20
 },
 {
