@@ -839,6 +839,7 @@ static void indexSlots(){
     slots.insert(slots.end(),extra.begin(),extra.end());
 }
 static std::map<U,S> overrides;
+static unsigned debugReadCalls=0;
 struct Game{
     Cpu cpu{};
     bool english;
@@ -847,6 +848,10 @@ struct Game{
     bool fresh=true;
     int lastChapter=-1, pendingChapterStart=-1, lastMapId=-1;
     bool armed=false, inBattle=false, pendingArea=false, pendingBattle=false;
+    // pt-BR runtime patching is incremental: scan RAM only after a disc read,
+    // load or rewind may have introduced new script/dialogue blocks.
+    bool ptDirty=true;
+    uint64_t ptActiveSig=0;
     std::map<U,std::array<U,4>> events;
     std::set<U> enabled,pending;
     Game(bool en):english(en){
@@ -907,6 +912,8 @@ struct Game{
         memcpy(&m,before,sizeof before);
     }
     S read(U sector,U n){
+        debugReadCalls++;
+        ptDirty=true;
         S data=module(english).read(sector,n);
         if(english!=requested&&data.starts_with("##SSX No=")){
             auto& target=module(requested);
@@ -1000,6 +1007,7 @@ struct Game{
     void resetTracking(){
         fresh=false;lastChapter=-1;pendingChapterStart=-1;lastMapId=-1;
         armed=false;inBattle=false;pendingArea=false;pendingBattle=false;
+        ptDirty=true;ptActiveSig=0;
     }
     int modeValue()const{return int(word(cpu.ram+0xaa85c));}
     int chapterValue()const{return int(word(cpu.ram+0xaa840));}
@@ -1262,14 +1270,27 @@ static S captionFor(const Game& current){
 // ---------------------------------------------------------------------------
 struct PtPatchedRange{size_t addr=0,size=0;S pt;};
 static std::vector<PtPatchedRange> ptPatchedRanges;
+static bool ptRangesDirty=true;
 static void ptRegisterPatchedRange(size_t addr,size_t size,const S& pt){
+    ptRangesDirty=true;
     for(auto& r:ptPatchedRanges)if(r.addr==addr){r.size=size;r.pt=pt;return;}
     ptPatchedRanges.push_back({addr,size,pt});
 }
 static void ptConfigureRuntimeCodes(Game& g){
     if(!g.english)return;
+    auto& mod=module(true);
+    // The glyph hook only depends on the package and on the guest width table
+    // (0x134f20, 224 bytes). Reconfigure only when either actually changes
+    // instead of rebuilding and pushing the tables every frame.
+    uint64_t widthsHash=1469598103934665603ull;
+    for(size_t i=0;i<224;i++){widthsHash^=g.cpu.ram[kPtWidthTableRam+i];widthsHash*=1099511628211ull;}
+    static Module* configuredModule=nullptr;
+    static uint64_t configuredWidths=0;
+    static bool configured=false;
+    if(configured&&configuredModule==&mod&&configuredWidths==widthsHash)return;
     std::array<B,256> glyphIndex{},widths{};
-    std::vector<U> slots; std::vector<unsigned short> rows;
+    static std::vector<U> slots; static std::vector<unsigned short> rows;
+    slots.clear();rows.clear();
     slots.reserve(ptPkg.glyphs.size()); rows.reserve(ptPkg.glyphs.size()*12);
     for(size_t i=0;i<ptPkg.glyphs.size()&&i<255;i++){
         const auto& gl=ptPkg.glyphs[i];
@@ -1278,13 +1299,13 @@ static void ptConfigureRuntimeCodes(Game& g){
         slots.push_back(U(gl.slot));
         for(int r=0;r<12;r++)rows.push_back(gl.rows[r]);
     }
-    auto& mod=module(true);
     if(mod.ptbrConfigureCodes){
         const char* dis=SDL_getenv("LONDON_PTBR_NO_HOOKS");
         if(dis&&*dis)mod.ptbrConfigureCodes(nullptr,nullptr);
         else mod.ptbrConfigureCodes(glyphIndex.data(),widths.data());
     }
     if(mod.ptbrConfigureGlyphs)mod.ptbrConfigureGlyphs(slots.data(),rows.data(),int(slots.size()));
+    configuredModule=&mod;configuredWidths=widthsHash;configured=true;
 }
 static void patchPtFont(Game& g){
     // The renderer hook supplies accent glyph rows/widths in program_en; guest
@@ -1295,27 +1316,41 @@ static void patchPtFont(Game& g){
 static void ptSyncPatchedRanges(Game& g){
     if(!g.english)return;
     auto& ram=g.cpu.ram;
-    std::vector<PtPatchedRange> keep;
-    keep.reserve(ptPatchedRanges.size());
-    for(auto& r:ptPatchedRanges){
-        if(r.addr<10||r.addr+r.size>0x200000||r.pt.empty()||r.pt.size()>r.size)continue;
-        size_t h=r.addr-10;
-        if(ram[h]!=0xa2)continue;
-        U size=word(ram+h+4)&0xffff;
-        if(size!=r.size)continue;
-        if(memcmp(ram+r.addr,r.pt.data(),r.pt.size())!=0)continue;
-        if(ram[r.addr+r.pt.size()]!=0)continue;
-        keep.push_back(r);
+    // Keep only ranges whose patched bytes are still live in RAM, compacting
+    // in place instead of copying them into a fresh vector every frame.
+    size_t kept=0;
+    for(size_t i=0;i<ptPatchedRanges.size();i++){
+        auto& r=ptPatchedRanges[i];
+        bool ok=r.addr>=10&&r.addr+r.size<=0x200000&&!r.pt.empty()&&r.pt.size()<=r.size;
+        if(ok){
+            size_t h=r.addr-10;
+            ok=ram[h]==0xa2;
+            if(ok){U size=word(ram+h+4)&0xffff;ok=size==r.size;}
+            if(ok)ok=memcmp(ram+r.addr,r.pt.data(),r.pt.size())==0&&ram[r.addr+r.pt.size()]==0;
+        }
+        if(!ok)continue;
+        if(kept!=i)ptPatchedRanges[kept]=std::move(r);
+        kept++;
     }
-    ptPatchedRanges.swap(keep);
-    std::vector<U> starts,lens;
-    starts.reserve(keep.size());lens.reserve(keep.size());
-    for(const auto& r:keep){
+    bool changed=kept!=ptPatchedRanges.size();
+    ptPatchedRanges.resize(kept);
+    if(changed)ptRangesDirty=true;
+    // Push the range table to the module only when the set actually changed;
+    // the vectors are reused so steady-state frames do not allocate.
+    auto& mod=module(true);
+    static Module* rangeModule=nullptr;
+    if(!ptRangesDirty&&rangeModule==&mod)return;
+    static std::vector<U> starts,lens;
+    starts.clear();lens.clear();
+    starts.reserve(ptPatchedRanges.size());
+    lens.reserve(ptPatchedRanges.size());
+    for(const auto& r:ptPatchedRanges){
         starts.push_back(U(r.addr&0x1fffff));
         lens.push_back(U(r.size));
     }
-    auto& mod=module(true);
     if(mod.ptbrConfigureRanges)mod.ptbrConfigureRanges(starts.data(),lens.data(),int(starts.size()));
+    rangeModule=&mod;
+    ptRangesDirty=false;
 }
 struct PtDialogueBlock{bool valid=false;size_t header=0,text=0,size=0;};
 static PtDialogueBlock ptActiveDialogueBlock(const Game& g){
@@ -1356,39 +1391,70 @@ static bool ptBuildDynamicActiveBlock(Game& g){
     if(usedFb)SDL_Log("pt-BR dynamic '%s' fell back to no-name text",match->id.c_str());
     return true;
 }
-static bool patchEnglishDialogue(Game& g){
-    if(!ptPkg.loaded)return false;
+// Scan the whole RAM for untranslated English script blocks. Only needed when
+// a disc read, load or rewind may have brought new script data in; running it
+// every frame made pt-BR mode scan ~297 x 2 MB of guest RAM per tick. The
+// static table is searched in one pass over RAM using a 2-byte prefix index
+// instead of one memchr pass per entry.
+static bool ptScanEnglishBlocks(Game& g){
     auto& ram=g.cpu.ram;
-    patchPtFont(g);
     bool any=false;
-    for(const auto& e:ptPkg.staticEntries){
+    std::vector<int> bucketOf(65536,-1), entryBucket(ptPkg.staticEntries.size(),-1);
+    std::vector<std::vector<size_t>> bucketEntries;
+    for(size_t i=0;i<ptPkg.staticEntries.size();i++){
+        const auto& e=ptPkg.staticEntries[i];
+        if(e.raw.empty()||e.pt.empty()||int(e.pt.size())+1>e.blockSize||e.raw.size()<2)continue;
+        uint16_t key=uint16_t(e.raw[0])|(uint16_t(e.raw[1])<<8);
+        if(bucketOf[key]<0){bucketOf[key]=int(bucketEntries.size());bucketEntries.emplace_back();}
+        entryBucket[i]=bucketOf[key];
+        bucketEntries[size_t(bucketOf[key])].push_back(i);
+    }
+    std::vector<std::vector<U>> bucketPositions(bucketEntries.size());
+    for(size_t i=0;i+2<=0x200000;i++){
+        uint16_t key=uint16_t(ram[i])|(uint16_t(ram[i+1])<<8);
+        int b=bucketOf[key];
+        if(b>=0)bucketPositions[size_t(b)].push_back(U(i));
+    }
+    auto tryPatch=[&](const PtStaticEntry& e,size_t at)->bool{
+        const auto& pat=e.raw;
+        size_t plen=pat.size();
+        if(at+plen>0x200000||memcmp(ram+at,pat.data(),plen)!=0)return false;
+        if(at<10)return false;
+        size_t h=at-10;
+        if(!ptRecord(ram+h))return false;
+        U size=word(ram+h+4)&0xffff;
+        if(!(size>=plen&&size>=e.pt.size()+1&&size==(U)e.blockSize&&h+12+size<=0x200000))return false;
+        for(size_t k=0;k<size-plen;k++)if(ram[at+plen+k]!=0)return false;
+        memset(ram+at,0,size);
+        memcpy(ram+at,e.pt.data(),e.pt.size());
+        ptRegisterPatchedRange(at,size,e.pt);
+        return true;
+    };
+    for(size_t idx=0;idx<ptPkg.staticEntries.size();idx++){
+        const auto& e=ptPkg.staticEntries[idx];
         const auto& pat=e.raw;
         if(pat.empty()||e.pt.empty()||int(e.pt.size())+1>e.blockSize)continue;
-        size_t plen=pat.size();
-        for(size_t p=0;p+plen<=0x200000;){
-            const void* f=memchr(ram+p,pat[0],0x200000-p-plen+1);
-            if(!f)break;
-            size_t at=(const B*)f-ram;
-            if(memcmp(ram+at,pat.data(),plen)!=0){p=at+1;continue;}
-            if(at>=10){
-                size_t h=at-10;
-                if(ptRecord(ram+h)){
-                    U size=word(ram+h+4)&0xffff;
-                    if(size>=plen&&size>=e.pt.size()+1&&size==(U)e.blockSize&&h+12+size<=0x200000){
-                        bool pad=true;
-                        for(size_t k=0;k<size-plen;k++)if(ram[at+plen+k]!=0){pad=false;break;}
-                        if(pad){
-                            memset(ram+at,0,size);
-                            memcpy(ram+at,e.pt.data(),e.pt.size());
-                            ptRegisterPatchedRange(at,size,e.pt);
-                            any=true;
-                            p=at+e.pt.size();
-                            continue;
-                        }
-                    }
-                }
+        if(entryBucket[idx]<0){
+            // One-byte patterns keep the generic memchr path.
+            size_t plen=pat.size();
+            for(size_t p=0;p+plen<=0x200000;){
+                const void* f=memchr(ram+p,pat[0],0x200000-p-plen+1);
+                if(!f)break;
+                size_t at=(const B*)f-ram;
+                if(tryPatch(e,at)){any=true;p=at+e.pt.size();continue;}
+                p=at+1;
             }
-            p=at+1;
+            continue;
+        }
+        const auto& pos=bucketPositions[size_t(entryBucket[idx])];
+        size_t skipUntil=0;
+        for(U at:pos){
+            if(at<skipUntil)continue;
+            if(tryPatch(e,at)){
+                any=true;
+                skipUntil=size_t(at)+e.pt.size();
+                if(skipUntil<=at)skipUntil=size_t(at)+1;
+            }
         }
     }
     // Dynamic player-name templates: patch every script copy of the template
@@ -1424,13 +1490,43 @@ static bool patchEnglishDialogue(Game& g){
             p=at+1;
         }
     }
+    return any;
+}
+// Hash of the active A2 dialogue block (player name is substituted into this
+// copy at activation time). A dynamic-name fallback only has to run when this
+// block actually changes instead of decoding it on every frame.
+static uint64_t ptActiveBlockSignature(Game& g,const PtDialogueBlock& blk){
+    if(!blk.valid)return 0;
+    uint64_t h=1469598103934665603ull;
+    auto mix=[&](unsigned v){h^=v;h*=1099511628211ull;};
+    mix(U(blk.header));mix(U(blk.size));
+    auto& ram=g.cpu.ram;
+    for(size_t i=0;i<blk.size;i++)mix(ram[blk.text+i]);
+    return h?h:1;
+}
+static bool patchEnglishDialogue(Game& g){
+    if(!ptPkg.loaded)return false;
+    patchPtFont(g);
+    bool any=false;
+    if(g.ptDirty){
+        g.ptDirty=false;
+        if(ptScanEnglishBlocks(g))any=true;
+        g.ptActiveSig=0;
+    }
     // Fallback for a template that only becomes visible at activation time:
     // compose with the current typed name (never a concrete-name byte pattern).
-    if(ptBuildDynamicActiveBlock(g))any=true;
+    if(!ptPkg.dynamicEntries.empty()){
+        uint64_t sig=ptActiveBlockSignature(g,ptActiveDialogueBlock(g));
+        if(sig!=g.ptActiveSig){
+            g.ptActiveSig=sig;
+            if(ptBuildDynamicActiveBlock(g))any=true;
+        }
+    }
     ptSyncPatchedRanges(g);
     return any;
 }
 static bool ready(){return fs::exists(japanDisc())&&fs::file_size(japanDisc())==sectors*2048;}
+
 // ------------------------------------------------------------ music library
 // Optional feature: extract the sequenced music banks from the player's own
 // disc into a private local library and play them live through the same SPU
@@ -1786,6 +1882,10 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
                 // Keep the oldest frame available while the key is held.
                 if(!elapsedTicks && history.size()>1)history.pop_back();
                 *game=history.back().machine;
+                // Snapshots keep patched RAM, but reload the active dialogue
+                // check so reused buffers are re-validated after a rewind.
+                game->ptDirty=true;
+                game->ptActiveSig=0;
                 game->refreshView=true;
                 elapsedTicks=0;
                 rewindWait=3;
@@ -1972,6 +2072,7 @@ static void setup(){
     for(int i=0;i<4&&!fs::exists(local);i++)local=local.parent_path().parent_path()/local.filename();
     loadPortuguese();
     ptPatchedRanges.clear();
+    ptRangesDirty=true;
     auto choice=fs::exists(root/"game-language.txt")?readFile(root/"game-language.txt",16):S{};
     int count=0;
     auto locales=SDL_GetPreferredLocales(&count);
