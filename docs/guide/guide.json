@@ -1,0 +1,2743 @@
+{
+  "schema": "london-guide-v1",
+  "version": 1,
+  "generatedBy": "own research (in-game title cards, game runtime, own play logs); public walkthroughs used only for cross-checking",
+  "languages": [
+    "pt-BR",
+    "en-US",
+    "es-ES",
+    "fr-FR",
+    "de-DE",
+    "it-IT",
+    "ja-JP",
+    "ko-KR",
+    "zh-CN",
+    "zh-TW"
+  ],
+  "defaultLanguage": "pt-BR",
+  "chapterCount": 20,
+  "chapters": [
+    {
+      "id": "prologue",
+      "number": 0,
+      "titleKey": "chapter.0.title",
+      "summaryKey": "chapter.0.summary",
+      "steps": [
+        {
+          "id": "ch0.1",
+          "textKey": "chapter.0.step.1",
+          "locations": [
+            "sewer",
+            "back-alley"
+          ]
+        },
+        {
+          "id": "ch0.2",
+          "textKey": "chapter.0.step.2",
+          "locations": [
+            "back-alley"
+          ]
+        },
+        {
+          "id": "ch0.3",
+          "textKey": "chapter.0.step.3",
+          "locations": [
+            "back-alley"
+          ]
+        },
+        {
+          "id": "ch0.4",
+          "textKey": "chapter.0.step.4",
+          "locations": [
+            "agency"
+          ]
+        }
+      ],
+      "sideCases": []
+    },
+    {
+      "id": "ch01",
+      "number": 1,
+      "titleKey": "chapter.1.title",
+      "summaryKey": "chapter.1.summary",
+      "steps": [
+        {
+          "id": "ch1.1",
+          "textKey": "chapter.1.step.1",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch1.2",
+          "textKey": "chapter.1.step.2",
+          "locations": [
+            "aries-house"
+          ]
+        },
+        {
+          "id": "ch1.3",
+          "textKey": "chapter.1.step.3",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch1.4",
+          "textKey": "chapter.1.step.4",
+          "locations": [
+            "assoc"
+          ]
+        },
+        {
+          "id": "ch1.5",
+          "textKey": "chapter.1.step.5",
+          "locations": [
+            "assoc"
+          ]
+        },
+        {
+          "id": "ch1.6",
+          "textKey": "chapter.1.step.6",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch1.7",
+          "textKey": "chapter.1.step.7",
+          "locations": [
+            "aries-house"
+          ]
+        },
+        {
+          "id": "ch1.8",
+          "textKey": "chapter.1.step.8",
+          "locations": [
+            "sewer",
+            "aries-house"
+          ]
+        },
+        {
+          "id": "ch1.9",
+          "textKey": "chapter.1.step.9",
+          "locations": []
+        },
+        {
+          "id": "ch1.10",
+          "textKey": "chapter.1.step.10",
+          "locations": [
+            "aries-house"
+          ]
+        },
+        {
+          "id": "ch1.11",
+          "textKey": "chapter.1.step.11",
+          "locations": []
+        },
+        {
+          "id": "ch1.12",
+          "textKey": "chapter.1.step.12",
+          "locations": [
+            "sewer"
+          ]
+        },
+        {
+          "id": "ch1.13",
+          "textKey": "chapter.1.step.13",
+          "locations": [
+            "aries-house",
+            "agency"
+          ]
+        }
+      ],
+      "sideCases": [
+        "purse-snatcher"
+      ]
+    },
+    {
+      "id": "ch02",
+      "number": 2,
+      "titleKey": "chapter.2.title",
+      "summaryKey": "chapter.2.summary",
+      "steps": [
+        {
+          "id": "ch2.1",
+          "textKey": "chapter.2.step.1",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch2.2",
+          "textKey": "chapter.2.step.2",
+          "locations": [
+            "assoc",
+            "agency"
+          ]
+        },
+        {
+          "id": "ch2.3",
+          "textKey": "chapter.2.step.3",
+          "locations": [
+            "back-alley"
+          ]
+        },
+        {
+          "id": "ch2.4",
+          "textKey": "chapter.2.step.4",
+          "locations": [
+            "alley-hill"
+          ]
+        },
+        {
+          "id": "ch2.5",
+          "textKey": "chapter.2.step.5",
+          "locations": [
+            "shopping"
+          ]
+        },
+        {
+          "id": "ch2.6",
+          "textKey": "chapter.2.step.6",
+          "locations": [
+            "steam-pipes"
+          ]
+        }
+      ],
+      "sideCases": []
+    },
+    {
+      "id": "ch03",
+      "number": 3,
+      "titleKey": "chapter.3.title",
+      "summaryKey": "chapter.3.summary",
+      "steps": [
+        {
+          "id": "ch3.1",
+          "textKey": "chapter.3.step.1",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch3.2",
+          "textKey": "chapter.3.step.2",
+          "locations": [
+            "assoc"
+          ]
+        },
+        {
+          "id": "ch3.3",
+          "textKey": "chapter.3.step.3",
+          "locations": [
+            "assoc"
+          ]
+        },
+        {
+          "id": "ch3.4",
+          "textKey": "chapter.3.step.4",
+          "locations": [
+            "amusement"
+          ]
+        },
+        {
+          "id": "ch3.5",
+          "textKey": "chapter.3.step.5",
+          "locations": []
+        },
+        {
+          "id": "ch3.6",
+          "textKey": "chapter.3.step.6",
+          "locations": [
+            "amusement",
+            "theater-stage"
+          ]
+        }
+      ],
+      "sideCases": [
+        "lost-diary",
+        "sons-friend",
+        "lost-kitten"
+      ]
+    },
+    {
+      "id": "ch04",
+      "number": 4,
+      "titleKey": "chapter.4.title",
+      "summaryKey": "chapter.4.summary",
+      "steps": [
+        {
+          "id": "ch4.1",
+          "textKey": "chapter.4.step.1",
+          "locations": [
+            "agency",
+            "port"
+          ]
+        },
+        {
+          "id": "ch4.2",
+          "textKey": "chapter.4.step.2",
+          "locations": [
+            "port"
+          ]
+        },
+        {
+          "id": "ch4.3",
+          "textKey": "chapter.4.step.3",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch4.4",
+          "textKey": "chapter.4.step.4",
+          "locations": [
+            "old-flats",
+            "virgil-room"
+          ]
+        },
+        {
+          "id": "ch4.5",
+          "textKey": "chapter.4.step.5",
+          "locations": [
+            "warehouse",
+            "warehouse-inside"
+          ]
+        },
+        {
+          "id": "ch4.6",
+          "textKey": "chapter.4.step.6",
+          "locations": [
+            "warehouse-inside"
+          ]
+        },
+        {
+          "id": "ch4.7",
+          "textKey": "chapter.4.step.7",
+          "locations": [
+            "port"
+          ]
+        }
+      ],
+      "sideCases": []
+    },
+    {
+      "id": "ch05",
+      "number": 5,
+      "titleKey": "chapter.5.title",
+      "summaryKey": "chapter.5.summary",
+      "steps": [
+        {
+          "id": "ch5.1",
+          "textKey": "chapter.5.step.1",
+          "locations": [
+            "assoc"
+          ]
+        },
+        {
+          "id": "ch5.2",
+          "textKey": "chapter.5.step.2",
+          "locations": [
+            "govt",
+            "shopping"
+          ]
+        },
+        {
+          "id": "ch5.3",
+          "textKey": "chapter.5.step.3",
+          "locations": [
+            "pub-hill"
+          ]
+        },
+        {
+          "id": "ch5.4",
+          "textKey": "chapter.5.step.4",
+          "locations": [
+            "sewer"
+          ]
+        },
+        {
+          "id": "ch5.5",
+          "textKey": "chapter.5.step.5",
+          "locations": [
+            "sewer-armory"
+          ]
+        }
+      ],
+      "sideCases": []
+    },
+    {
+      "id": "ch06",
+      "number": 6,
+      "titleKey": "chapter.6.title",
+      "summaryKey": "chapter.6.summary",
+      "steps": [
+        {
+          "id": "ch6.1",
+          "textKey": "chapter.6.step.1",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch6.2",
+          "textKey": "chapter.6.step.2",
+          "locations": [
+            "aries-house",
+            "aries-room"
+          ]
+        },
+        {
+          "id": "ch6.3",
+          "textKey": "chapter.6.step.3",
+          "locations": [
+            "old-flats",
+            "virgil-room"
+          ]
+        },
+        {
+          "id": "ch6.4",
+          "textKey": "chapter.6.step.4",
+          "locations": [
+            "alley-hill"
+          ]
+        },
+        {
+          "id": "ch6.5",
+          "textKey": "chapter.6.step.5",
+          "locations": [
+            "virgil-room",
+            "clothesline"
+          ]
+        },
+        {
+          "id": "ch6.6",
+          "textKey": "chapter.6.step.6",
+          "locations": [
+            "ruins",
+            "virgil-room"
+          ]
+        },
+        {
+          "id": "ch6.7",
+          "textKey": "chapter.6.step.7",
+          "locations": [
+            "agency",
+            "virgil-room"
+          ]
+        },
+        {
+          "id": "ch6.8",
+          "textKey": "chapter.6.step.8",
+          "locations": [
+            "ruins"
+          ]
+        }
+      ],
+      "sideCases": [
+        "twenty-years"
+      ]
+    },
+    {
+      "id": "ch07",
+      "number": 7,
+      "titleKey": "chapter.7.title",
+      "summaryKey": "chapter.7.summary",
+      "steps": [
+        {
+          "id": "ch7.1",
+          "textKey": "chapter.7.step.1",
+          "locations": [
+            "agency",
+            "assoc"
+          ]
+        },
+        {
+          "id": "ch7.2",
+          "textKey": "chapter.7.step.2",
+          "locations": [
+            "cemetery",
+            "morgue"
+          ]
+        },
+        {
+          "id": "ch7.3",
+          "textKey": "chapter.7.step.3",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch7.4",
+          "textKey": "chapter.7.step.4",
+          "locations": [
+            "cemetery"
+          ]
+        },
+        {
+          "id": "ch7.5",
+          "textKey": "chapter.7.step.5",
+          "locations": [
+            "morgue"
+          ]
+        }
+      ],
+      "sideCases": [
+        "landlords-friend",
+        "old-mans-key"
+      ]
+    },
+    {
+      "id": "ch08",
+      "number": 8,
+      "titleKey": "chapter.8.title",
+      "summaryKey": "chapter.8.summary",
+      "steps": [
+        {
+          "id": "ch8.1",
+          "textKey": "chapter.8.step.1",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch8.2",
+          "textKey": "chapter.8.step.2",
+          "locations": [
+            "govt",
+            "subway-tunnel"
+          ]
+        },
+        {
+          "id": "ch8.3",
+          "textKey": "chapter.8.step.3",
+          "locations": [
+            "subway-tunnel"
+          ]
+        },
+        {
+          "id": "ch8.4",
+          "textKey": "chapter.8.step.4",
+          "locations": [
+            "steam-agency"
+          ]
+        },
+        {
+          "id": "ch8.5",
+          "textKey": "chapter.8.step.5",
+          "locations": [
+            "steam-pipes"
+          ]
+        }
+      ],
+      "sideCases": [
+        "first-errand",
+        "machine-parts",
+        "hide-and-seek",
+        "strange-religion"
+      ]
+    },
+    {
+      "id": "ch09",
+      "number": 9,
+      "titleKey": "chapter.9.title",
+      "summaryKey": "chapter.9.summary",
+      "steps": [
+        {
+          "id": "ch9.1",
+          "textKey": "chapter.9.step.1",
+          "locations": [
+            "agency",
+            "assoc"
+          ]
+        },
+        {
+          "id": "ch9.2",
+          "textKey": "chapter.9.step.2",
+          "locations": []
+        },
+        {
+          "id": "ch9.3",
+          "textKey": "chapter.9.step.3",
+          "locations": []
+        },
+        {
+          "id": "ch9.4",
+          "textKey": "chapter.9.step.4",
+          "locations": []
+        }
+      ],
+      "sideCases": [
+        "stolen-will",
+        "other-doll",
+        "rivals-invention",
+        "what-women-want"
+      ]
+    },
+    {
+      "id": "ch10",
+      "number": 10,
+      "titleKey": "chapter.10.title",
+      "summaryKey": "chapter.10.summary",
+      "steps": [
+        {
+          "id": "ch10.1",
+          "textKey": "chapter.10.step.1",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch10.2",
+          "textKey": "chapter.10.step.2",
+          "locations": [
+            "aries-house",
+            "gem-room"
+          ]
+        },
+        {
+          "id": "ch10.3",
+          "textKey": "chapter.10.step.3",
+          "locations": [
+            "hill-park"
+          ]
+        },
+        {
+          "id": "ch10.4",
+          "textKey": "chapter.10.step.4",
+          "locations": [
+            "exhibition"
+          ]
+        },
+        {
+          "id": "ch10.5",
+          "textKey": "chapter.10.step.5",
+          "locations": [
+            "exhibition",
+            "dinosaur-hall"
+          ]
+        },
+        {
+          "id": "ch10.6",
+          "textKey": "chapter.10.step.6",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch10.7",
+          "textKey": "chapter.10.step.7",
+          "locations": [
+            "shopping",
+            "bank"
+          ]
+        },
+        {
+          "id": "ch10.8",
+          "textKey": "chapter.10.step.8",
+          "locations": [
+            "bank"
+          ]
+        }
+      ],
+      "sideCases": [
+        "who-am-i"
+      ]
+    },
+    {
+      "id": "ch11",
+      "number": 11,
+      "titleKey": "chapter.11.title",
+      "summaryKey": "chapter.11.summary",
+      "steps": [
+        {
+          "id": "ch11.1",
+          "textKey": "chapter.11.step.1",
+          "locations": [
+            "agency",
+            "exhibition"
+          ]
+        },
+        {
+          "id": "ch11.2",
+          "textKey": "chapter.11.step.2",
+          "locations": [
+            "mechanical-hall",
+            "exhibition"
+          ]
+        },
+        {
+          "id": "ch11.3",
+          "textKey": "chapter.11.step.3",
+          "locations": [
+            "agency",
+            "exhibition"
+          ]
+        },
+        {
+          "id": "ch11.4",
+          "textKey": "chapter.11.step.4",
+          "locations": [
+            "exhibition"
+          ]
+        },
+        {
+          "id": "ch11.5",
+          "textKey": "chapter.11.step.5",
+          "locations": [
+            "dinosaur-hall"
+          ]
+        },
+        {
+          "id": "ch11.6",
+          "textKey": "chapter.11.step.6",
+          "locations": [
+            "great-hall"
+          ]
+        },
+        {
+          "id": "ch11.7",
+          "textKey": "chapter.11.step.7",
+          "locations": [
+            "lounge"
+          ]
+        }
+      ],
+      "sideCases": [
+        "confess"
+      ]
+    },
+    {
+      "id": "ch12",
+      "number": 12,
+      "titleKey": "chapter.12.title",
+      "summaryKey": "chapter.12.summary",
+      "steps": [
+        {
+          "id": "ch12.1",
+          "textKey": "chapter.12.step.1",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch12.2",
+          "textKey": "chapter.12.step.2",
+          "locations": [
+            "assoc",
+            "pub-hill"
+          ]
+        },
+        {
+          "id": "ch12.3",
+          "textKey": "chapter.12.step.3",
+          "locations": [
+            "dinosaur-hall"
+          ]
+        },
+        {
+          "id": "ch12.4",
+          "textKey": "chapter.12.step.4",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch12.5",
+          "textKey": "chapter.12.step.5",
+          "locations": [
+            "exhibition",
+            "dinosaur-hall"
+          ]
+        },
+        {
+          "id": "ch12.6",
+          "textKey": "chapter.12.step.6",
+          "locations": [
+            "exhibition"
+          ]
+        }
+      ],
+      "sideCases": [
+        "tourist-info"
+      ]
+    },
+    {
+      "id": "ch13",
+      "number": 13,
+      "titleKey": "chapter.13.title",
+      "summaryKey": "chapter.13.summary",
+      "steps": [
+        {
+          "id": "ch13.1",
+          "textKey": "chapter.13.step.1",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch13.2",
+          "textKey": "chapter.13.step.2",
+          "locations": [
+            "warehouse",
+            "warehouse-inside"
+          ]
+        },
+        {
+          "id": "ch13.3",
+          "textKey": "chapter.13.step.3",
+          "locations": [
+            "warehouse-inside"
+          ]
+        },
+        {
+          "id": "ch13.4",
+          "textKey": "chapter.13.step.4",
+          "locations": [
+            "agency",
+            "mechanical-hall"
+          ]
+        },
+        {
+          "id": "ch13.5",
+          "textKey": "chapter.13.step.5",
+          "locations": [
+            "lounge",
+            "dinosaur-hall"
+          ]
+        },
+        {
+          "id": "ch13.6",
+          "textKey": "chapter.13.step.6",
+          "locations": [
+            "agency",
+            "mechanical-hall"
+          ]
+        }
+      ],
+      "sideCases": [
+        "ghost-message",
+        "playing-house",
+        "the-meeting"
+      ]
+    },
+    {
+      "id": "ch14",
+      "number": 14,
+      "titleKey": "chapter.14.title",
+      "summaryKey": "chapter.14.summary",
+      "steps": [
+        {
+          "id": "ch14.1",
+          "textKey": "chapter.14.step.1",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch14.2",
+          "textKey": "chapter.14.step.2",
+          "locations": [
+            "old-flats",
+            "virgil-room",
+            "spirit-world"
+          ]
+        },
+        {
+          "id": "ch14.3",
+          "textKey": "chapter.14.step.3",
+          "locations": [
+            "spirit-world"
+          ]
+        },
+        {
+          "id": "ch14.4",
+          "textKey": "chapter.14.step.4",
+          "locations": [
+            "hill-park"
+          ]
+        }
+      ],
+      "sideCases": [
+        "find-my-son",
+        "play-over-here"
+      ]
+    },
+    {
+      "id": "ch15",
+      "number": 15,
+      "titleKey": "chapter.15.title",
+      "summaryKey": "chapter.15.summary",
+      "steps": [
+        {
+          "id": "ch15.1",
+          "textKey": "chapter.15.step.1",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch15.2",
+          "textKey": "chapter.15.step.2",
+          "locations": [
+            "great-hall"
+          ]
+        },
+        {
+          "id": "ch15.3",
+          "textKey": "chapter.15.step.3",
+          "locations": [
+            "lounge",
+            "botanical-garden",
+            "mechanical-hall"
+          ]
+        },
+        {
+          "id": "ch15.4",
+          "textKey": "chapter.15.step.4",
+          "locations": [
+            "dinosaur-hall"
+          ]
+        },
+        {
+          "id": "ch15.5",
+          "textKey": "chapter.15.step.5",
+          "locations": [
+            "hill-houses"
+          ]
+        },
+        {
+          "id": "ch15.6",
+          "textKey": "chapter.15.step.6",
+          "locations": []
+        },
+        {
+          "id": "ch15.7",
+          "textKey": "chapter.15.step.7",
+          "locations": [
+            "great-hall"
+          ]
+        },
+        {
+          "id": "ch15.8",
+          "textKey": "chapter.15.step.8",
+          "locations": [
+            "botanical-garden"
+          ]
+        }
+      ],
+      "sideCases": []
+    },
+    {
+      "id": "ch16",
+      "number": 16,
+      "titleKey": "chapter.16.title",
+      "summaryKey": "chapter.16.summary",
+      "steps": [
+        {
+          "id": "ch16.1",
+          "textKey": "chapter.16.step.1",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch16.2",
+          "textKey": "chapter.16.step.2",
+          "locations": [
+            "chinatown"
+          ]
+        },
+        {
+          "id": "ch16.3",
+          "textKey": "chapter.16.step.3",
+          "locations": [
+            "gun-dealer-hq"
+          ]
+        },
+        {
+          "id": "ch16.4",
+          "textKey": "chapter.16.step.4",
+          "locations": [
+            "gun-dealer-hq"
+          ]
+        }
+      ],
+      "sideCases": []
+    },
+    {
+      "id": "ch17",
+      "number": 17,
+      "titleKey": "chapter.17.title",
+      "summaryKey": "chapter.17.summary",
+      "tipKey": "chapter.17.tip",
+      "steps": [
+        {
+          "id": "ch17.1",
+          "textKey": "chapter.17.step.1",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch17.2",
+          "textKey": "chapter.17.step.2",
+          "locations": [
+            "govt"
+          ]
+        },
+        {
+          "id": "ch17.3",
+          "textKey": "chapter.17.step.3",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch17.4",
+          "textKey": "chapter.17.step.4",
+          "locations": [
+            "cemetery",
+            "govt",
+            "chinatown"
+          ]
+        },
+        {
+          "id": "ch17.5",
+          "textKey": "chapter.17.step.5",
+          "locations": [
+            "great-hall"
+          ]
+        },
+        {
+          "id": "ch17.6",
+          "textKey": "chapter.17.step.6",
+          "locations": [
+            "steam-agency"
+          ]
+        }
+      ],
+      "sideCases": []
+    },
+    {
+      "id": "ch18",
+      "number": 18,
+      "titleKey": "chapter.18.title",
+      "summaryKey": "chapter.18.summary",
+      "steps": [
+        {
+          "id": "ch18.1",
+          "textKey": "chapter.18.step.1",
+          "locations": [
+            "artificial-sun-top"
+          ]
+        },
+        {
+          "id": "ch18.2",
+          "textKey": "chapter.18.step.2",
+          "locations": [
+            "great-hall"
+          ]
+        },
+        {
+          "id": "ch18.3",
+          "textKey": "chapter.18.step.3",
+          "locations": [
+            "aquarium"
+          ]
+        },
+        {
+          "id": "ch18.4",
+          "textKey": "chapter.18.step.4",
+          "locations": [
+            "connecting-bridge",
+            "mechanical-tower"
+          ]
+        },
+        {
+          "id": "ch18.5",
+          "textKey": "chapter.18.step.5",
+          "locations": [
+            "control-room"
+          ]
+        }
+      ],
+      "sideCases": []
+    },
+    {
+      "id": "ch19",
+      "number": 19,
+      "titleKey": "chapter.19.title",
+      "summaryKey": "chapter.19.summary",
+      "steps": [
+        {
+          "id": "ch19.1",
+          "textKey": "chapter.19.step.1",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch19.2",
+          "textKey": "chapter.19.step.2",
+          "locations": [
+            "assoc"
+          ]
+        },
+        {
+          "id": "ch19.3",
+          "textKey": "chapter.19.step.3",
+          "locations": [
+            "steam-agency"
+          ]
+        },
+        {
+          "id": "ch19.4",
+          "textKey": "chapter.19.step.4",
+          "locations": [
+            "hyde-park"
+          ]
+        },
+        {
+          "id": "ch19.5",
+          "textKey": "chapter.19.step.5",
+          "locations": [
+            "agency"
+          ]
+        },
+        {
+          "id": "ch19.6",
+          "textKey": "chapter.19.step.6",
+          "locations": [
+            "exhibition",
+            "spirit-world"
+          ]
+        }
+      ],
+      "sideCases": []
+    }
+  ],
+  "sideCases": [
+    {
+      "id": "purse-snatcher",
+      "chapter": 1,
+      "titleKey": "side.purseSnatcher.title",
+      "howKey": "side.purseSnatcher.how",
+      "reward": {
+        "pounds": 100
+      }
+    },
+    {
+      "id": "lost-diary",
+      "chapter": 3,
+      "titleKey": "side.lostDiary.title",
+      "howKey": "side.lostDiary.how",
+      "reward": {
+        "pounds": 1800
+      }
+    },
+    {
+      "id": "sons-friend",
+      "chapter": 3,
+      "titleKey": "side.sonsFriend.title",
+      "howKey": "side.sonsFriend.how",
+      "reward": {
+        "pounds": 1000
+      }
+    },
+    {
+      "id": "lost-kitten",
+      "chapter": 3,
+      "titleKey": "side.lostKitten.title",
+      "howKey": "side.lostKitten.how",
+      "reward": {
+        "pounds": 1000
+      }
+    },
+    {
+      "id": "twenty-years",
+      "chapter": 6,
+      "titleKey": "side.twentyYears.title",
+      "howKey": "side.twentyYears.how",
+      "reward": {
+        "pounds": 10000
+      }
+    },
+    {
+      "id": "landlords-friend",
+      "chapter": 7,
+      "titleKey": "side.landlordsFriend.title",
+      "howKey": "side.landlordsFriend.how",
+      "reward": {
+        "pounds": 1000
+      }
+    },
+    {
+      "id": "old-mans-key",
+      "chapter": 7,
+      "titleKey": "side.oldMansKey.title",
+      "howKey": "side.oldMansKey.how",
+      "reward": {
+        "pounds": 2000
+      }
+    },
+    {
+      "id": "first-errand",
+      "chapter": 8,
+      "titleKey": "side.firstErrand.title",
+      "howKey": "side.firstErrand.how",
+      "reward": {
+        "pounds": 6000
+      }
+    },
+    {
+      "id": "machine-parts",
+      "chapter": 8,
+      "titleKey": "side.machineParts.title",
+      "howKey": "side.machineParts.how",
+      "reward": {
+        "pounds": 8000
+      }
+    },
+    {
+      "id": "hide-and-seek",
+      "chapter": 8,
+      "titleKey": "side.hideAndSeek.title",
+      "howKey": "side.hideAndSeek.how",
+      "reward": {
+        "item": "rockSalt",
+        "qty": 1
+      }
+    },
+    {
+      "id": "strange-religion",
+      "chapter": 8,
+      "titleKey": "side.strangeReligion.title",
+      "howKey": "side.strangeReligion.how",
+      "reward": {
+        "pounds": 0
+      }
+    },
+    {
+      "id": "stolen-will",
+      "chapter": 9,
+      "titleKey": "side.stolenWill.title",
+      "howKey": "side.stolenWill.how",
+      "reward": {
+        "pounds": 10000
+      }
+    },
+    {
+      "id": "other-doll",
+      "chapter": 9,
+      "titleKey": "side.otherDoll.title",
+      "howKey": "side.otherDoll.how",
+      "reward": {
+        "pounds": 10000
+      }
+    },
+    {
+      "id": "rivals-invention",
+      "chapter": 9,
+      "titleKey": "side.rivalsInvention.title",
+      "howKey": "side.rivalsInvention.how",
+      "reward": {
+        "pounds": 9000
+      }
+    },
+    {
+      "id": "what-women-want",
+      "chapter": 9,
+      "titleKey": "side.whatWomenWant.title",
+      "howKey": "side.whatWomenWant.how",
+      "reward": {
+        "item": "peachPie",
+        "qty": 5
+      }
+    },
+    {
+      "id": "who-am-i",
+      "chapter": 10,
+      "titleKey": "side.whoAmI.title",
+      "howKey": "side.whoAmI.how",
+      "reward": {
+        "pounds": 11000
+      }
+    },
+    {
+      "id": "confess",
+      "chapter": 11,
+      "titleKey": "side.confess.title",
+      "howKey": "side.confess.how",
+      "reward": {
+        "pounds": 12000
+      }
+    },
+    {
+      "id": "tourist-info",
+      "chapter": 12,
+      "titleKey": "side.touristInfo.title",
+      "howKey": "side.touristInfo.how",
+      "reward": {
+        "item": "queensCoin",
+        "qty": 1
+      }
+    },
+    {
+      "id": "ghost-message",
+      "chapter": 13,
+      "titleKey": "side.ghostMessage.title",
+      "howKey": "side.ghostMessage.how",
+      "reward": {
+        "pounds": 13000
+      }
+    },
+    {
+      "id": "playing-house",
+      "chapter": 13,
+      "titleKey": "side.playingHouse.title",
+      "howKey": "side.playingHouse.how",
+      "reward": {
+        "item": "substituteDoll",
+        "qty": 1
+      }
+    },
+    {
+      "id": "the-meeting",
+      "chapter": 13,
+      "titleKey": "side.theMeeting.title",
+      "howKey": "side.theMeeting.how",
+      "reward": {}
+    },
+    {
+      "id": "find-my-son",
+      "chapter": 14,
+      "titleKey": "side.findMySon.title",
+      "howKey": "side.findMySon.how",
+      "reward": {
+        "pounds": 30000
+      }
+    },
+    {
+      "id": "play-over-here",
+      "chapter": 14,
+      "titleKey": "side.playOverHere.title",
+      "howKey": "side.playOverHere.how",
+      "reward": {
+        "item": "powerCharm",
+        "qty": 10
+      }
+    }
+  ],
+  "items": [
+    "junk",
+    "mastersHammer",
+    "ruggedStone",
+    "rustyNail",
+    "ironPipe",
+    "pocketWatch",
+    "elderberryTwig",
+    "goddessStatue",
+    "seaEagleMedal",
+    "vitalitySeal",
+    "eerieWaxDoll",
+    "ninjaShuriken",
+    "silverDarts",
+    "skunkGas",
+    "wisdomSeal",
+    "karateSecret",
+    "beastTrap",
+    "roseWater",
+    "leadBullet",
+    "giantIsopod",
+    "compass",
+    "dangerousJar",
+    "lollipop",
+    "marbleBall",
+    "glass",
+    "spikeBall",
+    "tinBone",
+    "rustSource",
+    "boxingPrimer",
+    "fairyDust",
+    "scorpionBasket",
+    "powerSeal",
+    "speedSeal",
+    "spiritCage",
+    "timeStone",
+    "trueMirror",
+    "herbicide",
+    "cannonBall",
+    "kaleidoscope",
+    "tobaccoPouch",
+    "fakeWarrant",
+    "chinaWater",
+    "soulVessel",
+    "catapultVZ",
+    "gentlemanShoes",
+    "rockSalt",
+    "peachPie",
+    "queensCoin",
+    "substituteDoll",
+    "powerCharm",
+    "ironBall"
+  ],
+  "lostItems": [
+    {
+      "id": "c0-back-alley-junk",
+      "chapter": 0,
+      "location": "back-alley",
+      "item": "junk",
+      "howKey": "lost.c0BackAlleyJunk.how"
+    },
+    {
+      "id": "c0-back-alley-money",
+      "chapter": 0,
+      "location": "back-alley",
+      "money": 5,
+      "howKey": "lost.c0BackAlleyMoney.how"
+    },
+    {
+      "id": "c0-sewer-hammer",
+      "chapter": 0,
+      "location": "sewer",
+      "item": "mastersHammer",
+      "howKey": "lost.c0SewerHammer.how"
+    },
+    {
+      "id": "c1-govt-money",
+      "chapter": 1,
+      "location": "govt",
+      "money": 10,
+      "howKey": "lost.c1GovtMoney.how"
+    },
+    {
+      "id": "c1-sewer-money",
+      "chapter": 1,
+      "location": "sewer",
+      "money": 50,
+      "howKey": "lost.c1SewerMoney.how"
+    },
+    {
+      "id": "c1-empty-house-stone",
+      "chapter": 1,
+      "location": "ruins",
+      "item": "ruggedStone",
+      "howKey": "lost.c1EmptyHouseStone.how"
+    },
+    {
+      "id": "c3-residential-stone",
+      "chapter": 3,
+      "location": "residential",
+      "item": "ruggedStone",
+      "howKey": "lost.c3ResidentialStone.how"
+    },
+    {
+      "id": "c3-empty-house-nail",
+      "chapter": 3,
+      "location": "ruins",
+      "item": "rustyNail",
+      "howKey": "lost.c3EmptyHouseNail.how"
+    },
+    {
+      "id": "c3-cemetery-road-stone",
+      "chapter": 3,
+      "location": "cemetery-road",
+      "item": "ruggedStone",
+      "howKey": "lost.c3CemeteryRoadStone.how"
+    },
+    {
+      "id": "c3-port-pipe",
+      "chapter": 3,
+      "location": "port",
+      "item": "ironPipe",
+      "howKey": "lost.c3PortPipe.how"
+    },
+    {
+      "id": "c3-big-steam-square-pipe",
+      "chapter": 3,
+      "location": "big-steam",
+      "item": "ironPipe",
+      "howKey": "lost.c3BigSteamSquarePipe.how"
+    },
+    {
+      "id": "c3-pub-path-nail",
+      "chapter": 3,
+      "location": "pub-hill",
+      "item": "rustyNail",
+      "howKey": "lost.c3PubPathNail.how"
+    },
+    {
+      "id": "c3-govt-money",
+      "chapter": 3,
+      "location": "govt",
+      "money": 50,
+      "howKey": "lost.c3GovtMoney.how"
+    },
+    {
+      "id": "c4-hyde-park-road-watch",
+      "chapter": 4,
+      "location": "hyde-park",
+      "item": "pocketWatch",
+      "howKey": "lost.c4HydeParkRoadWatch.how"
+    },
+    {
+      "id": "c4-development-twigs",
+      "chapter": 4,
+      "location": "development",
+      "item": "elderberryTwig",
+      "howKey": "lost.c4DevelopmentTwigs.how"
+    },
+    {
+      "id": "c4-pub-hill-money",
+      "chapter": 4,
+      "location": "pub-hill",
+      "money": 100,
+      "howKey": "lost.c4PubHillMoney.how"
+    },
+    {
+      "id": "c5-big-steam-statue",
+      "chapter": 5,
+      "location": "big-steam",
+      "item": "goddessStatue",
+      "howKey": "lost.c5BigSteamStatue.how"
+    },
+    {
+      "id": "c5-pub-path-medal",
+      "chapter": 5,
+      "location": "pub-hill",
+      "item": "seaEagleMedal",
+      "howKey": "lost.c5PubPathMedal.how"
+    },
+    {
+      "id": "c5-govt-seal",
+      "chapter": 5,
+      "location": "govt",
+      "item": "vitalitySeal",
+      "howKey": "lost.c5GovtSeal.how"
+    },
+    {
+      "id": "c5-back-alley-medal",
+      "chapter": 5,
+      "location": "back-alley",
+      "item": "seaEagleMedal",
+      "howKey": "lost.c5BackAlleyMedal.how"
+    },
+    {
+      "id": "c6-ruins-seal",
+      "chapter": 6,
+      "location": "ruins",
+      "item": "powerSeal",
+      "howKey": "lost.c6RuinsSeal.how"
+    },
+    {
+      "id": "c6-old-flats-doll",
+      "chapter": 6,
+      "location": "old-flats",
+      "item": "eerieWaxDoll",
+      "howKey": "lost.c6OldFlatsDoll.how"
+    },
+    {
+      "id": "c6-old-flats-statue",
+      "chapter": 6,
+      "location": "old-flats",
+      "item": "goddessStatue",
+      "howKey": "lost.c6OldFlatsStatue.how"
+    },
+    {
+      "id": "c6-clothesline-shuriken",
+      "chapter": 6,
+      "location": "clothesline",
+      "item": "ninjaShuriken",
+      "howKey": "lost.c6ClotheslineShuriken.how"
+    },
+    {
+      "id": "c7-ruins-darts",
+      "chapter": 7,
+      "location": "ruins",
+      "item": "silverDarts",
+      "howKey": "lost.c7RuinsDarts.how"
+    },
+    {
+      "id": "c7-cemetery-road-gas",
+      "chapter": 7,
+      "location": "cemetery-road",
+      "item": "skunkGas",
+      "howKey": "lost.c7CemeteryRoadGas.how"
+    },
+    {
+      "id": "c7-cemetery-wisdom",
+      "chapter": 7,
+      "location": "cemetery",
+      "item": "wisdomSeal",
+      "howKey": "lost.c7CemeteryWisdom.how"
+    },
+    {
+      "id": "c7-morgue-karate",
+      "chapter": 7,
+      "location": "morgue",
+      "item": "karateSecret",
+      "howKey": "lost.c7MorgueKarate.how"
+    },
+    {
+      "id": "c10-hyde-park-road-trap",
+      "chapter": 10,
+      "location": "hyde-park",
+      "item": "beastTrap",
+      "howKey": "lost.c10HydeParkRoadTrap.how"
+    },
+    {
+      "id": "c10-exhibition-entrance-trap",
+      "chapter": 10,
+      "location": "exhibition",
+      "item": "beastTrap",
+      "howKey": "lost.c10ExhibitionEntranceTrap.how"
+    },
+    {
+      "id": "c10-great-hall-watch",
+      "chapter": 10,
+      "location": "great-hall",
+      "item": "pocketWatch",
+      "howKey": "lost.c10GreatHallWatch.how"
+    },
+    {
+      "id": "c10-dinosaur-hall-watch",
+      "chapter": 10,
+      "location": "dinosaur-hall",
+      "item": "pocketWatch",
+      "howKey": "lost.c10DinosaurHallWatch.how"
+    },
+    {
+      "id": "c11-hill-park-rose",
+      "chapter": 11,
+      "location": "hill-park",
+      "item": "roseWater",
+      "howKey": "lost.c11HillParkRose.how"
+    },
+    {
+      "id": "c12-amusement-gas",
+      "chapter": 12,
+      "location": "amusement",
+      "item": "skunkGas",
+      "howKey": "lost.c12AmusementGas.how"
+    },
+    {
+      "id": "c12-port-bullet",
+      "chapter": 12,
+      "location": "port",
+      "item": "leadBullet",
+      "howKey": "lost.c12PortBullet.how"
+    },
+    {
+      "id": "c12-port-isopod",
+      "chapter": 12,
+      "location": "port",
+      "item": "giantIsopod",
+      "howKey": "lost.c12PortIsopod.how"
+    },
+    {
+      "id": "c12-exhibition-bullet",
+      "chapter": 12,
+      "location": "exhibition",
+      "item": "leadBullet",
+      "howKey": "lost.c12ExhibitionBullet.how"
+    },
+    {
+      "id": "c13-warehouse-street-compass",
+      "chapter": 13,
+      "location": "warehouse",
+      "item": "compass",
+      "howKey": "lost.c13WarehouseStreetCompass.how"
+    },
+    {
+      "id": "c13-warehouse-medal",
+      "chapter": 13,
+      "location": "warehouse-inside",
+      "item": "seaEagleMedal",
+      "howKey": "lost.c13WarehouseMedal.how"
+    },
+    {
+      "id": "c14-development-shuriken",
+      "chapter": 14,
+      "location": "development",
+      "item": "ninjaShuriken",
+      "howKey": "lost.c14DevelopmentShuriken.how"
+    },
+    {
+      "id": "c14-old-flats-jar",
+      "chapter": 14,
+      "location": "old-flats",
+      "item": "dangerousJar",
+      "howKey": "lost.c14OldFlatsJar.how"
+    },
+    {
+      "id": "c15-hill-houses-lollipop",
+      "chapter": 15,
+      "location": "hill-houses",
+      "item": "lollipop",
+      "howKey": "lost.c15HillHousesLollipop.how"
+    },
+    {
+      "id": "c17-govt-marble",
+      "chapter": 17,
+      "location": "govt",
+      "item": "marbleBall",
+      "howKey": "lost.c17GovtMarble.how"
+    }
+  ],
+  "pickups": [
+    {
+      "chapter": 2,
+      "location": "steam-pipes",
+      "item": "mastersHammer",
+      "qty": 3
+    },
+    {
+      "chapter": 2,
+      "location": "steam-pipes",
+      "item": "glass",
+      "qty": 1
+    },
+    {
+      "chapter": 2,
+      "location": "steam-pipes",
+      "item": "junk",
+      "qty": 2
+    },
+    {
+      "chapter": 6,
+      "location": "ruins",
+      "item": "powerSeal",
+      "qty": 1
+    },
+    {
+      "chapter": 6,
+      "location": "ruins",
+      "item": "ironBall",
+      "qty": 1
+    },
+    {
+      "chapter": 6,
+      "location": "ruins",
+      "item": "speedSeal",
+      "qty": 1
+    },
+    {
+      "chapter": 6,
+      "location": "ruins",
+      "item": "seaEagleMedal",
+      "qty": 1
+    },
+    {
+      "chapter": 6,
+      "location": "ruins",
+      "item": "wisdomSeal",
+      "qty": 1
+    },
+    {
+      "chapter": 6,
+      "location": "ruins",
+      "item": "goddessStatue",
+      "qty": 1
+    },
+    {
+      "chapter": 7,
+      "location": "cemetery",
+      "item": "vitalitySeal",
+      "qty": 2
+    },
+    {
+      "chapter": 7,
+      "location": "cemetery",
+      "item": "kaleidoscope",
+      "qty": 1
+    },
+    {
+      "chapter": 7,
+      "location": "cemetery",
+      "item": "speedSeal",
+      "qty": 1
+    },
+    {
+      "chapter": 8,
+      "location": "subway-tunnel",
+      "item": "spikeBall",
+      "qty": 1
+    },
+    {
+      "chapter": 8,
+      "location": "subway-tunnel",
+      "item": "junk",
+      "qty": 3
+    },
+    {
+      "chapter": 8,
+      "location": "steam-pipes",
+      "item": "tinBone",
+      "qty": 1
+    },
+    {
+      "chapter": 8,
+      "location": "steam-pipes",
+      "item": "rustSource",
+      "qty": 1
+    },
+    {
+      "chapter": 8,
+      "location": "steam-pipes",
+      "item": "spikeBall",
+      "qty": 1
+    },
+    {
+      "chapter": 8,
+      "location": "steam-pipes",
+      "item": "seaEagleMedal",
+      "qty": 1
+    },
+    {
+      "chapter": 9,
+      "location": "",
+      "item": "boxingPrimer",
+      "qty": 1
+    },
+    {
+      "chapter": 9,
+      "location": "",
+      "item": "karateSecret",
+      "qty": 1
+    },
+    {
+      "chapter": 9,
+      "location": "",
+      "item": "rustSource",
+      "qty": 1
+    },
+    {
+      "chapter": 9,
+      "location": "",
+      "item": "fairyDust",
+      "qty": 1
+    },
+    {
+      "chapter": 9,
+      "location": "",
+      "item": "scorpionBasket",
+      "qty": 1
+    },
+    {
+      "chapter": 9,
+      "location": "",
+      "item": "silverDarts",
+      "qty": 1
+    },
+    {
+      "chapter": 10,
+      "location": "bank",
+      "item": "beastTrap",
+      "qty": 2
+    },
+    {
+      "chapter": 11,
+      "location": "great-hall",
+      "item": "vitalitySeal",
+      "qty": 1
+    },
+    {
+      "chapter": 11,
+      "location": "artificial-sun-top",
+      "item": "spiritCage",
+      "qty": 1
+    },
+    {
+      "chapter": 11,
+      "location": "aquarium",
+      "item": "timeStone",
+      "qty": 1
+    },
+    {
+      "chapter": 11,
+      "location": "mechanical-hall",
+      "item": "roseWater",
+      "qty": 1
+    },
+    {
+      "chapter": 11,
+      "location": "botanical-garden",
+      "item": "powerSeal",
+      "qty": 1
+    },
+    {
+      "chapter": 14,
+      "location": "spirit-world",
+      "item": "trueMirror",
+      "qty": 1
+    },
+    {
+      "chapter": 14,
+      "location": "spirit-world",
+      "item": "elderberryTwig",
+      "qty": 1
+    },
+    {
+      "chapter": 14,
+      "location": "spirit-world",
+      "item": "powerSeal",
+      "qty": 1
+    },
+    {
+      "chapter": 14,
+      "location": "spirit-world",
+      "item": "wisdomSeal",
+      "qty": 1
+    },
+    {
+      "chapter": 14,
+      "location": "spirit-world",
+      "item": "timeStone",
+      "qty": 2
+    },
+    {
+      "chapter": 15,
+      "location": "botanical-garden",
+      "item": "herbicide",
+      "qty": 3
+    },
+    {
+      "chapter": 15,
+      "location": "",
+      "item": "cannonBall",
+      "qty": 1
+    },
+    {
+      "chapter": 15,
+      "location": "",
+      "item": "trueMirror",
+      "qty": 1
+    },
+    {
+      "chapter": 15,
+      "location": "lounge",
+      "item": "kaleidoscope",
+      "qty": 1
+    },
+    {
+      "chapter": 15,
+      "location": "mechanical-hall",
+      "item": "cannonBall",
+      "qty": 1
+    },
+    {
+      "chapter": 16,
+      "location": "gun-dealer-hq",
+      "item": "tobaccoPouch",
+      "qty": 3
+    },
+    {
+      "chapter": 16,
+      "location": "gun-dealer-hq",
+      "item": "fakeWarrant",
+      "qty": 2
+    },
+    {
+      "chapter": 16,
+      "location": "gun-dealer-hq",
+      "item": "rustSource",
+      "qty": 1
+    },
+    {
+      "chapter": 16,
+      "location": "gun-dealer-hq",
+      "item": "fairyDust",
+      "qty": 1
+    },
+    {
+      "chapter": 18,
+      "location": "mechanical-tower",
+      "item": "spiritCage",
+      "qty": 1
+    },
+    {
+      "chapter": 18,
+      "location": "mechanical-tower",
+      "item": "marbleBall",
+      "qty": 1
+    },
+    {
+      "chapter": 18,
+      "location": "mechanical-tower",
+      "item": "fairyDust",
+      "qty": 1
+    },
+    {
+      "chapter": 18,
+      "location": "mechanical-tower",
+      "item": "speedSeal",
+      "qty": 1
+    },
+    {
+      "chapter": 18,
+      "location": "mechanical-tower",
+      "item": "chinaWater",
+      "qty": 1
+    },
+    {
+      "chapter": 18,
+      "location": "mechanical-tower",
+      "item": "soulVessel",
+      "qty": 1
+    },
+    {
+      "chapter": 18,
+      "location": "mechanical-tower",
+      "item": "powerSeal",
+      "qty": 1
+    },
+    {
+      "chapter": 18,
+      "location": "mechanical-tower",
+      "item": "wisdomSeal",
+      "qty": 1
+    },
+    {
+      "chapter": 19,
+      "location": "spirit-world",
+      "item": "spiritCage",
+      "qty": 3
+    },
+    {
+      "chapter": 19,
+      "location": "spirit-world",
+      "item": "catapultVZ",
+      "qty": 1
+    },
+    {
+      "chapter": 19,
+      "location": "spirit-world",
+      "item": "fairyDust",
+      "qty": 3
+    },
+    {
+      "chapter": 19,
+      "location": "spirit-world",
+      "item": "gentlemanShoes",
+      "qty": 1
+    },
+    {
+      "chapter": 19,
+      "location": "spirit-world",
+      "item": "chinaWater",
+      "qty": 1
+    }
+  ],
+  "map": {
+    "canvas": {
+      "width": 1000,
+      "height": 700
+    },
+    "nodes": [
+      {
+        "id": "cemetery",
+        "kind": "district",
+        "gameLabel": "Cem.",
+        "x": 120,
+        "y": 70
+      },
+      {
+        "id": "morgue",
+        "kind": "room",
+        "parent": "cemetery",
+        "gameLabel": "Morgue",
+        "x": 60,
+        "y": 130
+      },
+      {
+        "id": "cemetery-road",
+        "kind": "district",
+        "x": 215,
+        "y": 105
+      },
+      {
+        "id": "ruins",
+        "kind": "district",
+        "gameLabel": "Ruína",
+        "x": 305,
+        "y": 145
+      },
+      {
+        "id": "hill-houses",
+        "kind": "district",
+        "gameLabel": "Bairro alto",
+        "x": 380,
+        "y": 175
+      },
+      {
+        "id": "residential",
+        "kind": "district",
+        "x": 440,
+        "y": 245
+      },
+      {
+        "id": "exhibition",
+        "kind": "district",
+        "gameLabel": "Entrada Expo",
+        "x": 455,
+        "y": 45
+      },
+      {
+        "id": "hill-park",
+        "kind": "district",
+        "gameLabel": "Alto do parque",
+        "x": 545,
+        "y": 115
+      },
+      {
+        "id": "aries-house",
+        "kind": "district",
+        "x": 505,
+        "y": 190
+      },
+      {
+        "id": "hyde-park",
+        "kind": "district",
+        "gameLabel": "Hotel Hyde Park",
+        "x": 630,
+        "y": 165
+      },
+      {
+        "id": "antique-shop",
+        "kind": "district",
+        "x": 390,
+        "y": 320
+      },
+      {
+        "id": "back-alley",
+        "kind": "district",
+        "gameLabel": "Beco (menu) / Viela (placa)",
+        "x": 520,
+        "y": 335
+      },
+      {
+        "id": "amusement",
+        "kind": "district",
+        "gameLabel": "Lazer",
+        "x": 660,
+        "y": 275
+      },
+      {
+        "id": "warehouse",
+        "kind": "district",
+        "gameLabel": "Armazém",
+        "x": 765,
+        "y": 300
+      },
+      {
+        "id": "port",
+        "kind": "district",
+        "x": 870,
+        "y": 345
+      },
+      {
+        "id": "clothesline",
+        "kind": "district",
+        "gameLabel": "Varal",
+        "x": 610,
+        "y": 395
+      },
+      {
+        "id": "shopping",
+        "kind": "district",
+        "x": 540,
+        "y": 445
+      },
+      {
+        "id": "assoc",
+        "kind": "district",
+        "gameLabel": "Assoc. de Det.",
+        "x": 355,
+        "y": 415
+      },
+      {
+        "id": "agency",
+        "kind": "district",
+        "gameLabel": "Agência de Everett",
+        "x": 520,
+        "y": 520
+      },
+      {
+        "id": "govt",
+        "kind": "district",
+        "gameLabel": "Gov.",
+        "x": 425,
+        "y": 480
+      },
+      {
+        "id": "alley-hill",
+        "kind": "district",
+        "gameLabel": "Beco alto",
+        "x": 735,
+        "y": 410
+      },
+      {
+        "id": "chinatown",
+        "kind": "district",
+        "gameLabel": "China",
+        "x": 845,
+        "y": 420
+      },
+      {
+        "id": "development",
+        "kind": "district",
+        "gameLabel": "Obras",
+        "x": 745,
+        "y": 505
+      },
+      {
+        "id": "old-flats",
+        "kind": "district",
+        "gameLabel": "Prédio velho",
+        "x": 855,
+        "y": 530
+      },
+      {
+        "id": "big-steam",
+        "kind": "district",
+        "x": 690,
+        "y": 590
+      },
+      {
+        "id": "pub-hill",
+        "kind": "district",
+        "gameLabel": "Bar do alto",
+        "x": 800,
+        "y": 615
+      },
+      {
+        "id": "sewer",
+        "kind": "underground",
+        "gameLabel": "Boca do esgoto (menu) / Esgoto (placa)",
+        "x": 610,
+        "y": 635
+      },
+      {
+        "id": "spirit-world",
+        "kind": "other",
+        "x": 150,
+        "y": 620
+      },
+      {
+        "id": "everett-office",
+        "kind": "room",
+        "parent": "agency",
+        "x": 470,
+        "y": 565
+      },
+      {
+        "id": "agency-ground",
+        "kind": "room",
+        "parent": "agency",
+        "gameLabel": "Corredor térreo",
+        "x": 525,
+        "y": 570
+      },
+      {
+        "id": "agency-upper",
+        "kind": "room",
+        "parent": "agency",
+        "gameLabel": "Corredor de cima",
+        "x": 580,
+        "y": 565
+      },
+      {
+        "id": "landlady-room",
+        "kind": "room",
+        "parent": "agency",
+        "gameLabel": "Quarto da dona",
+        "x": 455,
+        "y": 540
+      },
+      {
+        "id": "landlady-kitchen",
+        "kind": "room",
+        "parent": "agency",
+        "gameLabel": "Cozinha da dona",
+        "x": 425,
+        "y": 555
+      },
+      {
+        "id": "aries-room",
+        "kind": "room",
+        "parent": "aries-house",
+        "gameLabel": "Quarto Aries",
+        "x": 465,
+        "y": 215
+      },
+      {
+        "id": "gem-room",
+        "kind": "room",
+        "parent": "aries-house",
+        "gameLabel": "Sala de gemas",
+        "x": 545,
+        "y": 220
+      },
+      {
+        "id": "virgil-room",
+        "kind": "room",
+        "parent": "old-flats",
+        "gameLabel": "Quarto Virgil",
+        "x": 900,
+        "y": 555
+      },
+      {
+        "id": "pub-works",
+        "kind": "room",
+        "parent": "development",
+        "gameLabel": "Bar das obras",
+        "x": 705,
+        "y": 455
+      },
+      {
+        "id": "pub-amusement",
+        "kind": "room",
+        "parent": "amusement",
+        "gameLabel": "Bar da zona",
+        "x": 630,
+        "y": 240
+      },
+      {
+        "id": "theater-stage",
+        "kind": "room",
+        "parent": "amusement",
+        "gameLabel": "Palco",
+        "x": 700,
+        "y": 245
+      },
+      {
+        "id": "casino",
+        "kind": "room",
+        "parent": "amusement",
+        "gameLabel": "Jogos",
+        "x": 715,
+        "y": 290
+      },
+      {
+        "id": "bamboo-shop",
+        "kind": "room",
+        "parent": "chinatown",
+        "gameLabel": "Bambu",
+        "x": 885,
+        "y": 390
+      },
+      {
+        "id": "central-shop",
+        "kind": "room",
+        "parent": "shopping",
+        "gameLabel": "Loja central",
+        "x": 500,
+        "y": 440
+      },
+      {
+        "id": "warehouse-inside",
+        "kind": "room",
+        "parent": "warehouse",
+        "x": 745,
+        "y": 340
+      },
+      {
+        "id": "bank",
+        "kind": "room",
+        "parent": "govt",
+        "gameLabel": "Bco",
+        "x": 385,
+        "y": 495
+      },
+      {
+        "id": "steam-agency",
+        "kind": "district",
+        "parent": "govt",
+        "gameLabel": "Ag. Vapor",
+        "x": 470,
+        "y": 520
+      },
+      {
+        "id": "mechanical-hall",
+        "kind": "room",
+        "parent": "exhibition",
+        "gameLabel": "Máquinas",
+        "x": 390,
+        "y": 90
+      },
+      {
+        "id": "dinosaur-hall",
+        "kind": "room",
+        "parent": "exhibition",
+        "x": 430,
+        "y": 15
+      },
+      {
+        "id": "great-hall",
+        "kind": "room",
+        "parent": "exhibition",
+        "gameLabel": "Sol artificial",
+        "x": 500,
+        "y": 70
+      },
+      {
+        "id": "artificial-sun-top",
+        "kind": "room",
+        "parent": "exhibition",
+        "gameLabel": "Topo do Sol",
+        "x": 545,
+        "y": 55
+      },
+      {
+        "id": "botanical-garden",
+        "kind": "room",
+        "parent": "exhibition",
+        "x": 520,
+        "y": 25
+      },
+      {
+        "id": "aquarium",
+        "kind": "room",
+        "parent": "exhibition",
+        "gameLabel": "Aqua",
+        "x": 585,
+        "y": 35
+      },
+      {
+        "id": "lounge",
+        "kind": "room",
+        "parent": "exhibition",
+        "gameLabel": "Salão",
+        "x": 365,
+        "y": 55
+      },
+      {
+        "id": "connecting-bridge",
+        "kind": "room",
+        "parent": "exhibition",
+        "gameLabel": "Ponte",
+        "x": 595,
+        "y": 80
+      },
+      {
+        "id": "mechanical-tower",
+        "kind": "room",
+        "parent": "exhibition",
+        "gameLabel": "Na torre",
+        "x": 640,
+        "y": 60
+      },
+      {
+        "id": "control-room",
+        "kind": "room",
+        "parent": "exhibition",
+        "gameLabel": "Ctrl. torre",
+        "x": 680,
+        "y": 95
+      },
+      {
+        "id": "treasures-room",
+        "kind": "room",
+        "parent": "exhibition",
+        "gameLabel": "Tesouros",
+        "x": 645,
+        "y": 105
+      },
+      {
+        "id": "sewer-armory",
+        "kind": "room",
+        "parent": "sewer",
+        "gameLabel": "Esgoto: arsenal",
+        "x": 560,
+        "y": 675
+      },
+      {
+        "id": "steam-pipes",
+        "kind": "room",
+        "parent": "sewer",
+        "gameLabel": "Vapor",
+        "x": 650,
+        "y": 675
+      },
+      {
+        "id": "subway-tunnel",
+        "kind": "room",
+        "parent": "sewer",
+        "gameLabel": "Túnel do metrô",
+        "x": 700,
+        "y": 645
+      },
+      {
+        "id": "gun-dealer-hq",
+        "kind": "room",
+        "parent": "sewer",
+        "gameLabel": "QG do armeiro",
+        "x": 515,
+        "y": 655
+      },
+      {
+        "id": "magic-house",
+        "kind": "room",
+        "parent": "sewer",
+        "gameLabel": "Casa do mago",
+        "x": 460,
+        "y": 640
+      }
+    ],
+    "edges": [
+      [
+        "cemetery",
+        "cemetery-road"
+      ],
+      [
+        "morgue",
+        "cemetery"
+      ],
+      [
+        "cemetery-road",
+        "ruins"
+      ],
+      [
+        "ruins",
+        "hill-houses"
+      ],
+      [
+        "hill-houses",
+        "residential"
+      ],
+      [
+        "exhibition",
+        "hill-park"
+      ],
+      [
+        "hill-park",
+        "hyde-park"
+      ],
+      [
+        "hill-park",
+        "aries-house"
+      ],
+      [
+        "aries-house",
+        "residential"
+      ],
+      [
+        "hyde-park",
+        "amusement"
+      ],
+      [
+        "back-alley",
+        "amusement"
+      ],
+      [
+        "back-alley",
+        "antique-shop"
+      ],
+      [
+        "antique-shop",
+        "residential"
+      ],
+      [
+        "residential",
+        "shopping"
+      ],
+      [
+        "amusement",
+        "shopping"
+      ],
+      [
+        "amusement",
+        "warehouse"
+      ],
+      [
+        "warehouse",
+        "port"
+      ],
+      [
+        "shopping",
+        "govt"
+      ],
+      [
+        "shopping",
+        "assoc"
+      ],
+      [
+        "agency",
+        "assoc"
+      ],
+      [
+        "agency",
+        "shopping"
+      ],
+      [
+        "agency",
+        "clothesline"
+      ],
+      [
+        "clothesline",
+        "back-alley"
+      ],
+      [
+        "agency",
+        "big-steam"
+      ],
+      [
+        "development",
+        "old-flats"
+      ],
+      [
+        "development",
+        "big-steam"
+      ],
+      [
+        "big-steam",
+        "pub-hill"
+      ],
+      [
+        "pub-hill",
+        "alley-hill"
+      ],
+      [
+        "alley-hill",
+        "chinatown"
+      ],
+      [
+        "chinatown",
+        "development"
+      ],
+      [
+        "back-alley",
+        "development"
+      ],
+      [
+        "sewer",
+        "back-alley"
+      ],
+      [
+        "sewer",
+        "pub-hill"
+      ],
+      [
+        "old-flats",
+        "spirit-world"
+      ],
+      [
+        "exhibition",
+        "spirit-world"
+      ],
+      [
+        "govt",
+        "steam-agency"
+      ],
+      [
+        "govt",
+        "bank"
+      ],
+      [
+        "steam-agency",
+        "sewer"
+      ]
+    ],
+    "metro": [
+      {
+        "id": "metro-govt",
+        "node": "govt",
+        "nameKey": "loc.metroGovt.name"
+      },
+      {
+        "id": "metro-chinatown",
+        "node": "chinatown",
+        "nameKey": "loc.metroChinatown.name"
+      },
+      {
+        "id": "metro-exhibition",
+        "node": "exhibition",
+        "nameKey": "loc.metroExhibition.name"
+      },
+      {
+        "id": "metro-cemetery",
+        "node": "cemetery",
+        "nameKey": "loc.metroCemetery.name"
+      },
+      {
+        "id": "metro-wg",
+        "node": "",
+        "nameKey": "loc.metroWG.name"
+      }
+    ],
+    "metroEdges": [
+      [
+        "metro-govt",
+        "metro-chinatown"
+      ],
+      [
+        "metro-chinatown",
+        "metro-exhibition"
+      ],
+      [
+        "metro-exhibition",
+        "metro-cemetery"
+      ],
+      [
+        "metro-cemetery",
+        "metro-wg"
+      ],
+      [
+        "metro-wg",
+        "metro-exhibition"
+      ]
+    ],
+    "pois": [
+      {
+        "id": "poi-bakery",
+        "node": "back-alley",
+        "nameKey": "poi.bakery.name",
+        "chapter": 0
+      },
+      {
+        "id": "poi-assoc-cases",
+        "node": "assoc",
+        "nameKey": "poi.assocCases.name",
+        "chapter": 1
+      },
+      {
+        "id": "poi-tailor",
+        "node": "shopping",
+        "nameKey": "poi.tailor.name",
+        "chapter": 17
+      },
+      {
+        "id": "poi-sewer-mouth",
+        "node": "sewer",
+        "nameKey": "poi.sewerMouth.name",
+        "chapter": 0
+      },
+      {
+        "id": "poi-expo",
+        "node": "exhibition",
+        "nameKey": "poi.expo.name",
+        "chapter": 4
+      },
+      {
+        "id": "poi-steam-agency",
+        "node": "steam-agency",
+        "nameKey": "poi.steamAgency.name",
+        "chapter": 8
+      },
+      {
+        "id": "poi-antique",
+        "node": "antique-shop",
+        "nameKey": "poi.antique.name",
+        "chapter": 9
+      },
+      {
+        "id": "poi-bank",
+        "node": "govt",
+        "nameKey": "poi.bank.name",
+        "chapter": 10
+      }
+    ]
+  }
+}
