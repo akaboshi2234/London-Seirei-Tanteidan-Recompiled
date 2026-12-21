@@ -231,5 +231,21 @@ int main(){
     frame();
     require(word(fresh.ram+0xB83E8)==1,"New Game+ transfers progression only once");
     std::cout<<"PASS New Game+ preserves progression on a fresh Prologue and autosaves it\n";
+
+    // Without an active session, New Game+ must read the automatic save.
+    require(call("stop")==0,"stop for save-sourced New Game+");
+    require(!game,"stop ends the session");
+    require(call("newGamePlus")==0,"New Game+ from automatic save");
+    require(game&&game->fresh,"New Game+ from save starts a fresh campaign");
+    require(!fs::exists(root/"chapters.json")&&!fs::exists(root/"chapters")&&!fs::exists(root/"replay-autosave"),
+        "save-sourced New Game+ clears the selector");
+    auto& fromSave=game->cpu;
+    put(fromSave.at(0xaa840),0);put(fromSave.at(0xaa85c),1);fromSave.ram[0xaa60b]=0;fromSave.ram[0xab2f8]=0;
+    fromSave.ram[0xba71a]=0;fromSave.ram[0xba71b]=0;
+    frame();frame();
+    require(!memcmp(fromSave.ram+kNgplusPartyRam,expectParty.data(),kNgplusPartySize)&&
+            word(fromSave.ram+0xB83E8)==123456,"New Game+ from save preserves progression");
+    require(chapterSlot(0).exists()&&slots.front().exists(),"New Game+ from save snapshots and autosaves");
+    std::cout<<"PASS New Game+ from an automatic save preserves progression\n";
     return 0;
 }

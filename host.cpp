@@ -328,7 +328,9 @@ static S ngplusStamp(){
     localtime_r(&t,&tm);
 #endif
     char buf[32]{};std::strftime(buf,sizeof buf,"%Y%m%d-%H%M%S",&tm);
-    return buf;
+    auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count()%1000;
+    char tail[8]{};std::snprintf(tail,sizeof tail,"-%03d",int(ms));
+    return S(buf)+tail;
 }
 static fs::path ngplusBackup(){
     auto stamp=ngplusStamp();
