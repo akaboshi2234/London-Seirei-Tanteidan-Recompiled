@@ -140,7 +140,10 @@
         }
     }
     bool action(const char* key){
-        if(page!="home")return Button(tr(key),{-1,40});
+        // Show the localized label but seed the ImGui ID with the action key,
+        // so identical translations for two actions can never share an ID.
+        const Str label=Str(tr(key))+"##"+key;
+        if(page!="home")return Button(label.c_str(),{-1,40});
         const std::string_view id(key);
         bool primary=id=="play"||id=="resume";
         PushStyleVar(ImGuiStyleVar_ButtonTextAlign,{0,.5f});
@@ -151,7 +154,7 @@
             PushStyleColor(ImGuiCol_ButtonActive,ImVec4(.78f,.57f,.29f,1));
             PushStyleColor(ImGuiCol_Text,ImVec4(.075f,.15f,.12f,1));
         }
-        bool pressed=Button(tr(key),{-1,primary?54.f:41.f});
+        bool pressed=Button(label.c_str(),{-1,primary?54.f:41.f});
         auto a=GetItemRectMin(),b=GetItemRectMax();
         auto d=GetWindowDrawList();
         auto c=primary?GetColorU32(ImGuiCol_Text):GetColorU32(ImVec4(.85f,.7f,.44f,1));
