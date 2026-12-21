@@ -71,5 +71,15 @@
   "encounterRate": "Incontri casuali",
   "encounterHint": "Lo 0% disattiva gli incontri casuali. Le battaglie della storia restano attive.",
   "xp15": "1,5x",
-  "xp25": "2,5x"
+  "xp25": "2,5x",
+  "chapters": "Capitoli",
+  "prologue": "Prologo",
+  "chapterLabel": "Capitolo %d",
+  "locked": "bloccato",
+  "snapshotMissing": "snapshot mancante",
+  "replaying": "replay",
+  "replayPrologue": "Replay del prologo",
+  "replayChapter": "Replay del capitolo %d",
+  "resumeCampaign": "Riprendi campagna principale",
+  "campaignNote": "La campagna principale resta negli slot di salvataggio automatico e manuale."
 }

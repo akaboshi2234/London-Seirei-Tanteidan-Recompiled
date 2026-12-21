@@ -109,5 +109,27 @@ int main(){
     require(replayChapter==-1 && !hasCampaignBackup(),"replay ended and backup consumed");
     require(!memcmp(preReplayCpu.data(),&game->cpu,sizeof(Cpu)),"main campaign progress restored");
     std::cout<<"PASS replay snapshot exactness, isolated autosave, main campaign protected\n";
+
+    // Chapter indices are 0..19: 0 is the Prologue and 19 is the last chapter.
+    require(kChapterCount==20,"twenty chapter indices");
+    auto& tail=game->cpu;
+    put(tail.at(0xaa840),19);put(tail.at(0xaa85c),1);tail.ram[0xaa60b]=0;
+    frame();frame();
+    require(chapterSlot(19).exists(),"last chapter start snapshot");
+    require(!unlockedChapters.contains(19),"last chapter locked before completion");
+    require(call("replay","19")<0,"locked last chapter must not replay");
+    put(tail.at(0xaa85c),10);
+    frame();
+    require(unlockedChapters.contains(19),"last chapter unlocked on completion");
+    unlockedChapters.clear();loadChapters();
+    require(unlockedChapters.contains(0)&&unlockedChapters.contains(19),"first and last unlock persisted");
+    put(tail.at(0xaa85c),1);
+    frame();
+    require(call("replay","19")==0,"replay unlocked last chapter");
+    require(replayChapter==19,"replay flag set for last chapter");
+    require(call("resumeCampaign")==0,"resume main campaign after last chapter");
+    require(call("replay","20")<0,"chapter index 20 must be rejected");
+    require(call("replay","-1")<0,"negative chapter index must be rejected");
+    std::cout<<"PASS Prologue index 0 and last chapter 19 snapshot, unlock and replay\n";
     return 0;
 }

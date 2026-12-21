@@ -81,9 +81,27 @@ struct App {
     const char* tr(const Str& k){
         auto& t=lang.contains(k)?lang:english;
         if(auto it=t.find(k);it!=t.end())return it->get_ref<const Str&>().c_str();
-        static const std::map<Str,Str> extra{{"chapters","Chapters"}};
-        if(auto it=extra.find(k);it!=extra.end())return it->second.c_str();
         return "Menu";
+    }
+    Str trf(const Str& k,int value){
+        char buffer[256];
+        std::snprintf(buffer,sizeof buffer,tr(k),value);
+        return buffer;
+    }
+    // Chapter indices are the game's own 0..19 counter at 0xaa840: index 0 is
+    // the Prologue, indices 1..19 are Chapters 1..19.
+    Str chapterName(int chapter){
+        return chapter==0?Str(tr("prologue")):trf("chapterLabel",chapter);
+    }
+    Str chapterEntry(int chapter,bool unlocked,bool snapshot,bool replaying){
+        Str label=chapterName(chapter);
+        if(!unlocked)label+="     "+Str(tr("locked"));
+        else if(!snapshot)label+="     "+Str(tr("snapshotMissing"));
+        else if(replaying)label+="     "+Str(tr("replaying"));
+        return label;
+    }
+    Str replayBanner(int chapter){
+        return chapter==0?Str(tr("replayPrologue")):trf("replayChapter",chapter);
     }
     void languages(){
         locales.clear();
@@ -680,11 +698,11 @@ struct App {
             if(state.contains("chapters")){
                 int replaying=state.value("replay",-1);
                 if(replaying>=0){
-                    TextColored(gold,"Replaying chapter %d",replaying+1);
+                    TextColored(gold,"%s",replayBanner(replaying).c_str());
                     if(state.value("hasCampaign",false)){
-                        if(Button("Resume main campaign",{-1,34}))resumeCampaign();
+                        if(Button(tr("resumeCampaign"),{-1,34}))resumeCampaign();
                     }else{
-                        TextWrapped("Your main campaign remains in the automatic and manual save slots.");
+                        TextWrapped("%s",tr("campaignNote"));
                     }
                     Separator();
                 }
@@ -692,10 +710,7 @@ struct App {
                     const auto& ch=state["chapters"][i];
                     bool unlocked=ch.value("unlocked",false);
                     bool snapshot=ch.value("snapshot",false);
-                    Str label="Chapter "+std::to_string(i+1);
-                    if(!unlocked)label+="     locked";
-                    else if(!snapshot)label+="     snapshot missing";
-                    else if(replaying==i)label+="     replaying";
+                    Str label=chapterEntry(i,unlocked,snapshot,replaying==i);
                     PushID(i);
                     BeginDisabled(!unlocked||!snapshot||replaying==i);
                     if(Button(label.c_str(),{-1,32}))replay(i);
@@ -815,6 +830,54 @@ struct App {
         }
         return true;
     }
+    void verifyChapterUi(bool capture){
+        json savedLang=lang;
+        const Str savedLanguage=language;
+        auto use=[&](const Str& code){language=code;lang=locales.at(code);};
+        if(state.value("chapters",json::array()).size()!=20)
+            throw std::runtime_error("Chapter list size");
+        if(state["chapters"][0].value("chapter",-1)!=0 || state["chapters"][19].value("chapter",-1)!=19)
+            throw std::runtime_error("Chapter indices");
+        use("en-US");
+        if(chapterName(0)!="Prologue" || chapterName(1)!="Chapter 1" || chapterName(19)!="Chapter 19" ||
+           chapterEntry(0,false,false,false)!="Prologue     locked" ||
+           chapterEntry(1,true,false,false)!="Chapter 1     snapshot missing" ||
+           chapterEntry(19,true,true,true)!="Chapter 19     replaying" ||
+           replayBanner(0)!="Replaying the prologue" || replayBanner(1)!="Replaying chapter 1")
+            throw std::runtime_error("Chapter labels en-US");
+        use("pt-BR");
+        if(chapterName(0)!="Prólogo" || chapterName(1)!="Capítulo 1" || chapterName(19)!="Capítulo 19" ||
+           chapterEntry(0,false,false,false)!="Prólogo     bloqueado" ||
+           chapterEntry(1,true,false,false)!="Capítulo 1     snapshot ausente" ||
+           chapterEntry(19,true,true,true)!="Capítulo 19     rejogando" ||
+           replayBanner(0)!="Rejogando o prólogo" || replayBanner(1)!="Rejogando capítulo 1")
+            throw std::runtime_error("Chapter labels pt-BR");
+        if(capture){
+            json savedState=state;
+            const Str savedPage=page;
+            state["chapters"]=json::array();
+            for(int i=0;i<20;i++)
+                state["chapters"].push_back({{"chapter",i},{"unlocked",i==0||i==1||i==19},
+                                             {"snapshot",i==0||i==1||i==19}});
+            state["replay"]=0;
+            state["hasCampaign"]=true;
+            page="chapters";
+            lastPage.clear();
+            menu();
+            auto* surface=SDL_RenderReadPixels(renderer,nullptr);
+            if(!surface)throw std::runtime_error(SDL_GetError());
+            std::error_code ec;
+            fs::create_directories("generated",ec);
+            SDL_SaveBMP(surface,"generated/ui-chapters-pt-BR.bmp");
+            SDL_DestroySurface(surface);
+            state=savedState;
+            page=savedPage;
+            lastPage.clear();
+        }
+        lang=savedLang;
+        language=savedLanguage;
+        std::cout<<"PASS chapter list with Prologue and localized labels\n";
+    }
     void verifyPad(bool returning=false){
         SDL_VirtualJoystickDesc desc;
         SDL_INIT_INTERFACE(&desc);
@@ -898,6 +961,7 @@ struct App {
                viewWidth(4,2520,1080)!=560 || viewWidth(4,400,900)!=320)
                 throw std::runtime_error("Adaptive aspect");
             verifyPad();
+            verifyChapterUi(true);
             if(state.value("ptCount",0)>0){
                 Str previous=state.value("portuguese",false)?"pt-BR":state["english"].get<bool>()?"en":"ja";
                 if(!command("edition","pt-BR")||!state.value("portuguese",false)||!state["english"].get<bool>())

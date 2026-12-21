@@ -136,5 +136,15 @@
   "musicOptional": "This section is optional: the game works normally without it.",
   "musicRetry": "Extract music from the original disc",
   "musicRetryDone": "Music extracted.",
-  "musicBadTrack": "Track unavailable."
+  "musicBadTrack": "Track unavailable.",
+  "chapters": "Chapters",
+  "prologue": "Prologue",
+  "chapterLabel": "Chapter %d",
+  "locked": "locked",
+  "snapshotMissing": "snapshot missing",
+  "replaying": "replaying",
+  "replayPrologue": "Replaying the prologue",
+  "replayChapter": "Replaying chapter %d",
+  "resumeCampaign": "Resume main campaign",
+  "campaignNote": "Your main campaign remains in the automatic and manual save slots."
 }

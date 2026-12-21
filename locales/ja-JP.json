@@ -71,5 +71,15 @@
   "encounterRate": "ランダムエンカウント率",
   "encounterHint": "0%でランダムエンカウントが無効になります。イベント戦闘は発生します。",
   "xp15": "1.5x",
-  "xp25": "2.5x"
+  "xp25": "2.5x",
+  "chapters": "チャプター",
+  "prologue": "プロローグ",
+  "chapterLabel": "チャプター %d",
+  "locked": "ロック中",
+  "snapshotMissing": "スナップショットなし",
+  "replaying": "再生中",
+  "replayPrologue": "プロローグを再生中",
+  "replayChapter": "チャプター %d を再生中",
+  "resumeCampaign": "メインキャンペーンを再開",
+  "campaignNote": "メインキャンペーンは自動・手動セーブスロットに残っています。"
 }

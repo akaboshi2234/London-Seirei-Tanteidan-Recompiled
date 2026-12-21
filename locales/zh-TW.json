@@ -71,5 +71,15 @@
   "encounterRate": "隨機遇敵率",
   "encounterHint": "設為 0% 可關閉隨機遇敵。劇情戰鬥不受影響。",
   "xp15": "1.5x",
-  "xp25": "2.5x"
+  "xp25": "2.5x",
+  "chapters": "章節",
+  "prologue": "序章",
+  "chapterLabel": "第 %d 章",
+  "locked": "未解鎖",
+  "snapshotMissing": "缺少快照",
+  "replaying": "重玩中",
+  "replayPrologue": "正在重玩序章",
+  "replayChapter": "正在重玩第 %d 章",
+  "resumeCampaign": "繼續主線戰役",
+  "campaignNote": "主線戰役仍保存在自動與手動存檔槽中。"
 }

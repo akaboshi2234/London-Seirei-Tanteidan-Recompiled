@@ -71,5 +71,15 @@
   "encounterRate": "随机遇敌率",
   "encounterHint": "设为 0% 可关闭随机遇敌。剧情战斗不受影响。",
   "xp15": "1.5x",
-  "xp25": "2.5x"
+  "xp25": "2.5x",
+  "chapters": "章节",
+  "prologue": "序章",
+  "chapterLabel": "第 %d 章",
+  "locked": "未解锁",
+  "snapshotMissing": "缺少快照",
+  "replaying": "重玩中",
+  "replayPrologue": "正在重玩序章",
+  "replayChapter": "正在重玩第 %d 章",
+  "resumeCampaign": "继续主线战役",
+  "campaignNote": "主线战役仍保存在自动和手动存档槽中。"
 }

@@ -136,5 +136,15 @@
   "musicOptional": "Esta seção é opcional: o jogo continua funcionando normalmente sem ela.",
   "musicRetry": "Extrair músicas da cópia original",
   "musicRetryDone": "Músicas extraídas.",
-  "musicBadTrack": "Faixa indisponível."
+  "musicBadTrack": "Faixa indisponível.",
+  "chapters": "Capítulos",
+  "prologue": "Prólogo",
+  "chapterLabel": "Capítulo %d",
+  "locked": "bloqueado",
+  "snapshotMissing": "snapshot ausente",
+  "replaying": "rejogando",
+  "replayPrologue": "Rejogando o prólogo",
+  "replayChapter": "Rejogando capítulo %d",
+  "resumeCampaign": "Retomar campanha principal",
+  "campaignNote": "Sua campanha principal continua nos espaços de salvamento automático e manual."
 }

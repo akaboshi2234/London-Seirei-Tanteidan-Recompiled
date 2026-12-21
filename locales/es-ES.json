@@ -71,5 +71,15 @@
   "encounterRate": "Encuentros aleatorios",
   "encounterHint": "El 0% desactiva los encuentros aleatorios. Se mantienen las batallas de la historia.",
   "xp15": "1,5x",
-  "xp25": "2,5x"
+  "xp25": "2,5x",
+  "chapters": "Capítulos",
+  "prologue": "Prólogo",
+  "chapterLabel": "Capítulo %d",
+  "locked": "bloqueado",
+  "snapshotMissing": "snapshot ausente",
+  "replaying": "reproduciendo",
+  "replayPrologue": "Reproduciendo el prólogo",
+  "replayChapter": "Reproduciendo el capítulo %d",
+  "resumeCampaign": "Retomar campaña principal",
+  "campaignNote": "Tu campaña principal sigue en las ranuras de guardado automático y manual."
 }

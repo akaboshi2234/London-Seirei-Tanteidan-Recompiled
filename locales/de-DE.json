@@ -71,5 +71,15 @@
   "encounterRate": "Zufallskämpfe",
   "encounterHint": "0% deaktiviert Zufallskämpfe. Kämpfe der Handlung bleiben aktiv.",
   "xp15": "1,5x",
-  "xp25": "2,5x"
+  "xp25": "2,5x",
+  "chapters": "Kapitel",
+  "prologue": "Prolog",
+  "chapterLabel": "Kapitel %d",
+  "locked": "gesperrt",
+  "snapshotMissing": "Snapshot fehlt",
+  "replaying": "Wiedergabe",
+  "replayPrologue": "Prolog wird wiedergegeben",
+  "replayChapter": "Kapitel %d wird wiedergegeben",
+  "resumeCampaign": "Hauptkampagne fortsetzen",
+  "campaignNote": "Deine Hauptkampagne bleibt in den automatischen und manuellen Speicherplätzen."
 }

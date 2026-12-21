@@ -71,5 +71,15 @@
   "encounterRate": "Rencontres aléatoires",
   "encounterHint": "0% désactive les rencontres aléatoires. Les combats du scénario sont conservés.",
   "xp15": "1,5x",
-  "xp25": "2,5x"
+  "xp25": "2,5x",
+  "chapters": "Chapitres",
+  "prologue": "Prologue",
+  "chapterLabel": "Chapitre %d",
+  "locked": "verrouillé",
+  "snapshotMissing": "instantané manquant",
+  "replaying": "relecture",
+  "replayPrologue": "Relecture du prologue",
+  "replayChapter": "Relecture du chapitre %d",
+  "resumeCampaign": "Reprendre la campagne principale",
+  "campaignNote": "Votre campagne principale reste dans les emplacements de sauvegarde automatique et manuelle."
 }
