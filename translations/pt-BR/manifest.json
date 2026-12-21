@@ -19,5 +19,6 @@
     "ligatures": "codec/ligatures.json",
     "widths": "codec/widths_134f20.json",
     "max_line_width_px": 280
-  }
+  },
+  "menus": "menus.json"
 }

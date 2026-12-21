@@ -1,0 +1,743 @@
+{
+"schema": "london-ptbr-menu-v1",
+"entries": [
+{
+"id": "5e970fa408b8b3c8",
+"off": 2756,
+"en_raw_hex": "0b4e6ffc8e6df1137a2e",
+"pt_raw_hex": "0b4e656e68756d206974656d2e",
+"ptbr": "\u000bNenhum item.",
+"slot": 24,
+"range": false
+},
+{
+"id": "58143eb2d1ca2d36",
+"off": 7104,
+"en_raw_hex": "0d57828620108f1399100d13a2676f3f",
+"pt_raw_hex": "0d50617261206f6e6465207661693f",
+"ptbr": "\nPara onde vai?",
+"slot": 24,
+"range": false
+},
+{
+"id": "6665577dbfe0245a",
+"off": 7128,
+"en_raw_hex": "12a5da0d0e",
+"pt_raw_hex": "506f6e746f73206174756169730d0e",
+"ptbr": "Pontos atuais\n0",
+"slot": 28,
+"range": false
+},
+{
+"id": "3c8e19c823542ee7",
+"off": 13548,
+"en_raw_hex": "44886120cdd3902e",
+"pt_raw_hex": "50617274696461206361727265676164612e",
+"ptbr": "Partida carregada.",
+"slot": 24,
+"range": false
+},
+{
+"id": "7f16715d283bbac9",
+"off": 13572,
+"en_raw_hex": "448861fd619f642e",
+"pt_raw_hex": "506172746964612073616c76612e",
+"ptbr": "Partida salva.",
+"slot": 24,
+"range": false
+},
+{
+"id": "179d03d150128f0d",
+"off": 13596,
+"en_raw_hex": "44886120a29e8e642e",
+"pt_raw_hex": "5061727469646120617061676164612e",
+"ptbr": "Partida apagada.",
+"slot": 24,
+"range": false
+},
+{
+"id": "408a4b59128f858f",
+"off": 13620,
+"en_raw_hex": "4dd28df64394f3b36e27f2aefcd98b93697a902e",
+"pt_raw_hex": "46616c686120616f20666f726d61746172206f2063617274056f2e",
+"ptbr": "Falha ao formatar o cartão.",
+"slot": 40,
+"range": true
+},
+{
+"id": "60a679eaf8172f8c",
+"off": 13660,
+"en_raw_hex": "4dd28df64394f38392e6ab7a902e",
+"pt_raw_hex": "43617274056f20666f726d617461646f2e",
+"ptbr": "Cartão formatado.",
+"slot": 32,
+"range": true
+},
+{
+"id": "1ae17945f195f698",
+"off": 13692,
+"en_raw_hex": "4dd28df64394f384a5722e",
+"pt_raw_hex": "4572726f206e6f2063617274056f2e",
+"ptbr": "Erro no cartão.",
+"slot": 24,
+"range": true
+},
+{
+"id": "2cf18c1e07c91d23",
+"off": 13716,
+"en_raw_hex": "4ec2201116ffcd636bf11396204dd28df64394642e",
+"pt_raw_hex": "53656d2065737061166f206c69767265206e6f2063617274056f2e",
+"ptbr": "Sem espaço livre no cartão.",
+"slot": 48,
+"range": true
+},
+{
+"id": "74ce8c82c4e038ce",
+"off": 13764,
+"en_raw_hex": "4e6f20106013c781f04dd28df64394642e",
+"pt_raw_hex": "4f2063617274056f20657374182076617a696f2e",
+"ptbr": "O cartão está vazio.",
+"slot": 36,
+"range": true
+},
+{
+"id": "f7e219b417fccec1",
+"off": 13800,
+"en_raw_hex": "4dd28df64394f38610ba642e",
+"pt_raw_hex": "43617274056f2074726f6361646f2e",
+"ptbr": "Cartão trocado.",
+"slot": 32,
+"range": true
+},
+{
+"id": "91bb39158eee0b7a",
+"off": 13832,
+"en_raw_hex": "4dd28df64394f391fe8d7275708e642e",
+"pt_raw_hex": "43617274056f20636f72726f6d7069646f2e",
+"ptbr": "Cartão corrompido.",
+"slot": 32,
+"range": true
+},
+{
+"id": "8e9b065f89a3210d",
+"off": 13864,
+"en_raw_hex": "4e6f204dd28df64394f3a28ebf902e",
+"pt_raw_hex": "496e73697261206f2063617274056f2e",
+"ptbr": "Insira o cartão.",
+"slot": 28,
+"range": true
+},
+{
+"id": "8c36021322553f7c",
+"off": 13892,
+"en_raw_hex": "41861399e2861399100e0d96fd619f13ad10353f0d0c20084e6f0d0c2008598c",
+"pt_raw_hex": "446573656a612073616c766172206f206a6f676f3f0d0c20084e056f0d0c200853696d",
+"ptbr": "Deseja salvar o jogo?\nNão\nSim",
+"slot": 64,
+"range": true
+},
+{
+"id": "7fc534f94af111e1",
+"off": 13956,
+"en_raw_hex": "448861fd61ea9820107b902e0d12821399100d13a2c4f610bb3f0d0c20084e6f0d0c2008598c",
+"pt_raw_hex": "46616c686120616f2073616c7661722e0d54656e7461722073616c766172206465206e6f766f3f0d0c20084e056f0d0c200853696d",
+"ptbr": "Falha ao salvar.\nTentar salvar de novo?\nNão\nSim",
+"slot": 80,
+"range": true
+},
+{
+"id": "223141bff804164e",
+"off": 14036,
+"en_raw_hex": "548220106013aba0727275708e642e0d12821399100d13a2a29e8efc743f0d0c20084e6f0d0c2008598c",
+"pt_raw_hex": "4461646f7320636f72726f6d7069646f732e0d417061676172206f73206461646f733f0d0c20084e056f0d0c200853696d",
+"ptbr": "Dados corrompidos.\nApagar os dados?\nNão\nSim",
+"slot": 76,
+"range": true
+},
+{
+"id": "2d9d3ab44a603fa6",
+"off": 14112,
+"en_raw_hex": "4dd28df64394f3bef28392e6ab7a902e0d12821399100d13a2c4f610bb3f0d0c20084e6f0d0c2008598c",
+"pt_raw_hex": "46616c686120616f20666f726d61746172206f2063617274056f2e0d54656e746172206465206e6f766f3f0d0c20084e056f0d0c200853696d",
+"ptbr": "Falha ao formatar o cartão.\nTentar de novo?\nNão\nSim",
+"slot": 88,
+"range": true
+},
+{
+"id": "b1ab70e5c2633834",
+"off": 14200,
+"en_raw_hex": "4dd28df64394f3bef28392e6ab7a902e0d12821399100d13a28392e6ab7af0923f0d0c20084e6f0d0c2008598c",
+"pt_raw_hex": "43617274056f206e056f20666f726d617461646f2e0d466f726d617461722061676f72613f0d0c20084e056f0d0c200853696d",
+"ptbr": "Cartão não formatado.\nFormatar agora?\nNão\nSim",
+"slot": 88,
+"range": true
+},
+{
+"id": "8cfa531ac761e839",
+"off": 14304,
+"en_raw_hex": "57a8d6f431202009",
+"pt_raw_hex": "41726d612031202009",
+"ptbr": "Arma 1  \t",
+"slot": 12,
+"range": false
+},
+{
+"id": "6f4169e137cedd0b",
+"off": 14316,
+"en_raw_hex": "57a8d6f432202008",
+"pt_raw_hex": "41726d612032202008",
+"ptbr": "Arma 2  \b",
+"slot": 12,
+"range": false
+},
+{
+"id": "871c9fdfbd1935ba",
+"off": 14328,
+"en_raw_hex": "57a8d6f433202008",
+"pt_raw_hex": "41726d612033202008",
+"ptbr": "Arma 3  \b",
+"slot": 12,
+"range": false
+},
+{
+"id": "af5858aa89e04d17",
+"off": 14340,
+"en_raw_hex": "48a8f3090808",
+"pt_raw_hex": "4361622e2020090808",
+"ptbr": "Cab.  \t\b\b",
+"slot": 12,
+"range": false
+},
+{
+"id": "9e8cb9c42dd7d08f",
+"off": 14352,
+"en_raw_hex": "426f64f6090808",
+"pt_raw_hex": "436f72706f090808",
+"ptbr": "Corpo\t\b\b",
+"slot": 12,
+"range": false
+},
+{
+"id": "494fe7c494e7d3f5",
+"off": 14364,
+"en_raw_hex": "46d0f2090808",
+"pt_raw_hex": "426f746173090808",
+"ptbr": "Botas\t\b\b",
+"slot": 12,
+"range": false
+},
+{
+"id": "51a26d3c111b76e4",
+"off": 14376,
+"en_raw_hex": "4163aac98df609",
+"pt_raw_hex": "41636573732e09",
+"ptbr": "Acess.\t",
+"slot": 12,
+"range": false
+},
+{
+"id": "d49830d596ac0ea1",
+"off": 14388,
+"en_raw_hex": "53c48967810d10010d53bb900d100289aa0d4c75636b0d439ca9ce0d",
+"pt_raw_hex": "466f722e0d5669672e0d56656c2e0d5361622e0d536f7274650d436f722e0d",
+"ptbr": "For.\nVig.\nVel.\nSab.\nSorte\nCor.\n",
+"slot": 36,
+"range": false
+},
+{
+"id": "9eb34aba4cbf0cb6",
+"off": 14424,
+"en_raw_hex": "4174b5636b20310d4174b5636b20320d4174b5636b20330d416363b2c1f6310d416363b2c1f6320d416363b2c1f6330d44656689aa0d45769b9d6e0d53bb900d",
+"pt_raw_hex": "41746171756520310d41746171756520320d41746171756520330d4d69726120310d4d69726120320d4d69726120330d4465666573610d457371756976610d56656c6f632e0d",
+"ptbr": "Ataque 1\nAtaque 2\nAtaque 3\nMira 1\nMira 2\nMira 3\nDefesa\nEsquiva\nVeloc.\n",
+"slot": 88,
+"range": false
+},
+{
+"id": "79c6bef668580c98",
+"off": 14512,
+"en_raw_hex": "3a06554e8daf6c204174b5636b730d0d068557a8d66e0d",
+"pt_raw_hex": "3a06554174617175657320636f6d756e730d0d068541726d610d",
+"ptbr": ":UAtaques comuns\n\nArma\n",
+"slot": 56,
+"range": false
+},
+{
+"id": "6edc7789d4e6afde",
+"off": 14568,
+"en_raw_hex": "3a065a53bbe99320531049730d0d068557a8d66e06c553500d",
+"pt_raw_hex": "3a065a476f6c706573206573706563696169730d0d068541726d6106c553500d",
+"ptbr": ":ZGolpes especiais\n\nArmaSP\n",
+"slot": 56,
+"range": false
+},
+{
+"id": "21864245b7712c3a",
+"off": 14624,
+"en_raw_hex": "3a065620127a204d6167a60d0d06804174c46962c86506c553500d",
+"pt_raw_hex": "3a0656204d61676961206573706972697475616c0d0d0680456c656d656e746f06c553500d",
+"ptbr": ":V Magia espiritual\n\nElementoSP\n",
+"slot": 56,
+"range": false
+},
+{
+"id": "28355175c1d4be61",
+"off": 14680,
+"en_raw_hex": "06884594810d",
+"pt_raw_hex": "068854657272610d",
+"ptbr": "Terra\n",
+"slot": 12,
+"range": false
+},
+{
+"id": "ca53259f7bfc721d",
+"off": 14694,
+"en_raw_hex": "5788840d",
+"pt_raw_hex": "2a6775610d",
+"ptbr": "Água\n",
+"slot": 10,
+"range": true
+},
+{
+"id": "db4d37bf9357df17",
+"off": 14704,
+"en_raw_hex": "068846e1650d",
+"pt_raw_hex": "0688466f676f0d",
+"ptbr": "Fogo\n",
+"slot": 12,
+"range": false
+},
+{
+"id": "eddf7b1328d54301",
+"off": 14716,
+"en_raw_hex": "06885783640d",
+"pt_raw_hex": "068856656e746f0d",
+"ptbr": "Vento\n",
+"slot": 12,
+"range": false
+},
+{
+"id": "3e3c46581dfb5207",
+"off": 14728,
+"en_raw_hex": "068848d4790d",
+"pt_raw_hex": "06884c757a0d",
+"ptbr": "Luz\n",
+"slot": 12,
+"range": false
+},
+{
+"id": "60113ef71de40138",
+"off": 14740,
+"en_raw_hex": "068845ea6c0d",
+"pt_raw_hex": "06885472657661730d",
+"ptbr": "Trevas\n",
+"slot": 12,
+"range": false
+},
+{
+"id": "16e9ea4ff4fb4dc8",
+"off": 14808,
+"en_raw_hex": "0d147910f51399b3f4657175697021",
+"pt_raw_hex": "0d4e6164612070617261206571756970617221",
+"ptbr": "\nNada para equipar!",
+"slot": 36,
+"range": false
+},
+{
+"id": "ab2d11cc3ed64e96",
+"off": 14868,
+"en_raw_hex": "44a570fc743f",
+"pt_raw_hex": "4465736361727461723f",
+"ptbr": "Descartar?",
+"slot": 12,
+"range": false
+},
+{
+"id": "83c07956bd2c8cb6",
+"off": 14880,
+"en_raw_hex": "0d0d44a57020200d48619f2020",
+"pt_raw_hex": "0d0d4465736361727461720d54656e686f",
+"ptbr": "\n\nDescartar\nTenho",
+"slot": 28,
+"range": false
+},
+{
+"id": "2b672a578708489e",
+"off": 14932,
+"en_raw_hex": "57c36c13996275f6923f",
+"pt_raw_hex": "436f6d70726172206d65736d6f3f",
+"ptbr": "Comprar mesmo?",
+"slot": 20,
+"range": false
+},
+{
+"id": "9d74f3c3f7c24c23",
+"off": 14952,
+"en_raw_hex": "0d0920204275790d092020517592",
+"pt_raw_hex": "0d092020436f6d707261720d09202043616e63656c6172",
+"ptbr": "\n\t  Comprar\n\t  Cancelar",
+"slot": 28,
+"range": false
+},
+{
+"id": "85de14b95670bc23",
+"off": 14980,
+"en_raw_hex": "57c36c139999adfc743f",
+"pt_raw_hex": "56656e646572206d65736d6f3f",
+"ptbr": "Vender mesmo?",
+"slot": 20,
+"range": false
+},
+{
+"id": "6fdea0e003c6b198",
+"off": 15000,
+"en_raw_hex": "0d09202053b46c0d092020517592",
+"pt_raw_hex": "0d09202056656e6465720d09202043616e63656c6172",
+"ptbr": "\n\t  Vender\n\t  Cancelar",
+"slot": 28,
+"range": false
+},
+{
+"id": "2363b9800abd0aa9",
+"off": 15028,
+"en_raw_hex": "4385ff75f6be20db862e",
+"pt_raw_hex": "4e056f20641821",
+"ptbr": "Não dá!",
+"slot": 12,
+"range": true
+},
+{
+"id": "b3863a9bfc65953e",
+"off": 15040,
+"en_raw_hex": "0d0d4275f6200d48619f20200d54c293",
+"pt_raw_hex": "0d0d436f6d707261720d54656e686f0d546f74616c",
+"ptbr": "\n\nComprar\nTenho\nTotal",
+"slot": 32,
+"range": false
+},
+{
+"id": "63f8cec682d76151",
+"off": 15072,
+"en_raw_hex": "0d0d53b46c20200d48619f20200d54c293",
+"pt_raw_hex": "0d0d56656e6465720d54656e686f0d546f74616c",
+"ptbr": "\n\nVender\nTenho\nTotal",
+"slot": 32,
+"range": false
+},
+{
+"id": "afc881ea3cefc6d4",
+"off": 15104,
+"en_raw_hex": "4e6f206571756970a197fa76dfb6629e21",
+"pt_raw_hex": "4e6164612070617261206571756970617221",
+"ptbr": "Nada para equipar!",
+"slot": 32,
+"range": false
+},
+{
+"id": "192bfe65ee0bbd20",
+"off": 531296,
+"en_raw_hex": "57a3ac2013aa20108f1399100d13a211fe3f",
+"pt_raw_hex": "5175616c206d697373056f20616365697461723f",
+"ptbr": "Qual missão aceitar?",
+"slot": 24,
+"range": true
+},
+{
+"id": "551bc4350d0f646f",
+"off": 531320,
+"en_raw_hex": "41861399e286fa629cf28191fba73f0d0c084163aa70740d0c08517592",
+"pt_raw_hex": "4163656974617220657374652070656469646f3f0d0c08416365697461720d0c0852656375736172",
+"ptbr": "Aceitar este pedido?\nAceitar\nRecusar",
+"slot": 48,
+"range": false
+},
+{
+"id": "6fc121adc28179c7",
+"off": 531368,
+"en_raw_hex": "57a3acfad5a69e20108f1399100d13a286d33f0d49f2138d20243520bbf587652e",
+"pt_raw_hex": "4c6572207175616c206e6f74196369613f0d43757374612035206c696272617320636164612e",
+"ptbr": "Ler qual notícia?\nCusta 5 libras cada.",
+"slot": 56,
+"range": true
+},
+{
+"id": "a362eaef48278185",
+"off": 531424,
+"en_raw_hex": "7e12802054dd8c7e0d",
+"pt_raw_hex": "412047617a6574610d",
+"ptbr": "A Gazeta\n",
+"slot": 12,
+"range": false
+},
+{
+"id": "a178c11471cfcaf4",
+"off": 531436,
+"en_raw_hex": "1352209a9f2011162010d421",
+"pt_raw_hex": "46616c74612064696e686569726f21",
+"ptbr": "Falta dinheiro!",
+"slot": 20,
+"range": false
+},
+{
+"id": "54865f461f3a268f",
+"off": 531456,
+"en_raw_hex": "4312a72044e4b084730d57a3acfba720108f1399100d13a210543f",
+"pt_raw_hex": "50726f63757261646f730d5175616c20666963686120636f6e73756c7461723f",
+"ptbr": "Procurados\nQual ficha consultar?",
+"slot": 40,
+"range": false
+},
+{
+"id": "0caabb75b5caec45",
+"off": 531496,
+"en_raw_hex": "0c084578eb85889d6e0d0c085684def44387c4d4205265779464730d0c08457810f22013980d0c084ec2a398",
+"pt_raw_hex": "0c084f75766972206578706c69636116056f0d0c085265636f6d70656e736120706f72207072616761730d0c0854726f63617220706f6e746f730d0c0853616972",
+"ptbr": "Ouvir explicação\nRecompensa por pragas\nTrocar pontos\nSair",
+"slot": 88,
+"range": true
+},
+{
+"id": "a32c0db39fec561d",
+"off": 531584,
+"en_raw_hex": "50a5aa9013a181f00d127d3f",
+"pt_raw_hex": "54726f63617220706f6e746f733f",
+"ptbr": "Trocar pontos?",
+"slot": 16,
+"range": false
+},
+{
+"id": "b8b6a8a97a9790ce",
+"off": 531600,
+"en_raw_hex": "0c08598c0d0c084e6f",
+"pt_raw_hex": "0c0853696d0d0c084e056f",
+"ptbr": "Sim\nNão",
+"slot": 24,
+"range": true
+},
+{
+"id": "f9e7662bb5100a7a",
+"off": 531624,
+"en_raw_hex": "438527f2ae20127d642e",
+"pt_raw_hex": "4e056f20706f64652074726f6361722e",
+"ptbr": "Não pode trocar.",
+"slot": 18,
+"range": true
+},
+{
+"id": "7c4b114c9332413a",
+"off": 533276,
+"en_raw_hex": "06b50e20489ccb20",
+"pt_raw_hex": "06b50e206820",
+"ptbr": "0 h ",
+"slot": 12,
+"range": false
+},
+{
+"id": "e5aad2893dd70f94",
+"off": 533288,
+"en_raw_hex": "4dd28df64394f39120bef2a28ebf902e",
+"pt_raw_hex": "496e73697261206f2063617274056f206465206d656d1a7269612e",
+"ptbr": "Insira o cartão de memória.",
+"slot": 36,
+"range": true
+},
+{
+"id": "6dded1d584715e0c",
+"off": 533388,
+"en_raw_hex": "051d52bc101bf6498e6d730d200d",
+"pt_raw_hex": "051d4974656e7320637572617469766f730d200d",
+"ptbr": "\u0005\u001dItens curativos\n \n",
+"slot": 24,
+"range": false
+},
+{
+"id": "f740f410fa0d2b05",
+"off": 533412,
+"en_raw_hex": "05244288749e20498e6d730d200d",
+"pt_raw_hex": "05244974656e73206465206174617175650d200d",
+"ptbr": "\u0005Itens de ataque\n \n",
+"slot": 24,
+"range": false
+},
+{
+"id": "44a07c45fc14dfb7",
+"off": 533436,
+"en_raw_hex": "0521537570d6d520498e6d730d200d",
+"pt_raw_hex": "05214974656e732064652061706f696f0d200d",
+"ptbr": "\u0005!Itens de apoio\n \n",
+"slot": 24,
+"range": false
+},
+{
+"id": "d361461b7b99d7f3",
+"off": 533460,
+"en_raw_hex": "052a4571756970a1970d0d",
+"pt_raw_hex": "052a4571756970616d656e746f0d0d",
+"ptbr": "\u0005Equipamento\n\n",
+"slot": 24,
+"range": false
+},
+{
+"id": "a1f0b8a25808b907",
+"off": 533484,
+"en_raw_hex": "05224d91aaad85659c730d0d",
+"pt_raw_hex": "05224f7574726f730d0d",
+"ptbr": "\u0005\"Outros\n\n",
+"slot": 24,
+"range": false
+},
+{
+"id": "bc66bdfca84c1de0",
+"off": 533508,
+"en_raw_hex": "53619f20448861",
+"pt_raw_hex": "53616c766172206a6f676f",
+"ptbr": "Salvar jogo",
+"slot": 16,
+"range": false
+},
+{
+"id": "20697bd08c1c1081",
+"off": 533524,
+"en_raw_hex": "431081f04571756970a197",
+"pt_raw_hex": "45717569706172",
+"ptbr": "Equipar",
+"slot": 16,
+"range": false
+},
+{
+"id": "3439d094a69d2428",
+"off": 533540,
+"en_raw_hex": "56cf772053b5ed73",
+"pt_raw_hex": "56657220737461747573",
+"ptbr": "Ver status",
+"slot": 16,
+"range": false
+},
+{
+"id": "1fc3e795c2e8c489",
+"off": 533556,
+"en_raw_hex": "559920498e6d73",
+"pt_raw_hex": "55736172206974656e73",
+"ptbr": "Usar itens",
+"slot": 16,
+"range": false
+},
+{
+"id": "f43066b14ccf3670",
+"off": 533572,
+"en_raw_hex": "57a8d6f431",
+"pt_raw_hex": "41726d612031",
+"ptbr": "Arma 1",
+"slot": 8,
+"range": false
+},
+{
+"id": "9c4a21982ac1d516",
+"off": 533580,
+"en_raw_hex": "57a8d6f432",
+"pt_raw_hex": "41726d612032",
+"ptbr": "Arma 2",
+"slot": 8,
+"range": false
+},
+{
+"id": "4db2363a1b7ff1ba",
+"off": 533588,
+"en_raw_hex": "57a8d6f433",
+"pt_raw_hex": "41726d612033",
+"ptbr": "Arma 3",
+"slot": 8,
+"range": false
+},
+{
+"id": "7646a7cf127dc49e",
+"off": 533596,
+"en_raw_hex": "48a864",
+"pt_raw_hex": "436162651661",
+"ptbr": "Cabeça",
+"slot": 8,
+"range": true
+},
+{
+"id": "6ccaa6415b5ee449",
+"off": 533604,
+"en_raw_hex": "426f6479",
+"pt_raw_hex": "436f72706f",
+"ptbr": "Corpo",
+"slot": 8,
+"range": false
+},
+{
+"id": "d3b486e99fcbe2c5",
+"off": 533612,
+"en_raw_hex": "46d074",
+"pt_raw_hex": "500673",
+"ptbr": "Pés",
+"slot": 8,
+"range": true
+},
+{
+"id": "008cf93caf04fd1d",
+"off": 533620,
+"en_raw_hex": "4163aac98d79",
+"pt_raw_hex": "41636573732e",
+"ptbr": "Acess.",
+"slot": 8,
+"range": false
+},
+{
+"id": "e1d6af60d28d7975",
+"off": 533628,
+"en_raw_hex": "1493fd619f13ad10352010c113ad127c2e",
+"pt_raw_hex": "4e056f20706f64652073616c766172206e6f2070721a6c6f676f2e",
+"ptbr": "Não pode salvar no prólogo.",
+"slot": 28,
+"range": true
+},
+{
+"id": "61a9a07b1f3c0334",
+"off": 533656,
+"en_raw_hex": "0c0843878b6e75f0080d0c0853b5d5",
+"pt_raw_hex": "0c08436f6e74696e7561720d0c084e6f766f206a6f676f",
+"ptbr": "Continuar\nNovo jogo",
+"slot": 53,
+"range": false
+},
+{
+"id": "71f6f87b9114c662",
+"off": 634452,
+"en_raw_hex": "4e8765",
+"pt_raw_hex": "4e656e68756d",
+"ptbr": "Nenhum",
+"slot": 8,
+"range": false
+},
+{
+"id": "1c08b3fbd089f4d3",
+"off": 634460,
+"en_raw_hex": "4cd3",
+"pt_raw_hex": "4761726f746f",
+"ptbr": "Garoto",
+"slot": 8,
+"range": false
+},
+{
+"id": "7f71c874815a2c63",
+"off": 634468,
+"en_raw_hex": "4d8865",
+"pt_raw_hex": "416c6961646f",
+"ptbr": "Aliado",
+"slot": 8,
+"range": false
+},
+{
+"id": "6c8c8c4e0f8232b7",
+"off": 634796,
+"en_raw_hex": "4ec220c090",
+"pt_raw_hex": "53656d2075736f",
+"ptbr": "Sem uso",
+"slot": 8,
+"range": false
+}
+]
+}

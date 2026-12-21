@@ -30,9 +30,8 @@ The pt-BR translation is delivered as an external package under `translations/pt
 - Symbols `@ # $ % & * + = < > [ ] ^ _ ` { | } ~` are reserved as accent codes; do not use them
   literally in translations. The 8 accent codes on parser-special bytes (`0x05 0x06 0x16`-`0x1B`)
   rely on the runtime hooks in `src/runtime/cpu/program.cpp`.
-- Records whose English text contains the `0x0F` player-name token (`en_has_name` in
-  `work/dialogue.jsonl`) need the dynamic-name entry format; they are currently skipped
-  (8 of the first 157 lines).
+- Regular dialogue with the `0x0F` player-name token is still skipped. Script UI uses
+  `dynamic_name` templates with `{name}` and checks width with eight W characters.
 - Each line must fit `max_line_width_px` (280 px) using the width table at FNT offset 0x1100
   (`codec/widths_134f20.json`); the builder checks it.
 
@@ -42,7 +41,12 @@ Requires the build directories from `docs/LINUX.md` (`build-linux/private/genera
 
 1. `python3 tools/extract_dialogue.py` – scans the JP ISO and the English ISO from the build
    output, pairs dialogue records exactly like `englishCaptionKeys()` in `host.cpp`, and writes
-   `work/dialogue.jsonl` (8061 unique records: `id`, `jp`, `en_raw`, `en_has_name`, `files`).
+   `work/dialogue.jsonl` (8061 ordinary records) and `work/script_ui.jsonl` (other A2 modes
+   and `/s` choices, including file offsets). Separate files keep batch numbering stable.
+   The opening is **A2 mode 04**, starting at `S/00.@0x2008`, not plain ASCII. Cabal
+   dictionary tokens can contain control-like bytes. Edit `tools/script_ui.pt-BR.json`
+   by JP hash, with one line per option after the prompt. The builder restores the
+   original `0C` cursor/indent prefixes and rejects contradictory shared EN blocks.
 2. Translate batches. Put `{ "<id or unique id prefix>": "<pt-BR text>" }` in a JSON file under
    `work/incoming/` and merge with
    `python3 tools/add_batch.py work/incoming/<file>.json [--replace]`.
@@ -68,11 +72,33 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 
 ## Status
 
-- 157 of 8061 dialogue records translated (S/00. complete, S/01. first 100 lines).
-- 149 of the 157 are in the runtime package; 8 are dynamic player-name lines (skipped).
-- Prologue narration boxes ("London, the 19th century…") are not 0xA2 dialogue records and are
-  not covered by this package; they still need their own text source.
-- `--verify` reports 157/157 keys matched on disc and mapped to English; package loads cleanly.
+- The local starter package has 157 regular translations, 159 supplemental script
+  keys (including choices and opening narration), 70 location/prompt records
+  from `tools/locations.pt-BR.json`, and 444 A2 mode 2/3 chapter event lines in
+  `tools/script_ui.pt-BR.json` (603 script UI keys total: 592 runtime blocks).
+  Shared English blocks reduce the runtime count; one translation is mandatory
+  per shared `(size, en_bytes)` group ("Pois é..." / "Hã?" cover both variants).
+  Keep the autonomous clone's dialogue batches separate. Three single-glyph
+  records (mode 2, JP payload shorter than 4 bytes: ☆/パ/ぷ) stay untranslated
+  because the extractor drops n<4, and S/09@0x3c35e / S/14@0x4a118 are second
+  English variants of ids whose JP lines are already in the table. Ending
+  credits (45 mode-4 records, 19 inventory ids) belong to the images/scenes task.
+- `tools/menus.pt-BR.json` supplies 82 resident UI strings, separate from dialogue.
+  The menu builder compares Japanese slot bounds and English bytes. The runtime
+  checks the source and terminator before writing. Bytes 05/06 plus a coordinate
+  must not be treated as accents: e.g. start the Água replacement two bytes into
+  the row, at 0x3966. The equipment list concatenates labels in a scratch buffer;
+  use short ASCII labels there, not the parser-special bytes for ç or é.
+- `--verify` checks JP/EN pairing. `tools/dev/test_script_ui.cpp` additionally checks
+  the English S/00 script in disposable RAM, including choices and player names,
+  and stages every static package entry to confirm real in-place replacement
+  (807/807, zero padding + 00 0A trailer preserved).
+- Build `tools/dev/probe_ui.cpp` like the script test. Use SDL dummy drivers and
+  `LONDON_TEST_ROOT` pointing to a private test directory. For a disposable field
+  save in `probe-slot`, run `PROBE_LOAD=1 ./probe_ui 240 30 stats '5:4:10,25:4:8000,45:4:20,130:4:20'`.
+  Replace 8000 by 2000 for gear, 4000 for save, or 1000 for inventory. Check the
+  320x240 RGB frames after transitions. A RAM match is not a visual sign-off:
+  later shops, tutorials, map variants and graphic labels need separate inspection.
 - Refresh the launcher percentage after changing translations: run the private inventory
   (`tools/dev/visible_text.py`, see `docs/PTBR-COVERAGE.md`) and then
   `python3 -B tools/publish_coverage.py`, which rewrites `translations/pt-BR/coverage.json`.

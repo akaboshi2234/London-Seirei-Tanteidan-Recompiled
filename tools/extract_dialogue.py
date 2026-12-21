@@ -53,6 +53,9 @@ def main():
     jf, ji = load(os.path.join(GEN, "..", "original.iso"), os.path.join(GEN, "disc.json"))
     ef, ei = load(os.path.join(GEN, "english", "disc.iso"), os.path.join(GEN, "english", "disc.json"))
     recs = {}
+    # Keep autonomous dialogue batch indices stable. Script UI includes
+    # control bytes and short labels rejected by the dialogue heuristics.
+    ui = {}
     dup_conflicts = 0
     for name, entry in jf.items():
         if not name.startswith("S/") or name not in ef or ef[name] != entry:
@@ -69,7 +72,8 @@ def main():
             i = a.find(b"\xa2", i)
             if i < 0 or i + 12 > size:
                 break
-            if a[i+1] > 1:
+            mode = a[i+1]
+            if mode > 4:
                 i += 1
                 continue
             n = WORD(a, i+4) & 0xFFFF
@@ -79,6 +83,21 @@ def main():
                 continue
             jp = a[i+10:i+10+n]
             en = b[i+10:i+10+n]
+            if mode >= 2 or b'/s' in jp:
+                try:
+                    text = jp.decode('cp932').replace('\r\n', '\n')
+                except UnicodeDecodeError:
+                    i += 1
+                    continue
+                raw = en.rstrip(b'\0')
+                if raw and b'\0' not in raw and b'\0' not in jp:
+                    rid = hashlib.sha256(jp).hexdigest()
+                    key = (rid, raw)
+                    record = ui.setdefault(key, dict(id=rid, files=[], mode=mode, jp=text,
+                        jp_raw=jp.hex(), en_raw=en.hex(), en_has_name='/n' in text and 15 in raw))
+                    record['files'].append(f'{name}@{i:#x}')
+                i += 1
+                continue
             t = jp_clean(jp)
             e = en_plausible(en)
             if t is not None and e is not None:
@@ -97,6 +116,10 @@ def main():
             i += 1
     out = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "work")
     os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, 'script_ui.jsonl'), 'w', encoding='utf-8') as f:
+        for r in ui.values():
+            print(json.dumps(r, ensure_ascii=False), file=f)
+    print('script UI pairs:', len(ui))
     with open(os.path.join(out, "dialogue.jsonl"), "w", encoding="utf-8") as f:
         for r in recs.values():
             f.write(json.dumps(r, ensure_ascii=False) + "\n")

@@ -4,7 +4,7 @@ from work/dialogue.jsonl + work/translations/*.json.
 
 The package validations mirror loadPtPackage()/patchEnglishDialogue() in host.cpp.
 """
-import glob, json, os, struct, sys
+import glob, json, os, re, struct, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK = os.path.join(ROOT, "work")
@@ -158,12 +158,196 @@ def build_glyph_pack(widths):
     return {"schema": "london-ptbr-glyph-pack-v1", "glyphs": glyphs}
 
 
+def load_menu_exes():
+    jf = json.load(open(os.path.join(GEN, "disc.json")))["files"]
+    ef = json.load(open(os.path.join(GEN, "english", "disc.json")))["files"]
+
+    def load(files, path):
+        lba, size = files["SEIRE.EXE"]
+        with open(path, "rb") as f:
+            f.seek(lba * 2048)
+            return f.read(size)
+
+    return (load(jf, os.path.join(GEN, "..", "original.iso")),
+            load(ef, os.path.join(GEN, "english", "disc.iso")))
+
+
+# A few EXE tables place a pointer list directly before the text; the text
+# starts after it. Offsets are relative to the file offset key in the source.
+MENU_TEXT_START = {0x8234c: 64}
+
+
+def next_nonzero(data, pos):
+    while pos < len(data) and data[pos] == 0:
+        pos += 1
+    return pos
+
+
+def build_menus(widths):
+    import hashlib
+    src_path = os.path.join(ROOT, "tools", "menus.pt-BR.json")
+    if not os.path.exists(src_path):
+        return {"schema": "london-ptbr-menu-v1", "entries": []}
+    src = json.load(open(src_path, encoding="utf-8"))
+    jp, en = load_menu_exes()
+    entries = []
+    for key, text in src.items():
+        if key.startswith("_") or not text:
+            continue
+        if not key.startswith("exe@"):
+            raise ValueError("Bad menu key " + key)
+        off = int(key[4:], 16)
+        start = off + MENU_TEXT_START.get(off, 0)
+        z = en.find(b"\x00", start)
+        if z < 0:
+            raise ValueError("Unterminated menu string " + key)
+        en_raw = en[start:z]
+        if not en_raw:
+            raise ValueError("Empty English menu string " + key)
+        zj = jp.find(b"\x00", start)
+        if zj < 0:
+            raise ValueError("Unterminated Japanese string " + key)
+        slot = next_nonzero(jp, zj + 1) - start
+        if slot <= len(en_raw):
+            raise ValueError("Menu slot smaller than English text: " + key)
+        prefix = b""
+        for line in en_raw.split(b"\r"):
+            if line.startswith(b"\x0c"):
+                prefix = re.match(rb"\x0c[\x08\x09 ]*", line).group(0)
+                break
+        out = bytearray()
+        accented = False
+        i = 0
+        while i < len(text):
+            if text.startswith("{s}", i):
+                out += prefix
+                i += 3
+                continue
+            if text.startswith("{d}", i):
+                out.append(0x0E)
+                i += 3
+                continue
+            if text.startswith("{x", i):
+                j = text.find("}", i)
+                out.append(int(text[i + 2:j], 16))
+                i = j + 1
+                continue
+            if text[i] == "{":
+                raise ValueError("Unknown placeholder in " + key)
+            ch = text[i]
+            i += 1
+            if ch == "\r":
+                out.append(0x0D)
+                continue
+            if ch == "\n":
+                out.append(0x0A)
+                continue
+            cp = ord(ch)
+            if cp == 0x2026:
+                out += b"..."
+                continue
+            if cp < 0x20:
+                out.append(cp)
+                continue
+            if cp < 0x80:
+                if cp in RESERVED_PRINTABLE:
+                    raise ValueError("Reserved layout char %r in menu %s; use {x%02x}" % (ch, key, cp))
+                out.append(cp)
+                continue
+            code = ACCENT_BY_CP.get(cp)
+            if code is None:
+                raise ValueError("Unmapped char %r in menu %s" % (ch, key))
+            out.append(code)
+            accented = True
+        data = bytes(out)
+        if len(data) + 1 > slot:
+            raise ValueError("Menu %s overflows slot: %d+1 > %d (%r)" % (key, len(data), slot, text))
+        if b"\x00" in data:
+            raise ValueError("NUL in menu text " + key)
+        plain = text.replace("{s}", "").replace("{d}", "0")
+        plain = re.sub(r"\{x[0-9a-fA-F]{2}\}", "", plain)
+        for line in plain.replace("\r", "\n").split("\n"):
+            vis = "".join(c for c in line if ord(c) >= 0x20)
+            if not vis:
+                continue
+            w = text_width(vis, widths)
+            if w > MAX_LINE_PX:
+                raise ValueError("Menu %s line too wide (%d px): %r" % (key, w, line))
+        entries.append({
+            "id": hashlib.sha256(en_raw).hexdigest()[:16],
+            "off": start,
+            "en_raw_hex": en_raw.hex(),
+            "pt_raw_hex": data.hex(),
+            "ptbr": plain.replace("\r", "\n"),
+            "slot": slot,
+            "range": accented,
+        })
+    if len(entries) != len([k for k, v in src.items() if not k.startswith("_") and v]):
+        raise ValueError("Menu entries lost")
+    print("menus:", len(entries), "strings,", sum(1 for e in entries if e["range"]), "accent ranges")
+    return {"schema": "london-ptbr-menu-v1", "entries": entries}
+
+
+def append_script_ui(entries, lines, widths):
+    with open(os.path.join(ROOT, 'tools', 'script_ui.pt-BR.json'), encoding='utf-8') as f:
+        translations = json.load(f)
+    seen = {}
+    with open(os.path.join(WORK, 'script_ui.jsonl'), encoding='utf-8') as f:
+        for rec in map(json.loads, f):
+            rid = rec['id']
+            if rid not in translations:
+                continue
+            pt = normalize(translations[rid])
+            en = bytes.fromhex(rec['en_raw']).rstrip(b'\0')
+            size = len(bytes.fromhex(rec['jp_raw']))
+            # A byte after a Cabal dictionary lead is data, not a control.
+            tokens = re.sub(rb'[\x10-\x15].', b'?', en, flags=re.S)
+            prefixes = re.findall(rb'(?m)^\x0c[\x08 ]+', tokens)
+            parts = pt.split('\n')
+            if len(prefixes) != rec['jp'].count('/s') or len(parts) < len(prefixes):
+                raise ValueError('Unexpected choice layout: ' + rid)
+            for i, prefix in enumerate(prefixes, -len(prefixes)):
+                parts[i] = prefix.decode('ascii') + parts[i]
+            text = '\n'.join(parts)
+            if tokens.count(b'\x0f') != text.count('{name}') or text.count('{name}') > 1:
+                raise ValueError('Player name mismatch: ' + rid)
+            enc, why = encode(text.replace('{name}', '\x0f'))
+            if not enc or len(enc) >= size or text_width(text.replace('{name}', 'WWWWWWWW'), widths) > MAX_LINE_PX:
+                raise ValueError(f'Invalid script UI {rid}: {why} {pt!r}')
+            lines[rid] = pt.replace('{name}', 'o menino')
+            if (size, en) in seen:
+                if seen[size, en] != text:
+                    raise ValueError('Conflicting English block: ' + rid)
+                continue
+            seen[size, en] = text
+            entry = dict(id=rid, block_size=size, ptbr=text, context=rec['files'][0])
+            if '{name}' in text:
+                entry.update(status='dynamic_name', en_raw_template_hex=en.hex(),
+                             en_template='', fallback_pt=lines[rid])
+            else:
+                entry['en_raw_hex'] = en.hex()
+            entries.append(entry)
+    if translations.keys() - lines.keys():
+        raise ValueError('Script UI missing from extraction')
+    print('script UI:', len(translations), 'translations,', len(seen), 'runtime blocks')
+
+
 def main():
     fnt = load_fnt_en()
     widths = list(fnt[0x1100:0x11E0])
     assert len(widths) == 224
     recs = load_records()
     trans = load_translations()
+    # Map labels use ordinary A2 records. Keep reviewed labels independent of
+    # the autonomous dialogue batches and never change their ordering on disk.
+    with open(os.path.join(ROOT, 'tools', 'locations.pt-BR.json'), encoding='utf-8') as f:
+        places = json.load(f)
+    for rid, label in places.items():
+        r = recs[rid]
+        data, why = encode(label)
+        if not data or len(data) >= len(bytes.fromhex(r['jp_raw'])) or r['en_has_name'] or text_width(label, widths) > MAX_LINE_PX:
+            raise ValueError('Invalid location label: ' + rid + ' ' + str(why))
+    trans.update(places)
     print("records=%d translations=%d" % (len(recs), len(trans)))
     unknown = [k for k in trans if k not in recs]
     if unknown:
@@ -207,6 +391,7 @@ def main():
         entries.append({"id": rid, "en_raw_hex": en.hex(), "ptbr": pt, "block_size": block_size})
         stats["ok"] += 1
     print("package entries:", stats)
+    append_script_ui(entries, lines, widths)
 
     os.makedirs(os.path.join(OUT, "codec"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "chapters"), exist_ok=True)
@@ -230,6 +415,10 @@ def main():
                   "ligatures": "codec/ligatures.json", "widths": "codec/widths_134f20.json",
                   "max_line_width_px": MAX_LINE_PX},
     }
+    menus = build_menus(widths)
+    if menus["entries"]:
+        manifest["menus"] = "menus.json"
+        json.dump(menus, open(os.path.join(OUT, "menus.json"), "w"), ensure_ascii=False, indent=0)
     json.dump(manifest, open(os.path.join(OUT, "manifest.json"), "w"), ensure_ascii=False, indent=2)
     json.dump(lines, open(os.path.join(OUT, "lines.json"), "w"), ensure_ascii=False, indent=0, sort_keys=True)
     print("lines.json entries:", len(lines), "glyphs:", len(glyph_doc["glyphs"]),

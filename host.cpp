@@ -118,6 +118,7 @@ struct Module{
     void (*ptbrConfigureCodes)(const B*,const B*)=nullptr;
     void (*ptbrConfigureRanges)(const U*,const U*,int)=nullptr;
     void (*ptbrConfigureGlyphs)(const U*,const unsigned short*,int)=nullptr;
+    int (*ptbrTakeMisses)(U*,B*,int)=nullptr;
     S exe;
     J files;
     std::ifstream disc;
@@ -160,6 +161,7 @@ struct Module{
         ptbrConfigureCodes=(decltype(ptbrConfigureCodes))SDL_LoadFunction(obj,"ptbr_configure_codes");
         ptbrConfigureRanges=(decltype(ptbrConfigureRanges))SDL_LoadFunction(obj,"ptbr_configure_ranges");
         ptbrConfigureGlyphs=(decltype(ptbrConfigureGlyphs))SDL_LoadFunction(obj,"ptbr_configure_glyphs");
+        ptbrTakeMisses=(decltype(ptbrTakeMisses))SDL_LoadFunction(obj,"ptbr_take_misses");
         execute=(decltype(execute))SDL_LoadFunction(obj,"execute");
         require(audio&&rgb&&execute,"Missing runtime exports");
         takeEvents=(decltype(takeEvents))SDL_LoadFunction(obj,"take_game_events");
@@ -316,6 +318,14 @@ struct PtDynamicEntry {
     S ptTemplate; // pre-wrapped PT bytes using 0x0F as the runtime name token
     int blockSize=0;
 };
+struct PtMenuEntry {
+    S id;
+    U off=0;            // file offset of the English string in SEIRE.EXE
+    std::vector<B> raw; // English bytes of the resident UI string (no NUL)
+    S pt;               // encoded pt-BR bytes written over it
+    int slot=0;         // available bytes including the NUL terminator
+    bool range=false;   // contains accent codes that need a registered range
+};
 struct PtPackage {
     bool loaded=false;
     J manifest=J::object();
@@ -329,7 +339,8 @@ struct PtPackage {
     std::vector<unsigned> baseWidths; // optional fallback from widths_134f20.json
     std::vector<PtStaticEntry> staticEntries;
     std::vector<PtDynamicEntry> dynamicEntries;
-    int menuEntries=0,itemEntries=0,battleEntries=0;
+    std::vector<PtMenuEntry> menus;
+    int itemEntries=0,battleEntries=0;
 };
 static PtPackage ptPkg;
 static J ptLines=J::object();
@@ -798,7 +809,46 @@ static void loadPtPackage(const fs::path& dir){
         require(doc.contains("entries")&&doc["entries"].is_array(),S("Variant entries: ")+key);
         return int(doc["entries"].size());
     };
-    pkg.menuEntries=loadVariant("menus","london-ptbr-menu-v1");
+    if(m.contains("menus")){
+        J doc=readJson(safe(m["menus"].get<S>()));
+        require(doc.value("schema",S{})==S("london-ptbr-menu-v1"),"Variant schema: menus");
+        require(doc.contains("entries")&&doc["entries"].is_array(),"Variant entries: menus");
+        for(const auto& e:doc["entries"]){
+            PtMenuEntry me;
+            me.id=e.at("id").get<S>();
+            require(!me.id.empty(),"Menu id");
+            me.off=e.at("off").get<U>();
+            require(me.off>=0x800,"Menu file offset: "+me.id);
+            require(ptHexDecode(e.at("en_raw_hex").get<S>(),me.raw),"Bad menu raw hex: "+me.id);
+            require(!me.raw.empty(),"Empty menu pattern: "+me.id);
+            {
+                std::vector<B> dec;
+                require(ptHexDecode(e.at("pt_raw_hex").get<S>(),dec),"Bad menu pt hex: "+me.id);
+                me.pt.assign(dec.begin(),dec.end());
+            }
+            me.slot=e.at("slot").get<int>();
+            me.range=e.value("range",false);
+            require(me.slot>int(me.raw.size())&&me.slot<=2048,"Menu slot size: "+me.id);
+            require(!me.pt.empty()&&int(me.pt.size())+1<=me.slot,"Menu entry overflows slot: "+me.id);
+            size_t cursor=0;
+            for(size_t pos=0;pos<me.pt.size();++pos){
+                B b=me.pt[pos];
+                // Unaccented menu strings use 05/06 + a pixel coordinate.
+                // The argument is not a dictionary token; preserve it exactly.
+                if(!me.range&&(b==5||b==6)){
+                    while(cursor<me.raw.size()&&me.raw[cursor]!=b)++cursor;
+                    require(cursor+1<me.raw.size()&&pos+1<me.pt.size()&&
+                            me.raw[cursor+1]==B(me.pt[pos+1]),"Menu column: "+me.id);
+                    cursor+=2;
+                    ++pos;
+                    continue;
+                }
+                require(b!=0xDA,"Excluded token 0xDA in menu "+me.id);
+                require(b<0x81||pkg.ligatures.count(b),"Undefined high token in menu "+me.id);
+            }
+            pkg.menus.push_back(std::move(me));
+        }
+    }
     pkg.itemEntries=loadVariant("items","london-ptbr-item-v1");
     pkg.battleEntries=loadVariant("battles","london-ptbr-battle-v1");
     pkg.loaded=true;
@@ -848,6 +898,7 @@ struct Game{
     bool fresh=true;
     int lastChapter=-1, pendingChapterStart=-1, lastMapId=-1;
     bool armed=false, inBattle=false, pendingArea=false, pendingBattle=false;
+    bool ptMenusPatched=false;
     // pt-BR runtime patching is incremental: scan RAM only after a disc read,
     // load or rewind may have introduced new script/dialogue blocks.
     bool ptDirty=true;
@@ -929,6 +980,7 @@ struct Game{
             memcpy(cpu.at(0x133e20),font.data(),33824);
             refreshView=true;
             english=requested;
+            ptMenusPatched=false;
             data=std::move(next);
         }
         if(!english)for(U i=0;i<n;i++)
@@ -1007,6 +1059,7 @@ struct Game{
     void resetTracking(){
         fresh=false;lastChapter=-1;pendingChapterStart=-1;lastMapId=-1;
         armed=false;inBattle=false;pendingArea=false;pendingBattle=false;
+        ptMenusPatched=false;
         ptDirty=true;ptActiveSig=0;
     }
     int modeValue()const{return int(word(cpu.ram+0xaa85c));}
@@ -1268,13 +1321,13 @@ static S captionFor(const Game& current){
 // Runtime text patching: accented glyph pack (from translations/pt-BR/codec),
 // static blocks (manifest chapters) and the dynamic player-name builder.
 // ---------------------------------------------------------------------------
-struct PtPatchedRange{size_t addr=0,size=0;S pt;};
+struct PtPatchedRange{size_t addr=0,size=0;S pt;bool menu=false;};
+struct PtExtraAccent{U addr=0;B byte=0;};
 static std::vector<PtPatchedRange> ptPatchedRanges;
-static bool ptRangesDirty=true;
-static void ptRegisterPatchedRange(size_t addr,size_t size,const S& pt){
-    ptRangesDirty=true;
-    for(auto& r:ptPatchedRanges)if(r.addr==addr){r.size=size;r.pt=pt;return;}
-    ptPatchedRanges.push_back({addr,size,pt});
+static std::vector<PtExtraAccent> ptExtraAccents;
+static void ptRegisterPatchedRange(size_t addr,size_t size,const S& pt,bool menu=false){
+    for(auto& r:ptPatchedRanges)if(r.addr==addr){r.size=size;r.pt=pt;r.menu=menu;return;}
+    ptPatchedRanges.push_back({addr,size,pt,menu});
 }
 static void ptConfigureRuntimeCodes(Game& g){
     if(!g.english)return;
@@ -1316,41 +1369,94 @@ static void patchPtFont(Game& g){
 static void ptSyncPatchedRanges(Game& g){
     if(!g.english)return;
     auto& ram=g.cpu.ram;
-    // Keep only ranges whose patched bytes are still live in RAM, compacting
-    // in place instead of copying them into a fresh vector every frame.
+    // Resolve accent bytes the renderer saw outside any registered range:
+    // guest windows copy resident UI strings and dialogue into their own
+    // buffers, so the same translation can live at several RAM addresses.
+    // Validate the surrounding bytes against an active package string and
+    // register a one-byte range for the copy.
+    auto& mod0=module(true);
+    if(mod0.ptbrTakeMisses&&ptPkg.loaded){
+        U missAddr[64]; B missByte[64];
+        int misses=mod0.ptbrTakeMisses(missAddr,missByte,64);
+        for(int i=0;i<misses;i++){
+            U a=missAddr[i]&0x1fffff; B c=missByte[i];
+            if(ram[a]!=c)continue;
+            bool matched=false;
+            for(const auto& r:ptPatchedRanges){
+                if(r.addr<10||r.addr+r.size>0x200000||r.pt.empty()||r.pt.size()>r.size)continue;
+                if(r.menu){
+                    if(memcmp(ram+r.addr,r.pt.data(),r.pt.size())!=0)continue;
+                    if(ram[r.addr+r.pt.size()]!=0)continue;
+                }else{
+                    size_t h=r.addr-10;
+                    if(ram[h]!=0xa2)continue;
+                    U size=word(ram+h+4)&0xffff;
+                    if(size!=r.size)continue;
+                    if(memcmp(ram+r.addr,r.pt.data(),r.pt.size())!=0)continue;
+                    if(ram[r.addr+r.pt.size()]!=0)continue;
+                }
+                for(size_t pos=0;pos<r.pt.size();pos++){
+                    if((B)r.pt[pos]!=c)continue;
+                    size_t left=std::min<size_t>(pos,6);
+                    size_t right=std::min<size_t>(r.pt.size()-pos-1,6);
+                    if(left+right<2&&r.pt.size()>1)continue;
+                    if(a<left||a+right>=0x200000)continue;
+                    if(memcmp(ram+a-left,r.pt.data()+pos-left,left+right+1)==0){matched=true;break;}
+                }
+                if(matched)break;
+            }
+            if(matched){
+                bool exists=false;
+                for(const auto& e:ptExtraAccents)if(e.addr==a){exists=true;break;}
+                if(!exists&&ptExtraAccents.size()<512)ptExtraAccents.push_back({a,c});
+            }
+        }
+    }
+    for(size_t i=0;i<ptExtraAccents.size();){
+        const auto& e=ptExtraAccents[i];
+        if(e.addr>=0x200000||ram[e.addr]!=e.byte){ptExtraAccents[i]=ptExtraAccents.back();ptExtraAccents.pop_back();}
+        else i++;
+    }
     size_t kept=0;
     for(size_t i=0;i<ptPatchedRanges.size();i++){
         auto& r=ptPatchedRanges[i];
         bool ok=r.addr>=10&&r.addr+r.size<=0x200000&&!r.pt.empty()&&r.pt.size()<=r.size;
         if(ok){
-            size_t h=r.addr-10;
-            ok=ram[h]==0xa2;
-            if(ok){U size=word(ram+h+4)&0xffff;ok=size==r.size;}
-            if(ok)ok=memcmp(ram+r.addr,r.pt.data(),r.pt.size())==0&&ram[r.addr+r.pt.size()]==0;
+            if(r.menu){
+                // Resident UI strings are not A2 records: keep the range only while
+                // the patched bytes (and their NUL) are still in place.
+                ok=memcmp(ram+r.addr,r.pt.data(),r.pt.size())==0&&ram[r.addr+r.pt.size()]==0;
+            }else{
+                size_t h=r.addr-10;
+                ok=ram[h]==0xa2;
+                if(ok){U size=word(ram+h+4)&0xffff;ok=size==r.size;}
+                if(ok)ok=memcmp(ram+r.addr,r.pt.data(),r.pt.size())==0&&ram[r.addr+r.pt.size()]==0;
+            }
         }
         if(!ok)continue;
         if(kept!=i)ptPatchedRanges[kept]=std::move(r);
         kept++;
     }
-    bool changed=kept!=ptPatchedRanges.size();
     ptPatchedRanges.resize(kept);
-    if(changed)ptRangesDirty=true;
-    // Push the range table to the module only when the set actually changed;
-    // the vectors are reused so steady-state frames do not allocate.
-    auto& mod=module(true);
-    static Module* rangeModule=nullptr;
-    if(!ptRangesDirty&&rangeModule==&mod)return;
     static std::vector<U> starts,lens;
     starts.clear();lens.clear();
-    starts.reserve(ptPatchedRanges.size());
-    lens.reserve(ptPatchedRanges.size());
+    starts.reserve(ptPatchedRanges.size()+ptExtraAccents.size());
+    lens.reserve(ptPatchedRanges.size()+ptExtraAccents.size());
     for(const auto& r:ptPatchedRanges){
         starts.push_back(U(r.addr&0x1fffff));
         lens.push_back(U(r.size));
     }
-    if(mod.ptbrConfigureRanges)mod.ptbrConfigureRanges(starts.data(),lens.data(),int(starts.size()));
-    rangeModule=&mod;
-    ptRangesDirty=false;
+    for(const auto& e:ptExtraAccents){
+        starts.push_back(e.addr&0x1fffff);
+        lens.push_back(1);
+    }
+    auto& mod=module(true);
+    static Module* rangeModule=nullptr;
+    static std::vector<U> configuredStarts,configuredLens;
+    if(rangeModule!=&mod||configuredStarts!=starts||configuredLens!=lens){
+        if(mod.ptbrConfigureRanges)mod.ptbrConfigureRanges(starts.data(),lens.data(),int(starts.size()));
+        configuredStarts=starts;configuredLens=lens;rangeModule=&mod;
+    }
 }
 struct PtDialogueBlock{bool valid=false;size_t header=0,text=0,size=0;};
 static PtDialogueBlock ptActiveDialogueBlock(const Game& g){
@@ -1390,6 +1496,29 @@ static bool ptBuildDynamicActiveBlock(Game& g){
     ptRegisterPatchedRange(blk.text,blk.size,outData);
     if(usedFb)SDL_Log("pt-BR dynamic '%s' fell back to no-name text",match->id.c_str());
     return true;
+}
+static void patchMenuStrings(Game& g){
+    // Resident UI strings (menus, save/load prompts, shop confirmations, help
+    // labels) live in the loaded SEIRE.EXE image at a fixed file offset. The
+    // package records the exact offset and English bytes; the original Japanese
+    // slot bounds how far a replacement may extend.
+    if(!ptPkg.loaded||!g.english||ptPkg.menus.empty())return;
+    auto& ram=g.cpu.ram;
+    const auto& exe=module(true).exe;
+    size_t exeEnd=exe.size()>2048?exe.size()-2048:0;
+    for(const auto& e:ptPkg.menus){
+        const auto& pat=e.raw;
+        size_t len=pat.size();
+        if(len==0||e.pt.empty()||int(e.pt.size())+1>e.slot||e.off<0x800)continue;
+        size_t ramAt=0x10000+size_t(e.off-0x800);
+        if(e.off-0x800+len>=exeEnd||ramAt+e.slot>0x200000)continue;
+        // A restored Portuguese snapshot already has the replacement bytes,
+        // but its renderer still needs the accent range registered again.
+        if(memcmp(ram+ramAt,pat.data(),len)==0&&ram[ramAt+len]==0){
+            memcpy(ram+ramAt,e.pt.c_str(),e.pt.size()+1);
+        }else if(memcmp(ram+ramAt,e.pt.c_str(),e.pt.size()+1)!=0)continue;
+        if(e.range)ptRegisterPatchedRange(ramAt,e.slot,e.pt,true);
+    }
 }
 // Scan the whole RAM for untranslated English script blocks. Only needed when
 // a disc read, load or rewind may have brought new script data in; running it
@@ -1508,6 +1637,11 @@ static bool patchEnglishDialogue(Game& g){
     if(!ptPkg.loaded)return false;
     patchPtFont(g);
     bool any=false;
+    if(g.english&&!g.ptMenusPatched){
+        patchMenuStrings(g);
+        g.ptMenusPatched=true;
+        any=!ptPkg.menus.empty();
+    }
     if(g.ptDirty){
         g.ptDirty=false;
         if(ptScanEnglishBlocks(g))any=true;
@@ -2071,7 +2205,7 @@ static void setup(){
     for(int i=0;i<4&&!fs::exists(local);i++)local=local.parent_path().parent_path()/local.filename();
     loadPortuguese();
     ptPatchedRanges.clear();
-    ptRangesDirty=true;
+    ptExtraAccents.clear();
     auto choice=fs::exists(root/"game-language.txt")?readFile(root/"game-language.txt",16):S{};
     int count=0;
     auto locales=SDL_GetPreferredLocales(&count);
@@ -2134,6 +2268,21 @@ static void testPortuguese(){
             " missing from disc; needs investigation")<<"\n";
         require(named,"Unexpected missing pt-BR dialogue record");
     }
+}
+static void testMenuStrings(){
+    if(ptPkg.menus.empty())return;
+    auto& exe=module(true).exe;
+    size_t exeEnd=exe.size()>2048?exe.size()-2048:0;
+    size_t ok=0;
+    for(const auto& e:ptPkg.menus){
+        size_t off=e.off-0x800;
+        require(off+e.raw.size()<=exeEnd&&off+e.slot<=exeEnd,"Menu offset in module: "+e.id);
+        require(!memcmp(exe.data()+0x800+off,e.raw.data(),e.raw.size()),"Menu English source changed: "+e.id);
+        require(exe[0x800+off+e.raw.size()]==0,"Menu English terminator: "+e.id);
+        require(int(e.pt.size())+1<=e.slot,"Menu slot: "+e.id);
+        ok++;
+    }
+    std::cout<<"pt-BR menu strings in English module: "<<ok<<"/"<<ptPkg.menus.size()<<"\n";
 }
 // Exercises the optional music library: real format classification, local
 // extraction, cache recovery, live synthesis and the dispatch ops the launcher
@@ -2447,7 +2596,7 @@ int main(int argc,char** argv){
         if(option=="--verify"){
 
 
-            testPortuguese();testMusic();testRun(false);testRun(true);return 0;
+            testMenuStrings();testPortuguese();testMusic();testRun(false);testRun(true);return 0;
         }
         int result=launch(dispatch,direct?2:int(smoke));
         if(importing.valid())importing.get();

@@ -7,6 +7,7 @@
 #include <vector>
 #include <cstring>
 #include <algorithm>
+#include <string>
 // Launcher settings live outside the serialized PS1 machine.
 static unsigned xpBonus=0, encounterMode=0;
 static bool debugSurvival=false;
@@ -60,8 +61,64 @@ EXPORT void ptbr_configure_ranges(const uint32_t* starts,const uint32_t* lens,in
     for(int i=0;i<count;i++){ptbrRangeStart[i]=starts[i]&0x1fffffu;ptbrRangeLen[i]=lens[i];}
     ptbrRangeCount=count;
 }
+// Accent bytes seen outside a registered range: likely a guest copy of a
+// translated string in a window/sprite buffer. The native host validates the
+// surrounding bytes against the active package strings and registers a tiny
+// range for the copy. Polled once per frame; addresses are deduplicated.
+static uint32_t ptbrMissAddr[64]{};
+static uint8_t ptbrMissByte[64]{};
+static int ptbrMissCount=0;
+static inline void ptbrNoteMiss(uint32_t addr,unsigned c){
+    if(c>255u||!ptbrCodeGlyph[c&255u])return;
+    unsigned a=addr&0x1fffffu;
+    for(int i=0;i<ptbrMissCount;i++)if(ptbrMissAddr[i]==a)return;
+    if(ptbrMissCount<64){ptbrMissAddr[ptbrMissCount]=a;ptbrMissByte[ptbrMissCount]=uint8_t(c);ptbrMissCount++;}
+}
+EXPORT int ptbr_take_misses(uint32_t* addrs,uint8_t* bytes,int cap){
+    int n=ptbrMissCount<cap?ptbrMissCount:cap;
+    for(int i=0;i<n;i++){addrs[i]=ptbrMissAddr[i];bytes[i]=ptbrMissByte[i];}
+    ptbrMissCount=0;
+    return n;
+}
+// Cabal constructs the result at +66, before the two window handles at
+// +228/+232. Translate after formatting, not in the 80-byte stack scratch
+// or the short EXE literals. Keep the original name, digits and skill bytes.
+static uint32_t battleStart=0,battleLength=0;
+static void translateBattleResult(uint8_t* ram,uint32_t addr){
+    battleLength=0;
+    constexpr size_t capacity=228-66;
+    addr&=0x1fffff;
+    if(addr>0x200000-capacity)return;
+    auto text=reinterpret_cast<char*>(ram+addr);
+    auto end=static_cast<char*>(std::memchr(text,0,capacity));
+    if(!end)return;
+    std::string msg(text,end);
+    // Accent bytes correspond to tools/build_package.py (ó, í).
+    if(msg=="V\xa6\x96ry!")msg="Vit\x1aria!";
+    else {
+        constexpr char earned[]="\xa8r\xa7\xf3";
+        constexpr char level[]=" \x11\x31\x90 \x11\x03 ";
+        constexpr char stronger[]="\" g\xc2\xfd\xc4\x87\xcer!\r";
+        auto pos=msg.find(earned);
+        if(pos!=std::string::npos){
+            if(pos>=2&&msg.compare(pos-2,2," \r")==0){pos-=2;msg.erase(pos,2);}
+            msg.replace(pos,sizeof(earned)-1," ganhou ");
+        }else if((pos=msg.find(level))!=std::string::npos){
+            msg.replace(pos,sizeof(level)-1," chegou ao n\x19vel ");
+            while((pos=msg.find(stronger,pos))!=std::string::npos)
+                msg.replace(pos,sizeof(stronger)-1,"\" ficou mais forte!\r");
+            // CR permits wrapping inside a skill name. Force a fresh line.
+            for(size_t i=1;i<msg.size();++i)
+                if(msg[i-1]=='\r'&&msg[i]=='"')msg[i-1]='\n';
+        }else return;
+    }
+    if(msg.size()>=capacity)return;
+    std::memcpy(text,msg.c_str(),msg.size()+1);
+    battleStart=addr;battleLength=uint32_t(msg.size());
+}
 static inline bool ptbrInRange(uint32_t addr){
     uint32_t a=addr&0x1fffffu;
+    if(a-battleStart<battleLength)return true;
     for(int i=0;i<ptbrRangeCount;i++)
         if(a>=ptbrRangeStart[i] && a-ptbrRangeStart[i]<ptbrRangeLen[i])return true;
     return false;
@@ -305,6 +362,10 @@ struct Machine {
         r[0]=0;
         while(budget--){
             if(ptbrHooksActive){
+                if(pc==0x80021eb4u)translateBattleResult(ram,r[16]);
+                // The sprite pass measures the text again on subsequent frames.
+                if(pc==0x80039510u&&r[4]<20&&battleLength&&
+                   (read(0xd7688+24*r[4],4)&0x1fffff)==battleStart)battleLength=0;
                 // 1) Parser-special bytes used as accent codes are treated as
                 // normal glyph bytes ONLY inside translated text ranges.
                 const int hm=ptbrHookMask();
@@ -317,27 +378,37 @@ struct Machine {
                        (c==0x05||c==0x06||(c>=0x16&&c<=0x1b))){
                         pc=0x13b3c8u; next=0x13b3ccu; continue;
                     }
+                    if(!ptbrInRange(r[16])&&ptbrCodeGlyph[c]&&
+                       (c==0x05||c==0x06||(c>=0x16&&c<=0x1b)))ptbrNoteMiss(r[16],c);
                 }else if((hm&2)&&pc==0x13b064u){
                     // 2) Shared overlay char-width probe (renderer and sprite/display
                     // callers share this PC): inside a registered PT text range an
                     // accent byte contributes its base-letter width. Jump via t1 so
                     // each caller keeps its own stack frame/return path.
+                    unsigned c=ram[r[16]&0x1fffffu];
                     if(ptbrInRange(r[16])){
-                        unsigned c=ram[r[16]&0x1fffffu];
                         if(ptbrCodeGlyph[c]&&ptbrCodeWidth[c]){
-                            r[17]+=ptbrCodeWidth[c];
+                            unsigned width=ptbrCodeWidth[c];
+                            if((r[16]&0x1fffffu)-battleStart<battleLength){
+                                if(c==0x19)width=4;
+                                if(c==0x1a||c=='@'||c=='#')width=7;
+                            }
+                            r[17]+=width;
                             unsigned target=r[9];
                             pc=target; next=target+4u; continue;
                         }
-                    }
+                    }else if(ptbrCodeGlyph[c])ptbrNoteMiss(r[16],c);
                 }else if((hm&4)&&pc==0x80039278u){
                     // 3) Glyph lookup result: accent char -> virtual glyph slot.
+                    unsigned c=ram[r[16]&0x1fffffu];
                     if(ptbrInRange(r[16])){
-                        unsigned c=ram[r[16]&0x1fffffu];
                         int g=ptbrAccentIndex(c);
                         ptbrCurrentGlyph=g;
                         if(g>=0 && g<ptbrGlyphCount)r[2]=ptbrGlyphSlots[g];
-                    }else ptbrCurrentGlyph=-1;
+                    }else{
+                        ptbrCurrentGlyph=-1;
+                        if(ptbrCodeGlyph[c])ptbrNoteMiss(r[16],c);
+                    }
                 }else if((hm&8)&&pc==0x8003932cu && ptbrCurrentGlyph>=0){
                     // 4) Glyph row fetch: emit pack row bits (inverted: 0=ink).
                     unsigned row=r[8]&15u;
