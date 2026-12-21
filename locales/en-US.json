@@ -182,5 +182,13 @@
   "replayPrologue": "Replaying the prologue",
   "replayChapter": "Replaying chapter %d",
   "resumeCampaign": "Resume main campaign",
-  "campaignNote": "Your main campaign remains in the automatic and manual save slots."
+  "campaignNote": "Your main campaign remains in the automatic and manual save slots.",
+  "runtimeLegacyNotice": "Game modules from an earlier version are in use. Your saves and settings were kept.",
+  "migrationTitle": "The game needs to be prepared again",
+  "migrationBody": "The files in recompdata/runtime-v3 were created by another version of the launcher and are not compatible with this one.",
+  "migrationKeepTitle": "Your saves are safe",
+  "migrationKeep": "Your saves, profile, settings and controls will be kept. Only the generated game files will be rebuilt from your original Japanese BIN or CHD.",
+  "migrationReason": "Technical detail:",
+  "migrationAction": "Choose my disc and rebuild",
+  "migrationCancel": "Quit"
 }

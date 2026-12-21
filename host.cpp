@@ -6,6 +6,7 @@
 #include "picosha2.h"
 #include "install.h"
 #include "src/music/music.hpp"
+#include "src/runtime/module_api.hpp"
 #include <array>
 #include <future>
 #include <atomic>
@@ -103,8 +104,11 @@ struct Cpu{
     void resume(U result){r[2]=result;pc=r[31];next=pc+4;}
 };
 static_assert(sizeof(Cpu)==3676196 && offsetof(Cpu,pad)==3148164 && offsetof(Cpu,hook)==2098368);
+static_assert(sizeof(Cpu)==LONDON_MODULE_LAYOUT_SIZE);
 static_assert(offsetof(Cpu,ram)==160 && alignof(Cpu)>=4 && alignof(U)==4);
 static U xpOption=0,encounterOption=0,survivalOption=0;
+static bool legacyRuntime=false;
+static unsigned runtimeApi=1;
 struct Module{
     void (*survival)(U)=nullptr;
     void (*gameplayOptions)(U,U)=nullptr;
@@ -118,6 +122,8 @@ struct Module{
     void (*ptbrConfigureCodes)(const B*,const B*)=nullptr;
     void (*ptbrConfigureRanges)(const U*,const U*,int)=nullptr;
     void (*ptbrConfigureGlyphs)(const U*,const unsigned short*,int)=nullptr;
+    unsigned apiVersion=1;
+    bool legacy=true;
     S exe;
     J files;
     std::ifstream disc;
@@ -150,26 +156,30 @@ struct Module{
 #endif
         obj=SDL_LoadObject(lib.c_str());
         if(!obj)throw std::runtime_error(SDL_GetError());
+        auto version=(unsigned(*)())SDL_LoadFunction(obj,"module_api_version");
+        apiVersion=version?version():1;
+        legacy=!version;
+        require(apiVersion>=1&&apiVersion<=LONDON_MODULE_API_VERSION,
+            "Incompatible game module API version; rebuild the game runtime from your original disc");
         auto size=(U(*)())SDL_LoadFunction(obj,"machine_size");
         require(size && size()==sizeof(Cpu),"Runtime layout mismatch");
         audio=(decltype(audio))SDL_LoadFunction(obj,"audio_frame");
         rgb=(decltype(rgb))SDL_LoadFunction(obj,"rgb");
         viewBegin=(decltype(viewBegin))SDL_LoadFunction(obj,"view_begin");
         viewRgb=(decltype(viewRgb))SDL_LoadFunction(obj,"view_rgb");
-        require(viewBegin&&viewRgb,"Rebuild both game modules for native aspect ratios");
+        if(!viewBegin||!viewRgb){viewBegin=nullptr;viewRgb=nullptr;}
         ptbrConfigureCodes=(decltype(ptbrConfigureCodes))SDL_LoadFunction(obj,"ptbr_configure_codes");
         ptbrConfigureRanges=(decltype(ptbrConfigureRanges))SDL_LoadFunction(obj,"ptbr_configure_ranges");
         ptbrConfigureGlyphs=(decltype(ptbrConfigureGlyphs))SDL_LoadFunction(obj,"ptbr_configure_glyphs");
         execute=(decltype(execute))SDL_LoadFunction(obj,"execute");
         require(audio&&rgb&&execute,"Missing runtime exports");
+        // Optional capabilities added after the original module ABI. Older
+        // modules keep running with the feature disabled instead of failing.
         takeEvents=(decltype(takeEvents))SDL_LoadFunction(obj,"take_game_events");
-        require(takeEvents,"Rebuild both game modules for progress events");
         gameplayOptions=(decltype(gameplayOptions))SDL_LoadFunction(obj,"gameplay_options");
-        require(gameplayOptions,"Rebuild both game modules for gameplay settings");
         survival=(decltype(survival))SDL_LoadFunction(obj,"debug_survival");
-        require(survival,"Rebuild game modules for debugging controls");
-        survival(survivalOption);
-        gameplayOptions(xpOption,encounterOption);
+        if(survival)survival(survivalOption);
+        if(gameplayOptions)gameplayOptions(xpOption,encounterOption);
     }
     S read(U sector,U n){
         require(n<=1024 && uint64_t(sector)+n<=sectors,"CD range");
@@ -192,8 +202,8 @@ static void applyGameplayOptions(const J& settings){
     encounterOption=option("encounterRate",2);
     survivalOption=settings.contains("debugSurvival")&&settings["debugSurvival"]==true;
     for(auto& item:modules)if(item){
-        item->gameplayOptions(xpOption,encounterOption);
-        item->survival(survivalOption);
+        if(item->gameplayOptions)item->gameplayOptions(xpOption,encounterOption);
+        if(item->survival)item->survival(survivalOption);
     }
 }
 static Module& module(bool en){
@@ -203,6 +213,10 @@ static Module& module(bool en){
         modules[en]=std::move(item);
     }
     return *modules[en];
+}
+static unsigned takeGameEvents(bool en){
+    auto& source=module(en);
+    return source.takeEvents?source.takeEvents():0u;
 }
 
 struct Slot{
@@ -1078,11 +1092,11 @@ struct Game{
         auto& m=cpu;
         if(m.pad)put(m.at(m.pad),~keys);
         U stop=0x8007070c;
-        module(english).takeEvents();
+        (void)takeGameEvents(english);
         unsigned events=0;
         for(int i=0;i<4096;i++){
             int rc=run(100000,stop);
-            events|=module(english).takeEvents();
+            events|=takeGameEvents(english);
             if(rc==7){
                 if(m.enabled&&(m.mask&1)&&m.hook){
                     U handler=word(m.at(m.hook-0x34));
@@ -1642,7 +1656,8 @@ static S status(){
         {"packages",packages},{"warnings",warnings},{"directory",utf(root/"mods")},{"local",fs::exists(local)},
         {"ready",requested?available:ready()},{"progress",double(imported.load())/sectors},{"busy",importing.valid()},{"error",failure},{"slots",stamps},
         {"chapters",chapterList},{"replay",replayChapter},{"hasCampaign",hasCampaignBackup()},{"chapter",currentChapter},
-        {"active",bool(game)},{"music",musicStatus()},{"config",readJson(root/"launcher.json")}}.dump();
+        {"active",bool(game)},{"music",musicStatus()},{"config",readJson(root/"launcher.json")},
+        {"runtimeLegacy",legacyRuntime},{"runtimeApi",runtimeApi}}.dump();
 }
 static void importImage(fs::path src){
     if(src.extension()==".cue"||src.extension()==".CUE"){
@@ -1903,15 +1918,17 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             int width=arg.empty()?320:std::stoi(arg);
             require(width>=320&&width<=560,"Unsupported view width");
             auto& source=module(game->english);
-            if(game->refreshView){
-                source.viewBegin(nullptr,0);
-                game->refreshView=false;
+            if(source.viewBegin){
+                if(game->refreshView){
+                    source.viewBegin(nullptr,0);
+                    game->refreshView=false;
+                }
+                source.viewBegin(&game->cpu,width);
             }
-            source.viewBegin(&game->cpu,width);
             bool restored=game->tick(keys,(B*)rgb,(short*)samples);
             if(portuguese&&game->english)patchEnglishDialogue(*game);
-            if(game->refreshView||restored)source.viewBegin(nullptr,0);
-            bool expanded=width>320 &&
+            if(source.viewBegin&&(game->refreshView||restored))source.viewBegin(nullptr,0);
+            bool expanded=width>320 && source.viewRgb &&
                 source.viewRgb(&game->cpu,(B*)rgb,width);
             S caption=captionFor(*game);
             memcpy(out,caption.c_str(),caption.size()+1);
@@ -2415,19 +2432,55 @@ int main(int argc,char** argv){
         InstallRequest request=parseInstallArgs(argc,argv,base);
         portableData=request.data;
         direct=request.direct;
+        if(request.runtimeCheck){
+            auto check=checkRuntime(request.data);
+            std::cout<<runtimeCheckJson(check)<<"\n";
+            return check.state==RuntimeState::Compatible||check.state==RuntimeState::Legacy?0:2;
+        }
+        if(request.migrateRuntime){
+            auto check=checkRuntime(request.data);
+            if(check.state==RuntimeState::Incompatible||check.state==RuntimeState::Incomplete){
+                S removeError;
+                if(!removeRuntime(request.data,&removeError)){
+                    std::cerr<<"Cannot remove old runtime: "<<removeError<<"\n";
+                    return 1;
+                }
+                std::cout<<"Runtime migration: removed "<<runtimeStateName(check.state)
+                    <<" runtime-v3 (profile and saves kept)\n";
+            }else{
+                std::cout<<"Runtime migration: nothing to do ("<<runtimeStateName(check.state)<<")\n";
+            }
+            return 0;
+        }
         const bool headless=request.headless||request.direct||smoke||option=="--prepare";
         if(headless){
             runtimeDir=runInstall(request,base,nullptr);
-        }else if(runtimeReady(request.data)&&request.game.empty()){
-            runtimeDir=request.data/"runtime-v3";
+            auto check=checkRuntime(request.data);
+            legacyRuntime=check.legacy;runtimeApi=check.apiVersion;
         }else{
-            if(request.game.empty()){
-                request.game=chooseGameFile();
-                if(request.game.empty())return 0;
+            auto check=checkRuntime(request.data);
+            if(check.state==RuntimeState::Incompatible||check.state==RuntimeState::Incomplete){
+                if(!confirmRuntimeMigration(check,request.data,base))return 0;
+                S removeError;
+                if(!removeRuntime(request.data,&removeError))
+                    throw std::runtime_error("Cannot remove old runtime: "+removeError);
+                request.game.clear(); // ask for the original BIN/CHD again
+                check=checkRuntime(request.data);
             }
-            InstallProgress progress;
-            runtimeDir=launchPreparation(request,base,progress);
-            if(runtimeDir.empty())return 0;
+            if((check.state==RuntimeState::Compatible||check.state==RuntimeState::Legacy)&&request.game.empty()){
+                runtimeDir=request.data/"runtime-v3";
+                legacyRuntime=check.legacy;runtimeApi=check.apiVersion;
+            }else{
+                if(request.game.empty()){
+                    request.game=chooseGameFile();
+                    if(request.game.empty())return 0;
+                }
+                InstallProgress progress;
+                runtimeDir=launchPreparation(request,base,progress);
+                if(runtimeDir.empty())return 0;
+                auto after=checkRuntime(request.data);
+                legacyRuntime=after.legacy;runtimeApi=after.apiVersion;
+            }
         }
         if(option=="--prepare"){
 #ifndef __ANDROID__

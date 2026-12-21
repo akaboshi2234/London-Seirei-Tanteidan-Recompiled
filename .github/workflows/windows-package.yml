@@ -119,6 +119,17 @@ jobs:
           # fail the step.
           exit 0
 
+      - name: Runtime compatibility and migration tests
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'compat-pkg'
+          if (Test-Path -LiteralPath $dir) { Remove-Item -Recurse -Force -LiteralPath $dir }
+          python -m zipfile -e "build-portable/$env:PACKAGE_NAME" $dir
+          if ($LASTEXITCODE -ne 0) { throw "zip extraction failed ($LASTEXITCODE)" }
+          $exe = Join-Path $dir 'LondonRecompiled.exe'
+          python tests/test_runtime_compat.py --exe $exe --compiler cl
+          if ($LASTEXITCODE -ne 0) { throw "Runtime compatibility tests failed" }
+
       - name: Upload ZIP artifact
         uses: actions/upload-artifact@v4
         with:

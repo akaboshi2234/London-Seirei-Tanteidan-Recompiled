@@ -12,11 +12,17 @@ A fan-made PC port of the Japanese PlayStation RPG *London Seirei Tanteidan*, ru
 3. The first run prepares the game and builds it locally — this takes a few minutes. When the launcher opens, choose your language and press Play.
 
 **Linux**
-1. Download the `.tar.gz` and extract it. Starting with v0.4.2, Linux packages target **x86-64 with glibc 2.35 or newer** and include SDL3.
+1. Download the `.tar.gz` and extract it. Starting with v0.4.2, Linux packages target **x86-64 with glibc 2.35 or newer** and include SDL3. The package also includes the full launcher source and `scripts/build-launcher-linux.sh` if you prefer to build it yourself.
 2. Run `LondonRecompiled` (double-click it in the file manager, or run it from a terminal).
 3. Pick your `.bin` or `.chd` the same way. A C++ compiler (`g++` or `clang++`) is needed for the local build. For `.chd`, install `chdman` (`mame-tools`).
 
-No game files are bundled. Your disc you keep; everything generated stays in the `recompdata` folder next to the launcher. Upgrading? Back up `recompdata/profile` first.
+No game files are bundled. Your disc you keep; everything generated stays in the `recompdata` folder next to the launcher. Upgrading? Keep your `recompdata/profile` folder — saves, settings and controls are preserved.
+
+## Upgrading
+
+- Replace the launcher files (or extract the new version into a new folder) and keep your existing `recompdata/profile` folder.
+- Saves and settings are never deleted. If an update needs to rebuild the generated game files, the launcher shows a clear warning and asks for your original BIN or CHD again; only `recompdata/runtime-v3` is recreated.
+- Game modules from older versions keep working when possible. See the [Linux guide](docs/LINUX.md#upgrading-and-version-compatibility) for details and for rebuilding the launcher from the full source included in the Linux package.
 
 ## Disk space
 

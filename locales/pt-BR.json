@@ -182,5 +182,13 @@
   "replayPrologue": "Rejogando o prólogo",
   "replayChapter": "Rejogando capítulo %d",
   "resumeCampaign": "Retomar campanha principal",
-  "campaignNote": "Sua campanha principal continua nos espaços de salvamento automático e manual."
+  "campaignNote": "Sua campanha principal continua nos espaços de salvamento automático e manual.",
+  "runtimeLegacyNotice": "Os módulos do jogo são de uma versão anterior. Seus saves e configurações foram mantidos.",
+  "migrationTitle": "O jogo precisa ser preparado novamente",
+  "migrationBody": "Os arquivos em recompdata/runtime-v3 foram criados por outra versão do launcher e não são compatíveis com esta.",
+  "migrationKeepTitle": "Seus saves estão seguros",
+  "migrationKeep": "Seus saves, perfil, configurações e controles serão mantidos. Apenas os arquivos gerados do jogo serão recriados a partir do seu BIN ou CHD japonês original.",
+  "migrationReason": "Detalhe técnico:",
+  "migrationAction": "Escolher meu disco e recriar",
+  "migrationCancel": "Sair"
 }
