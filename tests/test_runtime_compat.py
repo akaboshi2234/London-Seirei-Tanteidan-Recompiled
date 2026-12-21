@@ -42,6 +42,8 @@ def compile_stub(build_dir: Path, name: str, defines: dict[str, str], compiler: 
     source = build_dir / (name.replace(".", "_") + ".cpp")
     shutil.copyfile(FIXTURE, source)
     out = build_dir / name
+    if WINDOWS and out.suffix.lower() != ".dll":
+        out = out.with_suffix(".dll")
     if WINDOWS and Path(compiler).name.lower() in {"cl", "cl.exe"}:
         args = [compiler, "/nologo", "/LD", "/EHsc", "/std:c++20", str(source), f"/Fe:{out}"]
         args += [f"/D{k}={v}" if v is not None else f"/D{k}" for k, v in defines.items()]
