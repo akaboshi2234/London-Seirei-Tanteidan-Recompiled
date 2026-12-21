@@ -28,7 +28,8 @@ def add(src, name=None):
     name = name or src.as_posix()
     if (src.is_symlink() or not src.is_file() or name in files
             or ".." in Path(name).parts or Path(name).is_absolute()
-            or src.suffix.lower() in {".bin", ".cue", ".iso", ".xdelta", ".zip", ".lstr"}
+            or src.suffix.lower() in {".bin", ".cue", ".iso", ".xdelta", ".zip", ".lstr",
+                                      ".seq", ".vab", ".psf"}
             or src.name == "program.inc"):
         raise ValueError(src)
     files[name] = src
@@ -42,6 +43,7 @@ add("LICENSE")
 add("PORTABLE.md", "README.md")
 for name in ["CREDITS.md", "JSON-LICENSE.txt"]:
     add(name)
+add("docs/MUSIC.md", "MUSIC.md")
 add(Path("vendor/picosha2.h"), "vendor/picosha2.h")
 for folder, target in [("imgui", "imgui"), ("SDL3", "SDL3")]:
     add(Path("vendor") / folder / "LICENSE.txt", "vendor/" + target + "/LICENSE.txt")
@@ -92,6 +94,13 @@ with ZipFile(tmp, "w", ZIP_DEFLATED, compresslevel=3) as archive:
 with ZipFile(tmp) as archive:
     if archive.testzip() or set(archive.namelist()) != set(files):
         raise ValueError("Archive verification failed")
+    for name in archive.namelist():
+        lower = name.lower()
+        if ("music-v1" in Path(lower).parts
+                or Path(lower).suffix in {".seq", ".vab", ".psf"}
+                or "recompdata" in Path(lower).parts
+                or Path(lower).name in {"disc.json", "complete", "original.iso", "original.bin"}):
+            raise ValueError("Music/game data in package: " + name)
 tmp.replace(out)
 print(out, len(files), sha256(out.read_bytes()).hexdigest())
 print(f"translations/pt-BR: {len(lines)} lines, "
