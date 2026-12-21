@@ -97,6 +97,13 @@ ainda falta.
   (12 linhas) no tamanho do menu, não erro de tradução.
 - Encaminhamento: tarefa de tradução/render (ajustar linhas do glifo ou base do acento).
 
+## Tarefas criadas (gated por esta)
+
+- `t_08286e82` — Tradução: cartões de título dos capítulos e letreiros em inglês (imagens) — achado 1.
+- `t_070c04f0` — Tradução: padronizar "Chinatown" × "Bairro Chinês" (menu × diálogos) — achado 2.
+- `t_4db592f6` — Tradução: legibilidade dos glifos acentuados no menu residente — achado 4.
+- Comentários deixados em `t_923a7b3f` (QA do guia — achado 3) e `t_37500a5b` (QA jogo inteiro — harness e limitações).
+
 ## O que ainda falta (prioridade)
 
 1. Prólogo até o fim jogando (pão na padaria, ladrão/batalha em campo, Everett) — a
