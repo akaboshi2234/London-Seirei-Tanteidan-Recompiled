@@ -5,17 +5,27 @@
     int lastChapter=-1;
     std::array<SDL_Texture*,4> cast{};
     Str roster;
+    // Use the same 72x116 crop of FONT/LOAD.TIM with or without a save.
+    // PTY/T/SHJ.TIM row 0 is a different, mauve field costume.
+    void drawDetective(ImDrawList* d,float cx,float cy,float scale){
+        d->AddImage((ImTextureID)(intptr_t)detective,{cx-77*scale,cy-124*scale},
+                    {cx+77*scale,cy+124*scale},{0,0},{72.f/232.f,1});
+    }
     void drawParty(ImDrawList* d,float x,float y,float scale){
         float zoom=scale*(roster.size()==3?2.15f:3.1f);
         for(size_t i=0;i<roster.size();i++){
             float cx=x+(float(i)-(roster.size()-1)*.5f)*40*zoom;
             float bottom=y+26*zoom;
+            if(roster[i]=='0'){
+                drawDetective(d,cx,y,zoom*52/248);
+                continue;
+            }
             d->AddEllipseFilled({cx,bottom-3*zoom},{15*zoom,2.5f*zoom},IM_COL32(0,0,0,70));
             d->AddImage((ImTextureID)(intptr_t)cast[roster[i]-'0'],{cx-20*zoom,bottom-64*zoom},{cx+20*zoom,bottom});
         }
     }
     void loadArt(){
-#ifdef _WIN32
+#ifndef __ANDROID__
         if((triedArt&&!refreshCampaign)||!state.value("ready",false)||state.value("busy",false))return;
         refreshCampaign=false;
         auto decode=[&](const char* key,int w,int h)->SDL_Texture*{
@@ -57,7 +67,7 @@
             triedArt=true;
             cover=decode("title",320,240);
             detective=decode("load",232,116);
-            for(int i=0;i<4;i++)cast[i]=decode(("member"+std::to_string(i)).c_str(),40,64);
+            for(int i=1;i<4;i++)cast[i]=decode(("member"+std::to_string(i)).c_str(),40,64);
         }
         if(host("campaign","",0,nullptr,nullptr,output)!=0)return;
         Str data=output;
@@ -69,7 +79,7 @@
         }
         roster.clear();
         for(char id:data.substr(data.find(':')+1))
-            if(id>='0'&&id<='3'&&cast[id-'0'])roster+=id;
+            if(id>='0'&&id<='3'&&(id=='0'?detective:cast[id-'0']))roster+=id;
 #endif
     }
     static constexpr ImU32 brass=IM_COL32(208,166,96,255);
@@ -114,9 +124,8 @@
                 float h=i%5?138:131;
                 d->AddLine({cx+dx*h,yy+dy*h},{cx+dx*143,yy+dy*143},i%5?hair:brass);
             }
-            if(!roster.empty())drawParty(d,cx,yy,scale);
-            else if(detective)d->AddImage((ImTextureID)(intptr_t)detective,{cx-77*scale,yy-124*scale},
-                {cx+77*scale,yy+124*scale},{0,0},{72.f/232.f,1});
+            if(!roster.empty()&&roster!="0")drawParty(d,cx,yy,scale);
+            else if(detective)drawDetective(d,cx,yy,scale);
             else{
                 d->AddLine({cx,yy},{cx-52*scale,yy-39*scale},brass,4);
                 d->AddLine({cx,yy},{cx+85*scale,yy-55*scale},brass,3);

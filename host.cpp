@@ -1677,7 +1677,7 @@ static void importImage(fs::path src){
     }
     fs::rename(tmp,root/"disc.iso");
 }
-#ifdef _WIN32
+#ifndef __ANDROID__
 struct CampaignArt {
     int chapter=-1;
     S party;
@@ -1715,8 +1715,8 @@ static CampaignArt lastCampaign(const std::vector<Slot>& available){
 static bool campaignTexture(const S& key,B* dst){
     const bool member=key.starts_with("member");
     int id=std::stoi(key.substr(member?6:7));
-    if(id<0||id>=(member?4:20))return false;
-    static const char* names[]={"SHJ","HRN","AIB","SRT"};
+    if(id<(member?1:0)||id>=(member?4:20))return false;
+    static const char* names[]={nullptr,"HRN","AIB","SRT"};
     S file=member?S("PTY/T/")+names[id]+".TIM":"T/"+std::to_string(100+id).substr(1)+"T.TIM";
     auto entry=readJson(runtimeDir/"generated"/"disc.json").at("files").at(file);
     auto size=entry.at(1).get<U>();
@@ -1750,7 +1750,6 @@ static bool campaignTexture(const S& key,B* dst){
         }
     };
     switch(id){
-    case 0:tile(27,19,26,31,7,31,0);tile(27,0,26,18,7,15,0);break;
     case 1:tile(0,24,32,34,1,28,0);tile(0,0,25,22,6,11,1);break;
     case 2:tile(0,0,24,38,8,24,1);break;
     case 3:tile(0,42,35,44,1,18,2);tile(0,0,21,20,9,1,2);break;
@@ -1794,7 +1793,7 @@ static bool launcherArt(bool title,void* dst){
 static int dispatch(const char* operation,const char* argument,int keys,void* rgb,void* samples,char* out){
     try{
         S op=operation,arg=argument;
-#ifdef _WIN32
+#ifndef __ANDROID__
         if(op=="campaign"){
             auto saved=lastCampaign(slots);
             auto current=game?readCampaign(game->cpu.ram):saved;
@@ -2324,7 +2323,7 @@ static void testRun(bool en){
         hit(0,5,5,0,0);
         std::cout<<"PASS Debugging party HP floor, enemy, empty slot, KO and disable "<<en<<"\n";
     }
-#ifdef _WIN32
+#ifndef __ANDROID__
     // Use isolated signed fixtures, never write to a player's slots.
     {
         auto fixture=std::make_unique<Game>(*g);
@@ -2431,7 +2430,7 @@ int main(int argc,char** argv){
             if(runtimeDir.empty())return 0;
         }
         if(option=="--prepare"){
-#ifdef _WIN32
+#ifndef __ANDROID__
             launcherArt(true,nullptr);
             launcherArt(false,nullptr);
 #endif

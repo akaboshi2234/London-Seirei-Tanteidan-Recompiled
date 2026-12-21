@@ -951,10 +951,23 @@ struct App {
         SDL_DetachVirtualJoystick(id);
         std::cout<<"PASS virtual gamepad, dead zone and single-step menu navigation\n";
     }
+    static bool detectiveColors(SDL_Surface* frame){
+        // Check the rendered dial, not the source texture: a saved party can
+        // replace the loading art. Allow for scaling and pixel rounding.
+        int cap=0,coat=0,trousers=0;
+        for(int y=frame->h/4;y<frame->h*3/4;y++)for(int x=0;x<frame->w/3;x++){
+            Uint8 r,g,b,a;
+            if(!SDL_ReadSurfacePixel(frame,x,y,&r,&g,&b,&a))return false;
+            if(y<frame->h/2 && r==65 && g==65 && b==255)++cap;
+            if(r==90 && g==74 && b==74)++coat;
+            if(y>frame->h/2 && r==255 && g==255 && b==106)++trousers;
+        }
+        return cap>=3 && coat>=10 && trousers>=10;
+    }
     void run(bool smoke){
         if(smoke){
-#ifdef _WIN32
-            if(!cover||!detective||std::find(cast.begin(),cast.end(),nullptr)!=cast.end())throw std::runtime_error("Missing launcher artwork");
+#ifndef __ANDROID__
+            if(!cover||!detective||std::find(cast.begin()+1,cast.end(),nullptr)!=cast.end())throw std::runtime_error("Missing launcher artwork");
             std::cout<<"PASS original TIM title and loading art\n";
 #endif
             if(viewWidth(4,1920,1080)!=427 || viewWidth(4,1920,1200)!=384 ||
@@ -1023,9 +1036,12 @@ struct App {
             SDL_SetRenderDrawColor(renderer,0,0,0,255);
             SDL_RenderClear(renderer);
             if(smoke){
+#ifndef __ANDROID__
                 if(n==1)roster="012";
                 if(n==2)roster="3";
-                if(n==6)roster.clear();
+                if(n==3)roster.clear();
+                if(n==6)roster="0";
+#endif
                 if(n<6)page=std::array{"home","settings","language","controls","saves","import"}[n];
                 if(n==6){
                     page="about";
@@ -1053,10 +1069,18 @@ struct App {
                 }
             }
             if(playing)frame(smoke?(n>=40&&n<50?2:n>=50&&n<59?-1:1):0);else menu();
-            if(smoke && (n==0 || n==1 || n==2 || n==6 || n==159)){
+            if(smoke && (n==0 || n==1 || n==2 || n==3 || n==6 || n==159)){
                 auto surf=SDL_RenderReadPixels(renderer,nullptr);
                 if(!surf)throw std::runtime_error(SDL_GetError());
                 SDL_SaveBMP(surf,("generated/ui-"+std::to_string(n)+".bmp").c_str());
+#ifndef __ANDROID__
+                bool check=n==1||n==3||n==6;
+                if(check&&!detectiveColors(surf)){
+                    SDL_DestroySurface(surf);
+                    throw std::runtime_error("Wrong detective colors in launcher dial: "+roster);
+                }
+                if(check)std::cout<<"PASS rendered detective cap, coat and trousers: "<<roster<<"\n";
+#endif
                 SDL_DestroySurface(surf);
             }
             SDL_RenderPresent(renderer);
