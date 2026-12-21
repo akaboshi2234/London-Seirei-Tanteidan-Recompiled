@@ -34,7 +34,7 @@ ainda falta.
 | Campo (Prólogo) | andar em 4 direções, falar com NPCs (encostando), menu (△) | área "Viela" (beco) e "Esgoto"; 9 NPCs/diálogos pt-BR lidos via RAM |
 | Diálogos | ~25 balões lidos (inclusive bolha flutuante "O que quer?") | pt-BR com acentos aplicados por glifos (ã, é, ç, ê, á, í, ó, ú) |
 | Menu principal | △ abre; 4 ícones com ajuda | "Ver status", "Usar itens", "Equipar", "Salvar jogo" (conferido em zoom 6x: "Usar itens", não "items") |
-| Salvar no prólogo | "Salvar jogo" (↓ + ○) | mensagem "Não pode salvar no prólogo." (grafia correta em zoom 7x; ver achado 4) |
+| Salvar no prólogo | "Salvar jogo" (↓ + ○) | mensagem "Não pode salvar no prólogo." (acentos corrigidos em 1x por `t_4db592f6`; ver achado 4) |
 | Itens / dinheiro | "Achou 5 libras.", "Você encontrou: Tralha.", "Você encontrou: Martelo do Mestre.", "Ganhou pão." | mensagens do sistema em pt-BR |
 | Batalha (janelas de resultado) | `tools/dev/test_battle.cpp` na cópia privada (vitória, EXP, nível, habilidade) | "Vitória!", "Lad ganhou 6 EXP!", "Lad chegou ao nível 4!", "\"Tiro à Distância\" ficou mais forte!" — hex e tela conferem, acentos í/à/â/ç sem corte |
 | Cenário (arte) | fachada da padaria nos quadros do teste de batalha | letreiro "BACK street" / "DUSTBIN" em inglês — achado 1 |
@@ -96,6 +96,11 @@ ainda falta.
 - Em zoom 7x a grafia está correta (á/ó/ã/ç certos), então é qualidade de glifo do pack
   (12 linhas) no tamanho do menu, não erro de tradução.
 - Encaminhamento: tarefa de tradução/render (ajustar linhas do glifo ou base do acento).
+- **Corrigido em `t_4db592f6`**: os glifos acentuados agora são compostos a partir da própria
+  letra do FNT (base ASCII correta → avanço de 5 px em vez de 4 px) com o acento em duas linhas
+  (0-1) e respiro na linha 2. Conferido em 1x no `qa_play` com o mesmo save: "Não pode salvar
+  no prólogo." legível, sem sobreposição. Evidência em
+  `~/.hermes/bug-reports/london/t_4db592f6/compare-old-new-6x.png`.
 
 ## Tarefas criadas (gated por esta)
 

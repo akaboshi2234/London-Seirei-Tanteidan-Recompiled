@@ -30,6 +30,10 @@ The pt-BR translation is delivered as an external package under `translations/pt
 - Symbols `@ # $ % & * + = < > [ ] ^ _ ` { | } ~` are reserved as accent codes; do not use them
   literally in translations. The 8 accent codes on parser-special bytes (`0x05 0x06 0x16`-`0x1B`)
   rely on the runtime hooks in `src/runtime/cpu/program.cpp`.
+- Accent glyphs come from `codec/glyphs.json` and are injected by the same renderer hooks. `base`
+  is the ASCII base letter whose width-table entry advances the glyph, `base_width` must equal that
+  entry, and every row's ink must stay inside those columns so the accent never touches the next
+  letter.
 - Regular dialogue with the `0x0F` player-name token is still skipped. Script UI uses
   `dynamic_name` templates with `{name}` and checks width with eight W characters.
 - Each line must fit `max_line_width_px` (280 px) using the width table at FNT offset 0x1100
@@ -53,8 +57,13 @@ Requires the build directories from `docs/LINUX.md` (`build-linux/private/genera
    Existing translations live in `work/translations/batch_001.json`.
 3. `python3 tools/build_package.py` – normalises text, checks block size/width/encoding, and
    regenerates everything under `translations/pt-BR/` (glyphs, widths, chapter, manifest, lines).
-   Glyph bitmaps are rendered from DejaVu Sans at 11 px; 27 glyphs cover á à â ã é ê í ó ô õ ú ü ç
-   and the uppercase forms plus ñ/Ü placeholders.
+   Glyph bitmaps are composed from the game's own 12-row FNT letter (decoded from
+   `FONT/FNT.` + `FONT/CODE.TBL`) plus a short diacritic; 27 glyphs cover á à â ã é ê í ó ô õ ú ü ç
+   and the uppercase forms plus ñ/Ü placeholders. Lowercase accents occupy rows 0-1 with row 2 as a
+   clean gap above the letter body (rows 3-9); accented capitals drop one body row and put a 1-row
+   accent on row 0. Each glyph's `base` must be the plain ASCII base letter: `host.cpp` reads
+   `base[0]` as the width-table index, so a UTF-8 byte would advance every accent by the wrong
+   amount and collide with the next letter.
 4. Copy `translations/` into `build-linux/play/` (or rebuild) and run the checks below.
 
 ## Checks

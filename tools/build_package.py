@@ -26,18 +26,32 @@ ACCENTS_UPPER = {
 }
 ACCENTS = {**ACCENTS_LOWER, **ACCENTS_UPPER}
 ACCENT_BY_CP = {ord(ch): code for ch, code in ACCENTS.items()}
-ACCENT_BASE = {ch: ch.lower() if ch not in "Ç" else "c" for ch in ACCENTS}
-ACCENT_BASE["Ç"] = "c"
+# ASCII base letter for each accented glyph. host.cpp reads base[0] as the
+# width-table index (ptBaseWidth), so this must stay plain ASCII: a UTF-8 base
+# byte (0xC3) silently indexes the table at 163 and advances every accent by
+# 4 px, colliding with the next letter.
+ACCENT_BASE = {
+    "ã": "a", "é": "e", "ç": "c", "ê": "e", "á": "a", "í": "i",
+    "ó": "o", "ú": "u", "à": "a", "â": "a", "ô": "o", "õ": "o",
+    "ü": "u", "ñ": "n",
+    "Á": "A", "À": "A", "Â": "A", "Ã": "A", "Ç": "C",
+    "É": "E", "Ê": "E", "Í": "I", "Ó": "O", "Ô": "O", "Õ": "O",
+    "Ú": "U", "Ü": "U",
+}
 RESERVED_PRINTABLE = {c for c in ACCENTS.values() if c >= 0x20}
 MAX_LINE_PX = 280
 
 
-def load_fnt_en():
+def load_en_file(name):
     files = json.load(open(os.path.join(GEN, "english", "disc.json")))["files"]
-    lba, size = files["FONT/FNT."]
+    lba, size = files[name]
     with open(os.path.join(GEN, "english", "disc.iso"), "rb") as f:
         f.seek(lba * 2048)
         return f.read(size)
+
+
+def load_fnt_en():
+    return load_en_file("FONT/FNT.")
 
 
 def load_records():
@@ -118,34 +132,98 @@ def text_width(text, widths):
     return max(best, cur)
 
 
-def make_glyph_rows():
-    from PIL import Image, ImageDraw, ImageFont
-    font = ImageFont.truetype("/usr/share/fonts/TTF/DejaVuSans.ttf", 11)
-
-    def render(ch):
-        img = Image.new("L", (12, 12), 0)
-        d = ImageDraw.Draw(img)
-        bb = d.textbbox((0, 0), ch, font=font)
-        d.text((-bb[0], 10 - bb[3]), ch, font=font, fill=255)
-        px = img.load()
+def decode_ascii_glyphs(fnt):
+    """Decode the game's 12-row FNT bitmaps for printable ASCII chars."""
+    ctbl = load_en_file("FONT/CODE.TBL")
+    slots = {}
+    for i in range(0, len(ctbl) - 1, 2):
+        code = ctbl[i] | (ctbl[i + 1] << 8)
+        slots.setdefault(code, i // 2)
+    glyphs = {}
+    for code, slot in slots.items():
+        if not 0x20 <= code < 0x7F:
+            continue
+        band, k = divmod(slot, 21)
+        boff, shift = (12 * k) // 8, (12 * k) % 8
         rows = []
-        for y in range(12):
-            v = 0
-            for x in range(12):
-                if px[x, y] > 110:
-                    v |= 1 << (11 - x)
-            rows.append(v)
+        for r in range(12):
+            off = band * 384 + r * 32 + boff
+            v = (fnt[off] << 16) | (fnt[off + 1] << 8) | fnt[off + 2]
+            v = ((v << shift) & 0xFFFFFF) >> 12
+            rows.append((~v) & 0xFFF)
+        glyphs.setdefault(chr(code), rows)
+    return glyphs
+
+
+def _row_bits(cols):
+    v = 0
+    for c in cols:
+        v |= 1 << (11 - c)
+    return v
+
+
+def make_glyph_rows(fnt):
+    # Compose each accented glyph from the game's own base letter (so metrics,
+    # stroke weight and baseline match unaccented text) plus hand-drawn
+    # diacritics in the free rows above it. Lowercase letters occupy rows 3-9,
+    # leaving rows 0-1 for the accent and row 2 as a clear separator. Capitals
+    # occupy rows 1-9, so one body row is dropped to fit an accent on row 0.
+    base = decode_ascii_glyphs(fnt)
+
+    def compose(ch):
+        b = ACCENT_BASE[ch]
+        rows = base[b][:]
+        xs = [x for v in base[b] for x in range(12) if v & (1 << (11 - x))]
+        cx = (min(xs) + max(xs)) // 2
+        if ch.islower():
+            if ch == "ç":
+                rows[10], rows[11] = _row_bits([1, 2]), _row_bits([1])
+            elif ch == "í":
+                rows[0], rows[1] = _row_bits([1]), _row_bits([0])
+            elif ch in "ãõñ":
+                rows[0], rows[1] = _row_bits([1, 2, 4]), _row_bits([0, 2, 3])
+            elif ch in "áéóú":
+                rows[0], rows[1] = _row_bits([2, 3]), _row_bits([1])
+            elif ch == "à":
+                rows[0], rows[1] = _row_bits([0, 1]), _row_bits([2])
+            elif ch in "âêô":
+                rows[0], rows[1] = _row_bits([2]), _row_bits([1, 3])
+            elif ch == "ü":
+                rows[1] = _row_bits([1, 3])
+            else:
+                raise ValueError("No accent shape for " + ch)
+            return rows
+        if ch == "Ç":
+            rows[10], rows[11] = _row_bits([1, 2]), _row_bits([1])
+            return rows
+        drop = {"A": 2, "C": 5, "E": 7, "I": 5, "O": 5, "U": 5}[b]
+        body = [base[b][i] for i in range(1, 10) if i != drop]
+        rows = [0] * 12
+        for i, v in enumerate(body):
+            rows[2 + i] = v
+        if ch in "ÁÉÍÓÚ":
+            rows[0] = _row_bits([cx, cx + 1])
+        elif ch == "À":
+            rows[0] = _row_bits([cx - 1, cx])
+        elif ch in "ÂÊÔ":
+            rows[0] = _row_bits([cx - 1, cx, cx + 1])
+        elif ch in "ÃÕ":
+            rows[0] = _row_bits([cx - 1, cx, cx + 2])
+        elif ch == "Ü":
+            rows[0] = _row_bits([cx - 1, cx + 1])
+        else:
+            raise ValueError("No accent shape for " + ch)
         return rows
 
     glyphs = []
     for ch, code in sorted(ACCENTS.items(), key=lambda kv: kv[1]):
-        glyphs.append({"codepoint": "U+%04X" % ord(ch), "code": code, "base": ACCENT_BASE[ch],
-                       "slot": 0, "rows": render(ch)})
+        glyphs.append({"codepoint": "U+%04X" % ord(ch), "code": code,
+                       "base": ACCENT_BASE[ch], "slot": 0, "rows": compose(ch)})
     return glyphs
 
 
-def build_glyph_pack(widths):
-    glyphs = make_glyph_rows()
+def build_glyph_pack(widths, fnt):
+    glyphs = make_glyph_rows(fnt)
     # Assign reserved FNT slab slots without duplicating: bands 44..45, 21 per band.
     # Slot s: band = s // 21 must satisfy 384*band in [0x4200, 0x4500) -> bands 44,45.
     slots = []
@@ -395,7 +473,7 @@ def main():
 
     os.makedirs(os.path.join(OUT, "codec"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "chapters"), exist_ok=True)
-    glyph_doc = build_glyph_pack(widths)
+    glyph_doc = build_glyph_pack(widths, fnt)
     json.dump(glyph_doc, open(os.path.join(OUT, "codec", "glyphs.json"), "w"), ensure_ascii=False, indent=1)
     json.dump({}, open(os.path.join(OUT, "codec", "ligatures.json"), "w"))
     json.dump({"schema": "london-ptbr-width-table-v1", "ram_address": "0x134f20", "widths": widths},
