@@ -1782,7 +1782,7 @@ static S status(){
         if(chapter<kChapterCount)currentChapter=int(chapter);
     }
     bool available=englishAvailable();
-    return J{{"portuguese",portuguese},{"ptCount",ptLines.size()},{"ptSample",ptLines.empty()?S{}:ptLines.begin().value().get<S>()},{"english",requested},{"available",available},
+    return J{{"portuguese",portuguese},{"ptCount",ptLines.size()},{"english",requested},{"available",available},
         {"packages",packages},{"warnings",warnings},{"directory",utf(root/"mods")},{"local",fs::exists(local)},
         {"ready",requested?available:ready()},{"progress",double(imported.load())/sectors},{"busy",importing.valid()},{"error",failure},{"slots",stamps},
         {"chapters",chapterList},{"replay",replayChapter},{"hasCampaign",hasCampaignBackup()},{"chapter",currentChapter},

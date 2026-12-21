@@ -854,8 +854,6 @@ struct App {
                         TextUnformatted(scenes.c_str());
                         TextWrapped("%s",tr("ptCoverageHint"));
                     }
-                    TextColored(gold,"%s  (%d)",tr("subtitles"),state.value("ptCount",0));
-                    TextWrapped("%s",state.at("ptSample").get_ref<const Str&>().c_str());
                 }
             }
             TextWrapped("%s",tr("sharedSave"));
@@ -1431,7 +1429,6 @@ struct App {
                 if(!command("edition","pt-BR")||!state.value("portuguese",false)||!state["english"].get<bool>())
                     throw std::runtime_error("pt-BR selection");
                 std::cout<<"ptCount="<<state.value("ptCount",0)<<"\n";
-                if(state.value("ptSample",Str{}).empty())throw std::runtime_error("Missing pt-BR preview");
                 auto snapshot=[&](const char* name){
                     auto* surface=SDL_RenderReadPixels(renderer,nullptr);
                     if(!surface)throw std::runtime_error(SDL_GetError());
