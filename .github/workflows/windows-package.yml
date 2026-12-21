@@ -120,7 +120,7 @@ jobs:
           compression-level: 0
 
       - name: Attach ZIP to release (v* tags or attach_tag input)
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.attach_tag != ''
+        if: inputs.attach_tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
           ATTACH_TAG: ${{ inputs.attach_tag }}
