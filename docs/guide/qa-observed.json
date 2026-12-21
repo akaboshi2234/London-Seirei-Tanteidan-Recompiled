@@ -81,8 +81,28 @@
     "ui": {
       "mainMenu": {
         "helpTexts": ["Ver status", "Usar itens", "Equipar", "Salvar jogo"],
-        "statusPanel": ["Lad (nome padrão)", "Lv 1", "HP 20/ 20", "SP 8/ 8", "EXP 0", "NEXT 8", "£ 0"]
-      }
+        "statusPanel": ["Lad (nome padrão)", "Lv 1", "HP 20/ 20", "SP 8/ 8", "EXP 0", "NEXT 8", "£ 0"],
+        "saveBlockedMessage": "Não pode salvar no prólogo."
+      },
+      "npcs": [
+        {"where": "porta central da praça", "kind": "bark", "text": "O que quer?"},
+        {"where": "degraus", "kind": "dialogue", "text": "Se mexerem com você, não chore."},
+        {"where": "praça", "kind": "dialogue", "text": "Olá, garoto. Que energia, hein!"},
+        {"where": "praça", "kind": "dialogue", "text": "Qual o segredo dessa energia?"}
+      ],
+      "artInEnglish": [
+        {"where": "fachada da padaria", "text": "BACK street / DUSTBIN"}
+      ]
+    },
+    "battleResultsObserved": {
+      "method": "tools/dev/test_battle.cpp na cópia privada (janelas de resultado sobre cena do Prólogo)",
+      "messages": [
+        "Vitória!",
+        "Lad ganhou 6 EXP!",
+        "Lad chegou ao nível 4!",
+        "\"Tiro à Distância\" ficou mais forte!"
+      ],
+      "note": "Acentos í/à/â/ç conferidos na tela; sem corte ou sobreposição."
     }
   },
   "map": {
