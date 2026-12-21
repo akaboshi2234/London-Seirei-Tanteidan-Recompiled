@@ -114,16 +114,21 @@ struct App {
     Str error, notice, page="home", language;
     int slot=0, capture=-1;
     bool playing=false, running=true, hasPreview=false;
-    std::array<int,14> keys{SDL_SCANCODE_Z,SDL_SCANCODE_X,SDL_SCANCODE_S,SDL_SCANCODE_A,
+    // 14 game actions plus two launcher actions available while playing:
+    // fast-forward (hold) and rewind (hold), both remappable per device.
+    static constexpr int fastAction=14, rewindAction=15;
+    static constexpr int actionCount=16;
+    std::array<int,actionCount> keys{SDL_SCANCODE_Z,SDL_SCANCODE_X,SDL_SCANCODE_S,SDL_SCANCODE_A,
         SDL_SCANCODE_UP,SDL_SCANCODE_DOWN,SDL_SCANCODE_LEFT,SDL_SCANCODE_RIGHT,
-        SDL_SCANCODE_RETURN,SDL_SCANCODE_BACKSPACE,SDL_SCANCODE_Q,SDL_SCANCODE_W,SDL_SCANCODE_1,SDL_SCANCODE_2};
+        SDL_SCANCODE_RETURN,SDL_SCANCODE_BACKSPACE,SDL_SCANCODE_Q,SDL_SCANCODE_W,SDL_SCANCODE_1,SDL_SCANCODE_2,
+        SDL_SCANCODE_F3,SDL_SCANCODE_F2};
     static constexpr int masks[]{32,64,16,128,4096,16384,32768,8192,2048,256,4,8,1,2};
-    std::array<int,14> buttons{SDL_GAMEPAD_BUTTON_EAST,SDL_GAMEPAD_BUTTON_SOUTH,
+    std::array<int,actionCount> buttons{SDL_GAMEPAD_BUTTON_EAST,SDL_GAMEPAD_BUTTON_SOUTH,
         SDL_GAMEPAD_BUTTON_NORTH,SDL_GAMEPAD_BUTTON_WEST,SDL_GAMEPAD_BUTTON_DPAD_UP,
         SDL_GAMEPAD_BUTTON_DPAD_DOWN,SDL_GAMEPAD_BUTTON_DPAD_LEFT,SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
         SDL_GAMEPAD_BUTTON_START,SDL_GAMEPAD_BUTTON_BACK,SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
-        SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,100,101};
-    const std::array<int,14> defaultKeys=keys,defaultButtons=buttons;
+        SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,100,101,101,100};
+    const std::array<int,actionCount> defaultKeys=keys,defaultButtons=buttons;
     std::array<int,2> custom{1280,960},editSize{1280,960};
     int xpBonus=0,encounterRate=0;
     bool debugSurvival=false;
@@ -364,21 +369,36 @@ struct App {
         if(hasPreview) SDL_UpdateTexture(preview,nullptr,rgb.data(),960);
     }
 #include "touch.inc"
+    // True while the action's key or gamepad button/trigger is held. Trigger
+    // codes 100/101 map to left/right triggers as in capture.
+    bool bindingDown(int index,bool keyboard=true){
+        bool down=false;
+        if(keyboard){
+            const bool* held=SDL_GetKeyboardState(nullptr);
+            int k=keys[index];
+            down=k>0 && k<SDL_SCANCODE_COUNT && held[k];
+        }
+        if(pad){
+            int b=buttons[index];
+            if(b>=0 && b<SDL_GAMEPAD_BUTTON_COUNT) down|=SDL_GetGamepadButton(pad,SDL_GamepadButton(b));
+            if(b==100 || b==101) down|=SDL_GetGamepadAxis(pad,b==100?SDL_GAMEPAD_AXIS_LEFT_TRIGGER:SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)>16000;
+        }
+        return down;
+    }
+    // Hold-to-rewind / hold-to-fast-forward for both keyboard and gamepad.
+    // Rewind wins if both are held, matching the original F2/F3 precedence.
+    int playRate(){
+        const bool focused=SDL_GetKeyboardFocus()==win;
+        if(bindingDown(rewindAction,focused))return -1;
+        if(bindingDown(fastAction,focused))return 2;
+        return 1;
+    }
     int input(){
-        const bool* held=SDL_GetKeyboardState(nullptr);
         int result=0;
 #ifdef __ANDROID__
         for(auto [id,mask]:fingers)result|=mask;
 #endif
-        for(int i=0;i<14;i++){
-            int b=buttons[i];
-            bool down=keys[i]>0 && keys[i]<SDL_SCANCODE_COUNT && held[keys[i]];
-            if(pad){
-                if(b>=0 && b<SDL_GAMEPAD_BUTTON_COUNT) down|=SDL_GetGamepadButton(pad,SDL_GamepadButton(b));
-                if(b==100 || b==101) down|=SDL_GetGamepadAxis(pad,b==100?SDL_GAMEPAD_AXIS_LEFT_TRIGGER:SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)>16000;
-            }
-            if(down)result|=masks[i];
-        }
+        for(int i=0;i<14;i++)if(bindingDown(i))result|=masks[i];
         if(pad){
             int x=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTX),y=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTY);
             int threshold=32767*dead/100;
@@ -562,8 +582,10 @@ struct App {
         static const char* actions[]={"○","×","△","□","↑","↓","←","→","Start","Select","L1","R1","L2","R2"};
         const float gap=GetStyle().ItemSpacing.x;
         const float column=std::max(120.f,(GetContentRegionAvail().x-gap)*0.5f);
-        for(int i=0;i<14;i++){
-            const Str label=Str(actions[i])+"   "+bindingLabel(i);
+        for(int i=0;i<actionCount;i++){
+            const Str name=i==fastAction?Str(tr("actionFast")):
+                i==rewindAction?Str(tr("actionRewind")):Str(actions[i]);
+            const Str label=name+"   "+bindingLabel(i);
             if(i%2)SameLine();
             PushID(i);
             if(Button(label.c_str(),{column,34})){
@@ -835,12 +857,13 @@ struct App {
             }
         }else if(page=="music")musicPage();
         else if(page=="about"){
-            auto shortcut=[&](const char* key,const char* label){
-                TextUnformatted(key);SameLine(148);TextWrapped("%s",tr(label));
+            auto shortcut=[&](const Str& key,const char* label){
+                const float column=std::max(148.f,CalcTextSize(key.c_str()).x+24.f);
+                TextUnformatted(key.c_str());SameLine(column);TextWrapped("%s",tr(label));
             };
             shortcut("Esc / Guide","pauseKey");
-            shortcut("F2","rewindKey");
-            shortcut("F3","fastKey");
+            shortcut(bindingLabel(rewindAction),"rewindKey");
+            shortcut(bindingLabel(fastAction),"fastKey");
             shortcut("F5 / F6","saveKeys");
             shortcut("F9 / F10","loadKeys");
             shortcut("F11","full");
@@ -881,11 +904,7 @@ struct App {
             }else{error=SDL_GetError();aspect=0;requested=320;}
         }
         auto* pixels=requested>320?widePixels.data():rgb.data();
-        int rate=1;
-        if(SDL_GetKeyboardFocus()==win){
-            const bool* held=SDL_GetKeyboardState(nullptr);
-            rate=held[SDL_SCANCODE_F2]?-1:held[SDL_SCANCODE_F3]?2:1;
-        }
+        int rate=playRate();
         if(testRate)rate=testRate;
         int result=0;
         const auto widthArg=std::to_string(requested);

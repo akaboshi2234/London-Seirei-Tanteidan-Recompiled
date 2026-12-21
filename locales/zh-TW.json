@@ -13,6 +13,8 @@
   "pauseKey": "暫停 / 繼續",
   "rewindKey": "倒轉（按住）",
   "fastKey": "2倍快轉（按住）",
+  "actionFast": "快轉",
+  "actionRewind": "倒轉",
   "saveKeys": "儲存至欄位 1 / 2",
   "loadKeys": "讀取欄位 1 / 2",
   "exportKey": "匯出對話至本機",

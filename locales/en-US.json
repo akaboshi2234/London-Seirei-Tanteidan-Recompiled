@@ -13,6 +13,8 @@
   "pauseKey": "Pause / resume",
   "rewindKey": "Rewind (hold)",
   "fastKey": "Fast-forward 2× (hold)",
+  "actionFast": "Fast-forward",
+  "actionRewind": "Rewind",
   "saveKeys": "Save to slots 1 / 2",
   "loadKeys": "Load slots 1 / 2",
   "exportKey": "Export dialogue locally",

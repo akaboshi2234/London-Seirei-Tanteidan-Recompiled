@@ -13,6 +13,8 @@
   "pauseKey": "暂停 / 继续",
   "rewindKey": "倒退（按住）",
   "fastKey": "2倍快进（按住）",
+  "actionFast": "快进",
+  "actionRewind": "倒退",
   "saveKeys": "保存至存档位 1 / 2",
   "loadKeys": "读取存档位 1 / 2",
   "exportKey": "导出对话到本地",

@@ -13,6 +13,8 @@
   "pauseKey": "Pause / Fortsetzen",
   "rewindKey": "Zurückspulen (halten)",
   "fastKey": "Vorspulen 2× (halten)",
+  "actionFast": "Vorspulen",
+  "actionRewind": "Zurückspulen",
   "saveKeys": "Speichern auf Platz 1 / 2",
   "loadKeys": "Platz 1 / 2 laden",
   "exportKey": "Dialog lokal exportieren",

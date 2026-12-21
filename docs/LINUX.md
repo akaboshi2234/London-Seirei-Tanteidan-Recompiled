@@ -89,12 +89,15 @@ moving the installation and keep all of `recompdata` private. If a build fails,
 a `setup-*` folder keeps `compile.log` for diagnosis; to force a rebuild, close
 the game and remove `runtime-v3` while keeping `profile`.
 
-Rewind (hold F2) and 2× speed (hold F3) work on Linux and Windows alike,
-using the same ten-snapshots-per-second history capped at 60 frames (~235 MiB
-including wide frames). Rewind restores complete in-memory machine snapshots
-and never rolls back files on disk, so saves are unaffected. Campaign artwork
-remains guarded by Windows-only code in this version; autosave, the chapter
-replay selector and portable data layout work on both platforms.
+Rewind (hold F2 on the keyboard or L2 on a gamepad by default) and 2× speed
+(hold F3 or R2) work on Linux and Windows alike, using the same
+ten-snapshots-per-second history capped at 60 frames (~235 MiB including wide
+frames). Both are remappable for the keyboard and for each gamepad family on
+the launcher's Controls page and save per device in `launcher.json`. Rewind
+restores complete in-memory machine snapshots and never rolls back files on
+disk, so saves are unaffected. Campaign artwork remains guarded by Windows-only
+code in this version; autosave, the chapter replay selector and portable data
+layout work on both platforms.
 
 ### Headless checks
 
@@ -183,9 +186,10 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 
 These use `play/test-profile` instead of your normal saves. Smoke exercises the
 SDL launcher, virtual input, settings and a save preview, including hotplug
-device detection and separate keyboard, PlayStation, Xbox and Nintendo
-control presets. Verify checks frame
-hashes, save restoration and deterministic replay in both editions, plus the
-rewind history cap, held-F2 restore, replay after rewind and saving after a
-rewind. Dummy drivers do not test physical displays, audio devices or
+device detection, separate keyboard, PlayStation, Xbox and Nintendo control
+presets, the default L2/R2 fast-forward and rewind triggers, remapping of both
+actions on keyboard and gamepad, and schema 1/2 config migration. Verify checks
+frame hashes, save restoration and deterministic replay in both editions, plus
+the rewind history cap, held-rewind restore, replay after rewind and saving
+after a rewind. Dummy drivers do not test physical displays, audio devices or
 controllers.

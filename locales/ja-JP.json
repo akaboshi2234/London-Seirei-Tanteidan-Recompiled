@@ -13,6 +13,8 @@
   "pauseKey": "一時停止 / 再開",
   "rewindKey": "巻き戻し（長押し）",
   "fastKey": "2倍速（長押し）",
+  "actionFast": "早送り",
+  "actionRewind": "巻き戻し",
   "saveKeys": "スロット 1 / 2 に保存",
   "loadKeys": "スロット 1 / 2 をロード",
   "exportKey": "会話をローカルに書き出す",

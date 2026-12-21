@@ -13,6 +13,8 @@
   "pauseKey": "일시 정지 / 계속",
   "rewindKey": "되감기 (길게 누르기)",
   "fastKey": "2배속 (길게 누르기)",
+  "actionFast": "빨리 감기",
+  "actionRewind": "되감기",
   "saveKeys": "슬롯 1 / 2 저장",
   "loadKeys": "슬롯 1 / 2 불러오기",
   "exportKey": "대화 로컬로 내보내기",

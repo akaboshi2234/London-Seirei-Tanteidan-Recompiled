@@ -13,6 +13,8 @@
   "pauseKey": "Pausa / riprendi",
   "rewindKey": "Riavvolgi (tieni premuto)",
   "fastKey": "Avanti 2× (tieni premuto)",
+  "actionFast": "Avanti",
+  "actionRewind": "Riavvolgi",
   "saveKeys": "Salva negli slot 1 / 2",
   "loadKeys": "Carica slot 1 / 2",
   "exportKey": "Esporta dialogo in locale",

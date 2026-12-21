@@ -13,6 +13,8 @@
   "pauseKey": "Pause / reprendre",
   "rewindKey": "Retour arrière (maintenir)",
   "fastKey": "Avance rapide 2× (maintenir)",
+  "actionFast": "Avance rapide",
+  "actionRewind": "Retour arrière",
   "saveKeys": "Sauvegarder en 1 / 2",
   "loadKeys": "Charger 1 / 2",
   "exportKey": "Exporter le dialogue localement",

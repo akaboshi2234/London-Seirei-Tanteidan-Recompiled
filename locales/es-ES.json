@@ -13,6 +13,8 @@
   "pauseKey": "Pausar / reanudar",
   "rewindKey": "Rebobinar (mantener)",
   "fastKey": "Acelerar 2× (mantener)",
+  "actionFast": "Acelerar",
+  "actionRewind": "Rebobinar",
   "saveKeys": "Guardar en ranuras 1 / 2",
   "loadKeys": "Cargar ranuras 1 / 2",
   "exportKey": "Exportar diálogo localmente",
