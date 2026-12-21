@@ -699,10 +699,10 @@ struct App {
         }
         ImVec4 gold{1,.77f,.44f,1};
         if(home&&!split){
-            const bool badge=dim.x>=480&&(chapterArt||detective);
+            const bool badge=dim.x>=480&&(chapterArt||cast[0]);
             if(badge){
                 if(chapterArt)Image((ImTextureID)(intptr_t)chapterArt,{72,54});
-                else Image((ImTextureID)(intptr_t)detective,{32,52},{0,0},{72.f/232.f,1});
+                else Image((ImTextureID)(intptr_t)cast[0],{34,54});
                 SameLine();
                 BeginGroup();
             }
@@ -1151,24 +1151,24 @@ struct App {
             std::cout<<"PASS pt-BR coverage parser, fallback label and locale keys\n";
         }
     }
-    static bool detectiveColors(SDL_Surface* frame){
+    static bool heroColors(SDL_Surface* frame){
         // Check the rendered dial, not the source texture: a saved party can
-        // replace the loading art. Allow for scaling and pixel rounding.
-        int cap=0,coat=0,trousers=0;
+        // replace the default protagonist with the roster in party order.
+        int hat=0,coat=0,trousers=0;
         for(int y=frame->h/4;y<frame->h*3/4;y++)for(int x=0;x<frame->w/3;x++){
             Uint8 r,g,b,a;
             if(!SDL_ReadSurfacePixel(frame,x,y,&r,&g,&b,&a))return false;
-            if(y<frame->h/2 && r==65 && g==65 && b==255)++cap;
-            if(r==90 && g==74 && b==74)++coat;
-            if(y>frame->h/2 && r==255 && g==255 && b==106)++trousers;
+            if(r==115 && g==65 && b==8)++hat;
+            if(r==123 && g==65 && b==106)++coat;
+            if(r==255 && g==230 && b==123)++trousers;
         }
-        return cap>=3 && coat>=10 && trousers>=10;
+        return hat>=8 && coat>=4 && trousers>=4;
     }
     void run(bool smoke){
         if(smoke){
 #ifndef __ANDROID__
-            if(!cover||!detective||std::find(cast.begin()+1,cast.end(),nullptr)!=cast.end())throw std::runtime_error("Missing launcher artwork");
-            std::cout<<"PASS original TIM title and loading art\n";
+            if(!cover||std::find(cast.begin(),cast.end(),nullptr)!=cast.end())throw std::runtime_error("Missing launcher artwork");
+            std::cout<<"PASS original TIM title and party art\n";
 #endif
             if(viewWidth(4,1920,1080)!=427 || viewWidth(4,1920,1200)!=384 ||
                viewWidth(4,2520,1080)!=560 || viewWidth(4,400,900)!=320)
@@ -1287,11 +1287,11 @@ struct App {
                 SDL_SaveBMP(surf,("generated/ui-"+std::to_string(n)+".bmp").c_str());
 #ifndef __ANDROID__
                 bool check=n==1||n==3||n==6;
-                if(check&&!detectiveColors(surf)){
+                if(check&&!heroColors(surf)){
                     SDL_DestroySurface(surf);
-                    throw std::runtime_error("Wrong detective colors in launcher dial: "+roster);
+                    throw std::runtime_error("Wrong protagonist colors in launcher dial: "+roster);
                 }
-                if(check)std::cout<<"PASS rendered detective cap, coat and trousers: "<<roster<<"\n";
+                if(check)std::cout<<"PASS rendered protagonist hat, coat and trousers: "<<roster<<"\n";
 #endif
                 SDL_DestroySurface(surf);
             }
@@ -1314,7 +1314,6 @@ struct App {
         if(chapterArt)SDL_DestroyTexture(chapterArt);
         for(auto t:cast)if(t)SDL_DestroyTexture(t);
         if(cover)SDL_DestroyTexture(cover);
-        if(detective)SDL_DestroyTexture(detective);
         if(landscape)SDL_DestroyTexture(landscape);
         if(screen)SDL_DestroyTexture(screen);
         if(preview)SDL_DestroyTexture(preview);

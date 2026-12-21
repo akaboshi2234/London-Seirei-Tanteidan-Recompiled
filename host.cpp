@@ -1849,8 +1849,8 @@ static CampaignArt lastCampaign(const std::vector<Slot>& available){
 static bool campaignTexture(const S& key,B* dst){
     const bool member=key.starts_with("member");
     int id=std::stoi(key.substr(member?6:7));
-    if(id<(member?1:0)||id>=(member?4:20))return false;
-    static const char* names[]={nullptr,"HRN","AIB","SRT"};
+    if(id<0||id>=(member?4:20))return false;
+    static const char* names[]={"SHJ","HRN","AIB","SRT"};
     S file=member?S("PTY/T/")+names[id]+".TIM":"T/"+std::to_string(100+id).substr(1)+"T.TIM";
     auto entry=readJson(runtimeDir/"generated"/"disc.json").at("files").at(file);
     auto size=entry.at(1).get<U>();
@@ -1884,6 +1884,7 @@ static bool campaignTexture(const S& key,B* dst){
         }
     };
     switch(id){
+    case 0:tile(27,19,26,31,7,31,0);tile(27,0,26,18,7,15,0);break;
     case 1:tile(0,24,32,34,1,28,0);tile(0,0,25,22,6,11,1);break;
     case 2:tile(0,0,24,38,8,24,1);break;
     case 3:tile(0,42,35,44,1,18,2);tile(0,0,21,20,9,1,2);break;
@@ -2499,8 +2500,25 @@ static void testRun(bool en){
             std::vector<B> image(320*240*4);
             for(int chapter=0;chapter<20;chapter++)
                 require(campaignTexture("chapter"+std::to_string(chapter),image.data()),"Chapter TIM");
+            // Party members come from the original 4-bit atlases. The hero
+            // (id 0) is PTY/T/SHJ.TIM palette row 0, as shown in the game's
+            // party display: brown hat, mauve coat, blue tunic, yellow boots.
+            for(int member=0;member<4;member++)
+                require(campaignTexture("member"+std::to_string(member),image.data()),"Member TIM");
+            require(campaignTexture("member0",image.data()),"Hero TIM");
+            const B* hero=image.data();
+            int brown=0,yellow=0,purple=0,mauve=0,blue=0,rose=0;
+            for(int i=0;i<40*64;i++){
+                const B* p=hero+i*4;
+                if(!p[3])continue;
+                auto is=[&](int r,int g,int b){return p[0]==r&&p[1]==g&&p[2]==b;};
+                brown+=is(115,65,8);yellow+=is(255,230,123);purple+=is(123,65,106);
+                mauve+=is(180,131,148);blue+=is(74,82,156);rose+=is(172,115,115);
+            }
+            require(brown==146&&yellow==29&&purple==34&&mauve==47&&blue==15&&rose==0,
+                "Hero palette row 0 mismatch");
         }
-        std::cout<<"PASS latest valid campaign, party order and chapter art "<<en<<"\n";
+        std::cout<<"PASS latest valid campaign, party order, chapter and member art "<<en<<"\n";
     }
 #endif
     clearHistory();
