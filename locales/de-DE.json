@@ -117,5 +117,6 @@
   "replayPrologue": "Prolog wird wiedergegeben",
   "replayChapter": "Kapitel %d wird wiedergegeben",
   "resumeCampaign": "Hauptkampagne fortsetzen",
-  "campaignNote": "Deine Hauptkampagne bleibt in den automatischen und manuellen Speicherplätzen."
+  "campaignNote": "Deine Hauptkampagne bleibt in den automatischen und manuellen Speicherplätzen.",
+  "guide": "Leitfaden"
 }

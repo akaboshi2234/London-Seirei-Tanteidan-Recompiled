@@ -1,8 +1,10 @@
-# Guia do Detetive — dados originais do London Seirei Tanteidan
+# Guia do Detetive — dados e tela original do London Seirei Tanteidan
 
 Este diretório guarda o **guia próprio** do jogo feito para o launcher: roteiro
 capítulo a capítulo (Prólogo + Capítulos 1–19), lista de itens perdidos (itens
-no chão e itens encontrados nas áreas) e os dados do mapa de Londres.
+no chão e itens encontrados nas áreas) e os dados do mapa de Londres — e também
+os textos de interface e as capturas da seção **Guia** do launcher, que lê tudo
+daqui.
 
 Todo o conteúdo foi escrito pelo projeto a partir do próprio jogo (cartões de
 título lidos do disco, execução real do build recompilado, dados de localização
@@ -16,8 +18,9 @@ conferência e as divergências encontradas estão em [`verification.md`](verifi
 | Arquivo | Conteúdo |
 | --- | --- |
 | `guide.json` | Estrutura em `schema: london-guide-v1`: capítulos, passos, casos paralelos, itens, itens perdidos, itens de área, nós/arestas/POIs do mapa. Só referências de chave e IDs — nenhum texto. |
-| `locales/pt-BR.json` | Língua de referência (416 chaves, mapa plano chave → texto, igual aos `locales/*.json` do launcher). |
+| `locales/pt-BR.json` | Língua de referência (430 chaves: conteúdo do guia + `ui.*` da tela, mapa plano chave → texto, igual aos `locales/*.json` do launcher). |
 | `locales/<lang>.json` | Traduções para as 10 línguas do launcher: `pt-BR`, `en-US`, `es-ES`, `fr-FR`, `de-DE`, `it-IT`, `ja-JP`, `ko-KR`, `zh-CN`, `zh-TW`. |
+| `screenshots/` | Capturas da seção Guia no launcher (roteiro, itens perdidos e mapa, incluindo japonês, coreano e chinês) geradas pelo `--smoke`. |
 | `qa-observed.json` | Observações primárias do worker de QA jogando o build pt-BR (dados de origem, não editados aqui). |
 | `evidence/` | Evidências da conferência: log do `--verify` com o jogo real, capturas do launcher/jogo, hashes e leituras dos cartões de título. |
 | `verification.md` | Tabela de conferência contra os guias públicos de referência + divergências e correções. |
@@ -26,7 +29,7 @@ O validador é [`tools/guide_validate.py`](../../tools/guide_validate.py):
 
 ```sh
 python3 tools/guide_validate.py
-# PASS guide: 416 keys x 10 locales, 20 chapters, 23 side cases, 43 lost items,
+# PASS guide: 430 keys x 10 locales, 20 chapters, 23 side cases, 43 lost items,
 #             57 area pickups, 61 map nodes, 38 map edges
 ```
 
@@ -102,19 +105,92 @@ faltar, sobrar ou ficar vazia alguma):
 Marcadores: `{n}` em `ui.rewardPounds` e `ui.chapterOf`; nenhum outro texto usa
 marcadores. O validador compara os marcadores com o pt-BR em todas as línguas.
 
-## Como o launcher deve consumir
+## Seção Guia no launcher
 
-1. Escolher a língua ativa (ex.: `pt-BR`) e carregar `docs/guide/locales/<lang>.json`
-   (ou o caminho equivalente no pacote) como um mapa plano de strings.
-2. Carregar `guide.json`.
-3. Renderizar `tr(key)` com as chaves; se uma chave faltar em runtime, cair para
-   `pt-BR` (o validador garante que não deve faltar).
-4. Abas sugeridas: Roteiro (`ui.tab.walkthrough`), Itens perdidos
-   (`ui.tab.lostItems`) e Mapa (`ui.tab.map`). Os `locations` de cada passo e o
-   `location` de cada item perdido apontam para ids de `map.nodes` (dá para
-   destacar o local no mapa e abrir os detalhes).
-5. Progresso (itens marcados como encontrados, capítulo atual) é estado do
-   perfil do usuário — o guia em si é somente leitura.
+A seção é a página **Guia** do menu principal (`src/launcher/guide.inc`, aberta
+com o botão `Guia`/`Guide`/… em qualquer uma das 10 línguas). O launcher procura
+`docs/guide/guide.json` ao lado do executável (ou em `../docs/guide`,
+`../../docs/guide` nos builds de desenvolvimento), carrega
+`docs/guide/locales/<lang>.json` na língua ativa e usa os textos `ui.*` para
+todo o texto da tela; se uma chave faltasse em runtime, cai para o `pt-BR`.
+
+O visual segue a paleta do jogo: fundo verde-escuro, molduras e destaques em
+dourado, ícones vetoriais desenhados no drawlist do ImGui e a mesma fonte do
+launcher (com fallback CJK). As capturas ficam em [`screenshots/`](screenshots/).
+
+### Roteiro
+
+- Coluna com os 20 capítulos (Prólogo + Capítulos 1–19); o capítulo aberto fica
+  destacado.
+- **Meu capítulo** (lista suspensa) define em que ponto da campanha você está:
+  os capítulos seguintes aparecem esmaecidos e abrem com um aviso de spoiler.
+- A caixa **Mostrar possíveis spoilers** libera o conteúdo de qualquer capítulo.
+- Cada capítulo mostra título, resumo, dica (quando existe), passos numerados
+  com os locais do mapa (botões que levam à aba Mapa) e os casos paralelos com a
+  recompensa (`£N`, item ou indefinida).
+- Botões **Anterior / Próximo** percorrem os capítulos na ordem.
+- O estado (capítulo atual e a opção de spoilers) é salvo no perfil.
+
+### Itens perdidos
+
+- **Buscar** procura por nome, descrição, local ou capítulo sem diferenciar
+  acentos (`relogio` acha "Relógio de Bolso"); a lista suspensa filtra por
+  capítulo (**Todos** ou um capítulo).
+- Cada linha traz caixa de seleção, nome, capítulo, botão do local (abre o mapa
+  já no lugar) e a descrição de como achar.
+- A lista cobre os 43 itens no chão e os 57 itens de área (grupo **Itens das
+  áreas**); itens de área sem sala fixa aparecem como "Capítulo N".
+- **Progresso: X / 43** com barra de progresso; **Limpar progresso** zera as
+  marcações. As marcações ficam salvas no perfil (`guide.found`).
+
+### Mapa
+
+- Desenhado em vetor (ImGui drawlist), sem nenhuma imagem de guia externo:
+  61 locais (27 de superfície, subterrâneo ou outro plano + 34 salas/subáreas),
+  38 ligações, 5 estações de metrô com linhas tracejadas, 8 pontos de interesse
+  em losango, grade, rosa dos ventos e moldura decorativa.
+- As formas e cores seguem a legenda (rua/praça, interior/subárea, subterrâneo,
+  outro plano, estação de metrô); o local selecionado pulsa e destaca as
+  próprias ligações.
+- **Zoom** pelos botões Aproximar/Afastar, pela roda do mouse (no ponto do
+  cursor) ou pelas teclas `+`/`-` com o mapa focado; **arrastar** com o mouse
+  move o mapa; **Centralizar mapa** volta ao enquadramento inicial (70%–500%).
+- Passar o mouse sobre um local mostra o nome, o tipo e os pontos de interesse;
+  clicar seleciona o local.
+- O painel lateral mostra nome, tipo, local pai, **Ligações** (botões que
+  pulam para o lugar vizinho), **Pontos de interesse**, os **Passos do guia
+  neste local** (respeitando o bloqueio de spoilers; o botão do capítulo abre o
+  Roteiro já no passo) e os itens perdidos/área do lugar com caixa de seleção.
+- **Anterior / Próximo** percorrem os 61 locais; sem seleção, o painel explica
+  os controles.
+
+### Mouse, teclado e gamepad
+
+- Mouse em tudo (abas, listas, botões, mapa, rolagem).
+- Gamepad: direcional/analógico move o foco pelas abas e controles, **A**
+  confirma, **B** volta para o menu, **L1/R1** trocam de aba. O teste
+  `gamepad-only launcher from boot` do `--smoke` passa pela página Guia.
+- O progresso do guia é estado do launcher (arquivo de configuração do perfil,
+  campo `guide` com `chapter`, `spoilers` e `found`), separado dos saves do jogo.
+
+### Testes
+
+```sh
+python3 tools/guide_validate.py                 # 430 chaves × 10 línguas + referências
+cd build-linux/play
+export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
+./LondonRecompiled --smoke                      # inclui verifyGuide(true)
+./LondonRecompiled --verify                     # jogo real: boot, saves, replay, música
+```
+
+O `--smoke` confere: 20 capítulos, 43 itens perdidos, 57 de área, 61 nós,
+38 arestas e 8 POIs; cobertura das 430 chaves nas 10 línguas; presença de todos
+os glifos usados (acentos latinos e CJK) na fonte do launcher; bloqueio de
+spoiler; busca com dobra de acentos; persistência do progresso no perfil; e
+renderiza a seção nas 10 línguas gravando `generated/ui-guide-<lang>-*.bmp`
+(converta para PNG ou veja as capturas em `screenshots/`). O `--verify` passa
+com o disco original (log em [`evidence/verify-2026-12-21.log`](evidence/verify-2026-12-21.log)).
+Nenhum arquivo de guia externo é usado em tempo de build nem de execução.
 
 ## Línguas e revisão
 
@@ -124,11 +200,37 @@ marcadores. O validador compara os marcadores com o pt-BR em todas as línguas.
   nomes de lugares, salas, itens e personagens foram normalizados para bater
   com `loc.*.name`, `item.*.name` e com os nomes usados no roteiro (por exemplo
   `Aries`, `Virgil`, `Everett`, `Young Ghost`; títulos como "O Homem de Vapor" e
-  "Alfaiate" foram traduzidos em cada língua). O validador confirma cobertura
-  total (416 chaves × 10 línguas).
-- Caracteres CJK estão em UTF-8; o launcher já usa fonte com cobertura CJK nas
-  demais páginas (o teste de renderização das 10 línguas na UI do Guia é da
-  tarefa de interface `t_f5f33c97`).
+  "Alfaiate" foram traduzidos em cada língua).
+- Para a tela do Guia foram acrescentadas 14 chaves `ui.*` (navegação do mapa,
+  aviso de spoiler, ligações, pontos de interesse etc.) traduzidas nas 10
+  línguas; na revisão foram corrigidos termos que a tradução automática
+  resolveu literalmente, entre eles `ui.sideCases` ("Maletas laterales" →
+  "Casos secundarios", "Valises latérales" → "Affaires annexes", "Nebenkoffer" →
+  "Nebenaufgaben", "Valigie laterali" → "Casi secondari"), `ui.legend.other`
+  ("Outro aereo/avião" → "Outro mundo/異界"), `ui.legend.underground` em
+  italiano ("Metropolitana" → "Sotterraneo"), `ui.located`, `ui.reset`,
+  `ui.guideSource` e `ui.rewardPounds` (marcador de libras `£{n}` no chinês). O
+  validador confirma cobertura total (430 chaves × 10 línguas).
+- A tela do Guia foi renderizada e conferida nas 10 línguas no `--smoke`
+  (incluindo japonês, coreano e chinês simplificado/tradicional): os glifos CJK
+  usam a mesma pilha de fontes do launcher (UI + MS Gothic/Yu Gothic/Malgun no
+  Windows, Noto CJK no Linux), com quebra por largura e rolagem, sem clipping de
+  acentos. As capturas estão em `screenshots/`.
+
+## Capturas
+
+| | |
+| --- | --- |
+| ![Roteiro em pt-BR](screenshots/ui-guide-pt-BR-walkthrough.png) | ![Itens perdidos em pt-BR](screenshots/ui-guide-pt-BR-lost.png) |
+| Roteiro (pt-BR) | Itens perdidos (pt-BR) |
+| ![Mapa em pt-BR](screenshots/ui-guide-pt-BR-map.png) | ![Mapa em inglês](screenshots/ui-guide-en-US-map.png) |
+| Mapa (pt-BR) | Mapa (en-US) |
+| ![Mapa em japonês](screenshots/ui-guide-ja-JP-map.png) | ![Roteiro em japonês](screenshots/ui-guide-ja-JP-walkthrough.png) |
+| Mapa (ja-JP) | Roteiro (ja-JP) |
+| ![Mapa em chinês simplificado](screenshots/ui-guide-zh-CN-map.png) | ![Roteiro em chinês tradicional](screenshots/ui-guide-zh-TW-walkthrough.png) |
+| Mapa (zh-CN) | Roteiro (zh-TW) |
+| ![Mapa em coreano](screenshots/ui-guide-ko-KR-map.png) | ![Roteiro em alemão](screenshots/ui-guide-de-DE-walkthrough.png) |
+| Mapa (ko-KR) | Roteiro (de-DE) |
 
 ## Editar o guia
 
@@ -152,8 +254,9 @@ marcadores. O validador compara os marcadores com o pt-BR em todas as línguas.
   itens e chefes, para não redistribuir dados do disco.
 - Oito `pickups` usam `location: ""` porque a fonte não fixa a sala: os seis
   itens do telhado do cap. 9 e dois itens do cap. 15 (bala de canhão na estação
-  de metrô e espelho da verdade na entrada da fábrica). A interface deve tratar
-  `location` vazio como "área do capítulo" (sem destaque no mapa).
+  de metrô e espelho da verdade na entrada da fábrica). A interface trata
+  `location` vazio como "área do capítulo" (mostra o capítulo no lugar do local,
+  sem destaque no mapa).
 - Recompensas de casos paralelos e valores em libras vêm da conferência com o
   guia de referência (ver `verification.md`); os nomes de itens em pt-BR seguem
   o que o jogo mostra em pt-BR quando observado (ex.: `Tralha`, `Martelo do Mestre`).

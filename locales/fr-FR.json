@@ -117,5 +117,6 @@
   "replayPrologue": "Relecture du prologue",
   "replayChapter": "Relecture du chapitre %d",
   "resumeCampaign": "Reprendre la campagne principale",
-  "campaignNote": "Votre campagne principale reste dans les emplacements de sauvegarde automatique et manuelle."
+  "campaignNote": "Votre campagne principale reste dans les emplacements de sauvegarde automatique et manuelle.",
+  "guide": "Guide"
 }

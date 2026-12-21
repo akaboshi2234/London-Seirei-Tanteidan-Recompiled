@@ -182,5 +182,6 @@
   "replayPrologue": "Replaying the prologue",
   "replayChapter": "Replaying chapter %d",
   "resumeCampaign": "Resume main campaign",
-  "campaignNote": "Your main campaign remains in the automatic and manual save slots."
+  "campaignNote": "Your main campaign remains in the automatic and manual save slots.",
+  "guide": "Guide"
 }

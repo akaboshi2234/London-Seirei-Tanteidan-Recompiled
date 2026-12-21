@@ -29,6 +29,7 @@ if(LONDON_PORTABLE)
       target_compile_options(LondonRecompiled PRIVATE /utf-8 /EHsc)
     endif()
     add_custom_command(TARGET LondonRecompiled POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:SDL3::SDL3-shared>" "$<TARGET_FILE_DIR:LondonRecompiled>")
+    add_custom_command(TARGET LondonRecompiled POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory "${ROOT}/docs/guide" "$<TARGET_FILE_DIR:LondonRecompiled>/docs/guide" VERBATIM)
   else()
     target_link_libraries(LondonRecompiled PRIVATE SDL3::SDL3)
     if(MSVC)
@@ -41,6 +42,7 @@ if(LONDON_PORTABLE)
     add_custom_command(TARGET LondonRecompiled POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_directory "${ROOT}/locales" "$<TARGET_FILE_DIR:LondonRecompiled>/locales"
       COMMAND ${CMAKE_COMMAND} -E copy_directory "${ROOT}/translations" "$<TARGET_FILE_DIR:LondonRecompiled>/translations"
+      COMMAND ${CMAKE_COMMAND} -E copy_directory "${ROOT}/docs/guide" "$<TARGET_FILE_DIR:LondonRecompiled>/docs/guide"
       COMMAND ${CMAKE_COMMAND} -E copy_directory "${ROOT}/src/runtime" "$<TARGET_FILE_DIR:LondonRecompiled>/src/runtime"
       COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ROOT}/CREDITS.md" "$<TARGET_FILE_DIR:LondonRecompiled>/CREDITS.md"
       COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ROOT}/JSON-LICENSE.txt" "$<TARGET_FILE_DIR:LondonRecompiled>/JSON-LICENSE.txt"

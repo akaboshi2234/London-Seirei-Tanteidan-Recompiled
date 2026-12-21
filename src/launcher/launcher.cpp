@@ -20,6 +20,8 @@
 #include <chrono>
 #include <random>
 #include <cfloat>
+#include <set>
+#include <utility>
 #ifdef LONDON_PORTABLE
 #include "../../install.h"
 #endif
@@ -111,7 +113,7 @@ struct App {
     json state, cfg, english, lang;
     std::map<Str,json> locales;
     PtCoverage coverage;
-    Str error, notice, page="home", language;
+    Str error, notice, page="home", language, localeId="en-US";
     int slot=0, capture=-1;
     bool playing=false, running=true, hasPreview=false;
     // 14 game actions plus two launcher actions available while playing:
@@ -202,6 +204,7 @@ struct App {
             SDL_free(list);
         }
         lang=locales.contains(match)?locales.at(match):english;
+        localeId=locales.contains(match)?match:"en-US";
         coverage=loadPtCoverage("translations/pt-BR/coverage.json");
     }
     Str ptCoverageLabel(){
@@ -220,6 +223,7 @@ struct App {
              {"useTouchSize",useTouchSize},{"useTouchAlpha",useTouchAlpha},{"useTouchY",useTouchY},
              {"touchSize",touchSize},{"touchAlpha",touchAlpha},{"touchY",touchY},
              {"debugSurvival",debugSurvival},
+             {"guide",guideState},
              {"musicVolume",musicVolume},{"musicRepeat",musicRepeat},{"musicShuffle",musicShuffle}};
         cfg.update(picture());
         command("settings",cfg.dump());
@@ -250,6 +254,7 @@ struct App {
     void init(bool smoke){
         if(!command("init")) throw std::runtime_error(error);
         cfg=state["config"];
+        guideLoadState(cfg);
         debugSurvival=cfg.contains("debugSurvival")&&cfg["debugSurvival"]==true;
         readDisplay();
         if(viewMode!=Manual && (cfg.value("xpBonus",-1)!=xpBonus ||
@@ -275,6 +280,7 @@ struct App {
         loadControls(cfg);
         if(legacyControls)store(); // Persist the migrated schema 2 layout.
         languages();
+        guideLoad();
         win=SDL_CreateWindow("London Seirei Tanteidan Recompiled",1040,720,
             SDL_WINDOW_RESIZABLE|(smoke?SDL_WINDOW_HIDDEN:0));
         if(win)SDL_SetWindowMinimumSize(win,400,240);
@@ -293,7 +299,8 @@ struct App {
         bool first=true;
         for(auto file:{"assets/fonts/ui.ttf","C:/Windows/Fonts/segoeui.ttf",
                        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/usr/share/fonts/TTF/DejaVuSans.ttf",
-                       "C:/Windows/Fonts/msyh.ttc","C:/Windows/Fonts/msgothic.ttc","C:/Windows/Fonts/malgun.ttf",
+                       "C:/Windows/Fonts/msyh.ttc","C:/Windows/Fonts/msgothic.ttc","C:/Windows/Fonts/meiryo.ttc",
+                       "C:/Windows/Fonts/YuGothR.ttc","C:/Windows/Fonts/malgun.ttf",
                        "/system/fonts/Roboto-Regular.ttf","/system/fonts/NotoSansCJK-Regular.ttc",
                        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
                        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc"}){
@@ -486,6 +493,7 @@ struct App {
     }
 #include "artwork.inc"
 #include "music.inc"
+#include "guide.inc"
     void options(){
         quickSetup();
         if(BeginTabBar("adjustments")){
@@ -670,15 +678,16 @@ struct App {
         Begin("London",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoSavedSettings);
         loadArt();
         bool home=page=="home";
-        float split=dim.x>=(home?820:1010)&&dim.y>=540?dim.x-(home?std::clamp(dim.x*.43f,390.f,570.f):620.f):0;
+        bool guideView=page=="guide";
+        float split=guideView?0.f:(dim.x>=(home?820:1010)&&dim.y>=540?dim.x-(home?std::clamp(dim.x*.43f,390.f,570.f):620.f):0);
         backdrop(dim,split);
-        float w=std::min(home?460.f:555.f,dim.x-split-64);
-        float top=std::max(26.f,(dim.y-(home?(split?540:615):670))/2);
-        SetCursorPos({split+(dim.x-split-w)/2,top});
+        float w=guideView?std::min(std::max(360.f,dim.x-56.f),1280.f):std::min(home?460.f:555.f,dim.x-split-64);
+        float top=guideView?18.f:std::max(26.f,(dim.y-(home?(split?540:615):670))/2);
+        SetCursorPos({guideView?(dim.x-w)*.5f:split+(dim.x-split-w)/2,top});
         // Keep independent scrolling, but navigate buttons directly rather
         // than requiring activation of the child window first.
         const Str shown=page;
-        BeginChild(shown.c_str(),{w,dim.y-top-26},ImGuiChildFlags_NavFlattened);
+        BeginChild(shown.c_str(),{w,dim.y-top-(guideView?18.f:26.f)},ImGuiChildFlags_NavFlattened);
         if(lastPage!=shown || padFocus){
             const bool newPage=lastPage!=shown;
             if(newPage)SetScrollY(0);
@@ -713,7 +722,7 @@ struct App {
         if(page!="home"){
             const bool back=Button(tr("back"));
             backCenter=GetItemRectMin();backCenter.x+=6;backCenter.y+=6;
-            if(!split&&!roster.empty()&&dim.x>=400){
+            if(!split&&!roster.empty()&&dim.x>=400&&!guideView){
                 auto end=GetWindowPos();
                 drawParty(GetWindowDrawList(),end.x+w-56,end.y+21,.24f);
             }
@@ -731,6 +740,8 @@ struct App {
             if(state["english"].get<bool>()&&!state["available"].get<bool>())TextWrapped("%s",tr("missingEn"));
             BeginDisabled(!ready||busy);
 
+            // Eleven rows must fit a 720p window without scrolling.
+            PushStyleVar(ImGuiStyleVar_ItemSpacing,{GetStyle().ItemSpacing.x,6.f});
             if(action(active?"resume":"play")){
                 if(active) playing=true;
                 else start(false,0);
@@ -744,7 +755,7 @@ struct App {
             }
             EndDisabled();
             int row=0;
-            for(auto name:{"import","settings","controls","music","language","chapters","saves","about"}){
+            for(auto name:{"import","settings","controls","music","language","chapters","guide","saves","about"}){
 #ifdef LONDON_PORTABLE
                 if(std::string_view(name)=="import")continue;
 #endif
@@ -754,6 +765,7 @@ struct App {
             }
             if(action("quit"))running=false;
             quitFocused=IsItemFocused();
+            PopStyleVar();
         }else if(page=="import"){
             TextWrapped("%s",tr("hint"));
             if(ready)TextColored(gold,"%s",tr("ready"));
@@ -856,6 +868,7 @@ struct App {
                 }
             }
         }else if(page=="music")musicPage();
+        else if(page=="guide")guidePage();
         else if(page=="about"){
             auto shortcut=[&](const Str& key,const char* label){
                 const float column=std::max(148.f,CalcTextSize(key.c_str()).x+24.f);
@@ -967,7 +980,8 @@ struct App {
     void verifyChapterUi(bool capture){
         json savedLang=lang;
         const Str savedLanguage=language;
-        auto use=[&](const Str& code){language=code;lang=locales.at(code);};
+        const Str savedLocaleId=localeId;
+        auto use=[&](const Str& code){language=code;lang=locales.at(code);localeId=code;};
         if(state.value("chapters",json::array()).size()!=20)
             throw std::runtime_error("Chapter list size");
         if(state["chapters"][0].value("chapter",-1)!=0 || state["chapters"][19].value("chapter",-1)!=19)
@@ -1010,6 +1024,7 @@ struct App {
         }
         lang=savedLang;
         language=savedLanguage;
+        localeId=savedLocaleId;
         std::cout<<"PASS chapter list with Prologue and localized labels\n";
     }
     void verifyPad(bool returning=false){
@@ -1043,7 +1058,7 @@ struct App {
             return;
         }
         int steps=state["slots"][0]==""?1:2;
-        for(auto target:{"import","settings","controls","music","language","chapters","saves","about"}){
+        for(auto target:{"import","settings","controls","music","language","chapters","guide","saves","about"}){
 #ifdef LONDON_PORTABLE
             if(std::string_view(target)=="import")continue;
 #endif
@@ -1161,6 +1176,7 @@ struct App {
             verifyPad();
             verifyControls();
             verifyChapterUi(true);
+            verifyGuide(true);
             verifyCoverage();
             if(state.value("ptCount",0)>0){
                 Str previous=state.value("portuguese",false)?"pt-BR":state["english"].get<bool>()?"en":"ja";
@@ -1210,7 +1226,7 @@ struct App {
             std::cout<<"PASS quick setup buttons and manual restore\n";
             page="home";menu();menu();
             int click=8;
-            for(auto target:{"import","settings","controls","music","language","chapters","saves","about"}){
+            for(auto target:{"import","settings","controls","music","language","chapters","guide","saves","about"}){
 #ifdef LONDON_PORTABLE
                 if(std::string_view(target)=="import")continue;
 #endif

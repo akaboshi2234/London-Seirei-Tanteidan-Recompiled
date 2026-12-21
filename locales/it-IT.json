@@ -117,5 +117,6 @@
   "replayPrologue": "Replay del prologo",
   "replayChapter": "Replay del capitolo %d",
   "resumeCampaign": "Riprendi campagna principale",
-  "campaignNote": "La campagna principale resta negli slot di salvataggio automatico e manuale."
+  "campaignNote": "La campagna principale resta negli slot di salvataggio automatico e manuale.",
+  "guide": "Guida"
 }

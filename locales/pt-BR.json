@@ -182,5 +182,6 @@
   "replayPrologue": "Rejogando o prólogo",
   "replayChapter": "Rejogando capítulo %d",
   "resumeCampaign": "Retomar campanha principal",
-  "campaignNote": "Sua campanha principal continua nos espaços de salvamento automático e manual."
+  "campaignNote": "Sua campanha principal continua nos espaços de salvamento automático e manual.",
+  "guide": "Guia"
 }

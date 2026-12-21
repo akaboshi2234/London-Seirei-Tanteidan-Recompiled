@@ -117,5 +117,6 @@
   "replayPrologue": "正在重玩序章",
   "replayChapter": "正在重玩第 %d 章",
   "resumeCampaign": "继续主线战役",
-  "campaignNote": "主线战役仍保存在自动和手动存档槽中。"
+  "campaignNote": "主线战役仍保存在自动和手动存档槽中。",
+  "guide": "攻略指南"
 }

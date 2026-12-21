@@ -137,3 +137,40 @@ O arquivo `qa-observed.json` (worker de QA, harness `qa_play`) registrou:
   no teste `--verify`.
 - `qa-observed.json`: observações da jogatina pt-BR (fonte externa a esta tarefa,
   mantida como está).
+
+## Interface do guia no launcher
+
+A tela do Guia (`src/launcher/guide.inc`) foi verificada em 2026-12-21 sobre os
+dados deste diretório, sem nenhuma fonte externa:
+
+- `python3 tools/guide_validate.py` → `PASS guide: 430 keys x 10 locales,
+  20 chapters, 23 side cases, 43 lost items, 57 area pickups, 61 map nodes,
+  38 map edges`.
+- `LondonRecompiled --smoke` (build Linux, drivers dummy) → todas as linhas
+  `PASS`, incluindo `PASS guide data: 20 chapters, 43 lost items, 57 area
+  pickups, 61 map nodes, 38 edges, 8 POIs`, `PASS guide locales: 430 keys x 10
+  languages, font glyphs incl. CJK`, `PASS guide UI: walkthrough, lost items
+  and map rendered in 10 languages; progress saved in profile` e os testes de
+  gamepad/cliques que agora percorrem a página Guia. O teste confere ainda o
+  bloqueio de spoiler, a busca com dobra de acentos (`relogio` → "Relógio de
+  Bolso") e a persistência de `guide.chapter`, `guide.spoilers` e `guide.found`
+  no perfil.
+- `LondonRecompiled --verify` (com o disco original) → exit 0, todos os PASS
+  (o guia não interfere no boot, saves, replay ou música).
+- Capturas das 10 línguas em `screenshots/` (geradas pelo smoke em
+  `generated/ui-guide-<lang>-*.bmp`): roteiro, itens perdidos e mapa, incluindo
+  japonês, coreano, chinês simplificado e tradicional, sem glifos faltando nem
+  clipping de acentos.
+- Revisão das traduções de interface: 14 chaves `ui.*` novas nas 10 línguas e
+  correção de termos literais da tradução automática (`ui.sideCases`,
+  `ui.legend.other`, `ui.legend.underground` em it-IT, `ui.located`,
+  `ui.reset`, `ui.rewardPounds`, `ui.guideSource`, entre outros).
+- O `ui.legend.underground` em pt-BR foi conferido contra o mapa: o nó do
+  esgoto usa o hexágono laranja da legenda "Subterrâneo"; "Outro plano" é o
+  losango roxo do Mundo dos Espíritos.
+- Divergência de nomes apontada pelo QA pt-BR (ficha em `docs/QA-PTBR.md`,
+  achado 3): o jogo mostra "Viela"/"Esgoto" nas placas do Prólogo, enquanto os
+  nós do mapa usam os nomes descritivos `Beco dos Fundos` e `Esgoto
+  Subterrâneo` (o campo `gameLabel` guarda "Beco"/"Esgoto"). Os nomes do mapa
+  não foram alterados aqui; ficam para a QA de conteúdo do guia (t_923a7b3f)
+  decidir se padroniza com o jogo.

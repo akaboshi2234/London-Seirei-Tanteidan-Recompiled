@@ -63,6 +63,9 @@ for name in ["CREDITS.md", "JSON-LICENSE.txt", "LICENSE"]:
     add(name)
 add("docs/LINUX.md", "README.md")
 add("docs/MUSIC.md", "MUSIC.md")
+add("docs/guide/guide.json")
+for lang in "pt-BR en-US es-ES fr-FR de-DE it-IT ja-JP ko-KR zh-CN zh-TW".split():
+    add("docs/guide/locales/" + lang + ".json")
 for folder in ["SDL3", "imgui"]:
     add(Path("vendor") / folder / "LICENSE.txt", "vendor/" + folder + "/LICENSE.txt")
 if args.zig:

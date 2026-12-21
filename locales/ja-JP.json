@@ -117,5 +117,6 @@
   "replayPrologue": "プロローグを再生中",
   "replayChapter": "チャプター %d を再生中",
   "resumeCampaign": "メインキャンペーンを再開",
-  "campaignNote": "メインキャンペーンは自動・手動セーブスロットに残っています。"
+  "campaignNote": "メインキャンペーンは自動・手動セーブスロットに残っています。",
+  "guide": "探偵ガイド"
 }

@@ -117,5 +117,6 @@
   "replayPrologue": "프롤로그 재생 중",
   "replayChapter": "챕터 %d 재생 중",
   "resumeCampaign": "메인 캠페인 계속하기",
-  "campaignNote": "메인 캠페인은 자동 및 수동 저장 슬롯에 남아 있습니다."
+  "campaignNote": "메인 캠페인은 자동 및 수동 저장 슬롯에 남아 있습니다.",
+  "guide": "가이드"
 }

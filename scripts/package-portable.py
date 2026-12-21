@@ -48,6 +48,9 @@ add("PORTABLE.md", "README.md")
 for name in ["CREDITS.md", "JSON-LICENSE.txt"]:
     add(name)
 add("docs/MUSIC.md", "MUSIC.md")
+add("docs/guide/guide.json")
+for lang in "pt-BR en-US es-ES fr-FR de-DE it-IT ja-JP ko-KR zh-CN zh-TW".split():
+    add("docs/guide/locales/" + lang + ".json")
 add(Path("vendor/picosha2.h"), "vendor/picosha2.h")
 for folder, target in [("imgui", "imgui"), ("SDL3", "SDL3")]:
     add(Path("vendor") / folder / "LICENSE.txt", "vendor/" + target + "/LICENSE.txt")

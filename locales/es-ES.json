@@ -117,5 +117,6 @@
   "replayPrologue": "Reproduciendo el prólogo",
   "replayChapter": "Reproduciendo el capítulo %d",
   "resumeCampaign": "Retomar campaña principal",
-  "campaignNote": "Tu campaña principal sigue en las ranuras de guardado automático y manual."
+  "campaignNote": "Tu campaña principal sigue en las ranuras de guardado automático y manual.",
+  "guide": "Guía"
 }

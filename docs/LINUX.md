@@ -212,7 +212,11 @@ These use `play/test-profile` instead of your normal saves. Smoke exercises the
 SDL launcher, virtual input, settings and a save preview, including hotplug
 device detection, separate keyboard, PlayStation, Xbox and Nintendo control
 presets, the default L2/R2 fast-forward and rewind triggers, remapping of both
-actions on keyboard and gamepad, and schema 1/2 config migration. Verify checks
+actions on keyboard and gamepad, and schema 1/2 config migration. It also runs
+the Guide page in all ten languages (walkthrough, lost items and the vector
+London map), checks the guide data and its CJK glyphs and writes the captures to
+`generated/ui-guide-*.bmp`; the guide data lives in `docs/guide` next to the
+launcher (see [the guide docs](guide/README.md)). Verify checks
 frame hashes, save restoration and deterministic replay in both editions, plus
 the rewind history cap, held-rewind restore, replay after rewind and saving
 after a rewind. Dummy drivers do not test physical displays, audio devices or
