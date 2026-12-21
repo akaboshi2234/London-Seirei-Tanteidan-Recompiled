@@ -94,7 +94,7 @@ Back up `recompdata/profile` for portable installs, including all profile keys. 
 | Save / load the backup slot | F6 / F10 |
 | Toggle fullscreen | F11 |
 
-Use **Controls** to remap the keyboard or gamepad. The labels follow the PlayStation button layout.
+Use **Controls** to remap the keyboard or a gamepad. The launcher detects which device you are using (keyboard, or a PlayStation, Xbox, Nintendo or other gamepad family) and keeps a separate saved layout and dead zone for each one. Each row shows the key or button assigned for the active device, and capture feedback names the detected input (for example `Key Z` or `Button A (Xbox)`).
 
 ## Display settings
 
@@ -106,6 +106,6 @@ Widescreen uses decorative side fill for fixed scenes. [Gameplay settings](docs/
 
 ## Testing and reporting issues
 
-Run the executable with `--smoke` to check the launcher or `--verify` to check replay and save restoration. Both use a separate test profile. When reporting an issue, say which OS (and version) you are on, plus the game language, scene and steps to reproduce it.
+Run the executable with `--smoke` to check the launcher or `--verify` to check replay and save restoration. Both use a separate test profile. Smoke also exercises virtual gamepads, hotplug detection and separate keyboard, PlayStation, Xbox and Nintendo presets. When reporting an issue, say which OS (and version) you are on, plus the game language, scene and steps to reproduce it.
 
 Keep your disc image, profile keys, saves, locally generated code and the entire `build-fast` folder private. See [LICENSE](LICENSE) and [third-party credits](CREDITS.md).

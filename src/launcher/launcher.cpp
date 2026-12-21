@@ -6,6 +6,7 @@
 #include <array>
 #include <vector>
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <filesystem>
 #include <iostream>
@@ -123,8 +124,6 @@ struct App {
         SDL_GAMEPAD_BUTTON_START,SDL_GAMEPAD_BUTTON_BACK,SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
         SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,100,101};
     const std::array<int,14> defaultKeys=keys,defaultButtons=buttons;
-    json profiles=json::object();
-    int profile=1;
     std::array<int,2> custom{1280,960},editSize{1280,960};
     int xpBonus=0,encounterRate=0;
     bool debugSurvival=false;
@@ -148,6 +147,16 @@ struct App {
     Str trf(const Str& k,int value){
         char buffer[256];
         std::snprintf(buffer,sizeof buffer,tr(k),value);
+        return buffer;
+    }
+    Str trf(const Str& k,const Str& value){
+        char buffer[512];
+        std::snprintf(buffer,sizeof buffer,tr(k),value.c_str());
+        return buffer;
+    }
+    Str trf(const Str& k,const Str& first,const Str& second){
+        char buffer[512];
+        std::snprintf(buffer,sizeof buffer,tr(k),first.c_str(),second.c_str());
         return buffer;
     }
     // Chapter indices are the game's own 0..19 counter at 0xaa840: index 0 is
@@ -196,16 +205,17 @@ struct App {
         return label;
     }
 #include "presets.inc"
+#include "devices.inc"
 #include "display.inc"
     void store(){
-        profiles[std::to_string(profile)]={{"keys",keys},{"buttons",buttons},{"dead",dead}};
-        cfg={{"profile",profile},{"profiles",profiles},{"language",language},{"volume",volume},{"mode",mode},{"size",size},{"custom",custom},
+        rememberLayout();
+        cfg={{"schema",controlsSchema},{"controls",{{"active",activeDevice},{"devices",layouts}}},
+             {"language",language},{"volume",volume},{"mode",mode},{"size",size},{"custom",custom},
              {"viewMode",int(viewMode)},{"manualView",manualView},{"eco",eco},{"touchOn",touchOn},
              {"useTouchSize",useTouchSize},{"useTouchAlpha",useTouchAlpha},{"useTouchY",useTouchY},
              {"touchSize",touchSize},{"touchAlpha",touchAlpha},{"touchY",touchY},
-             {"dead",dead},{"debugSurvival",debugSurvival},
-             {"musicVolume",musicVolume},{"musicRepeat",musicRepeat},{"musicShuffle",musicShuffle},
-             {"keys",keys},{"buttons",buttons}};
+             {"debugSurvival",debugSurvival},
+             {"musicVolume",musicVolume},{"musicRepeat",musicRepeat},{"musicShuffle",musicShuffle}};
         cfg.update(picture());
         command("settings",cfg.dump());
     }
@@ -244,8 +254,6 @@ struct App {
             cfg["manualView"]=manualView;
             if(!command("settings",cfg.dump()))throw std::runtime_error(error);
         }
-        profile=std::clamp(cfg.value("profile",1),1,4);
-        profiles=cfg.value("profiles",json::object());
         language=cfg.value("language","");
         mode=std::clamp(cfg.value("mode",0),0,2);
         size=std::clamp(cfg.value("size",0),0,6);
@@ -257,9 +265,10 @@ struct App {
         musicVolume=std::clamp(cfg.value("musicVolume",80),0,100);
         musicRepeat=std::clamp(cfg.value("musicRepeat",0),0,2);
         musicShuffle=cfg.value("musicShuffle",false);
-        dead=std::clamp(cfg.value("dead",22),0,90);
-
-        keys=cfg.value("keys",keys); buttons=cfg.value("buttons",buttons);
+        const bool legacyControls=!(cfg.contains("schema") && cfg["schema"].is_number_integer() &&
+                                   cfg["schema"].get<int>()>=controlsSchema);
+        loadControls(cfg);
+        if(legacyControls)store(); // Persist the migrated schema 2 layout.
         languages();
         win=SDL_CreateWindow("London Seirei Tanteidan Recompiled",1040,720,
             SDL_WINDOW_RESIZABLE|(smoke?SDL_WINDOW_HIDDEN:0));
@@ -393,9 +402,14 @@ struct App {
             touchEvent(e);
 #endif
             if(e.type==SDL_EVENT_QUIT) running=false;
-            if(e.type==SDL_EVENT_GAMEPAD_ADDED && !pad) pad=SDL_OpenGamepad(e.gdevice.which);
+            if(e.type==SDL_EVENT_GAMEPAD_ADDED && !pad){
+                pad=SDL_OpenGamepad(e.gdevice.which);
+                if(pad)useDevice(classifyPad(pad));
+            }
             if(e.type==SDL_EVENT_GAMEPAD_REMOVED && pad && SDL_GetGamepadID(pad)==e.gdevice.which){
+                const Str removed=classifyPad(pad);
                 SDL_CloseGamepad(pad);pad=nullptr;
+                if(activeDevice==removed)useDevice("keyboard");
             }
 #ifndef _WIN32
             if(e.type==SDL_EVENT_WINDOW_FOCUS_LOST && playing) pause();
@@ -405,14 +419,27 @@ struct App {
                 page="import"; command("import",e.drop.data);
             }
 #endif
+            // Detect which input the player is actually using. Each family
+            // (keyboard or gamepad type) restores its own preset on switch.
+            if(e.type==SDL_EVENT_KEY_DOWN && !e.key.repeat)useDevice("keyboard");
+            else if(pad && e.type==SDL_EVENT_GAMEPAD_BUTTON_DOWN)useDevice(classifyPad(pad));
+            else if(pad && e.type==SDL_EVENT_GAMEPAD_AXIS_MOTION && std::abs(int(e.gaxis.value))>16000)
+                useDevice(classifyPad(pad));
             if(capture>=0){
                 if(e.type==SDL_EVENT_KEY_DOWN && !e.key.repeat){
-                    if(e.key.key!=SDLK_ESCAPE)keys[capture]=e.key.scancode;
+                    if(e.key.key!=SDLK_ESCAPE){
+                        keys[capture]=e.key.scancode;
+                        detectedInput=trf("detected",keyLabel(e.key.scancode));
+                    }else detectedInput.clear();
                     capture=-1; store();
                 }else if(e.type==SDL_EVENT_GAMEPAD_BUTTON_DOWN){
-                    buttons[capture]=e.gbutton.button;capture=-1;store();
+                    buttons[capture]=e.gbutton.button;
+                    detectedInput=trf("detected",padLabel(e.gbutton.button,activeDevice));
+                    capture=-1;store();
                 }else if(e.type==SDL_EVENT_GAMEPAD_AXIS_MOTION && e.gaxis.axis>=SDL_GAMEPAD_AXIS_LEFT_TRIGGER && e.gaxis.value>22000){
-                    buttons[capture]=e.gaxis.axis==SDL_GAMEPAD_AXIS_LEFT_TRIGGER?100:101;capture=-1;store();
+                    buttons[capture]=e.gaxis.axis==SDL_GAMEPAD_AXIS_LEFT_TRIGGER?100:101;
+                    detectedInput=trf("detected",padLabel(buttons[capture],activeDevice));
+                    capture=-1;store();
                 }
                 continue;
             }
@@ -420,7 +447,7 @@ struct App {
             if(e.type!=SDL_EVENT_KEY_DOWN || e.key.repeat)continue;
             if(e.key.key==SDLK_ESCAPE || e.key.key==SDLK_AC_BACK){
                 if(playing)pause();
-                else if(page!="home")page="home";
+                else if(page!="home"){page="home";detectedInput.clear();}
                 else if(state["active"].get<bool>())playing=true;
             }else if(playing){
                 switch(e.key.key){
@@ -527,22 +554,22 @@ struct App {
         EndDisabled();
         if(changed)store();
 #endif
-        int id=profile;
-        if(SliderInt(tr("profile"),&id,1,4)){
-            capture=-1;
-            profile=id;
-            const auto q=profiles.value(std::to_string(id),json::object());
-            keys=q.value("keys",defaultKeys);
-            buttons=q.value("buttons",defaultButtons);
-            dead=q.value("dead",22);
-            store();
-        }
-        if(SliderInt(tr("dead"),&dead,0,90,"%d%%"))store();
-        if(capture>=0)TextUnformatted(tr("press"));
-        const char* labels[]={"○","×","△","□","↑","↓","←","→","Start","Select","L1","R1","L2","R2"};
+        TextColored({1,.77f,.44f,1},"%s",trf("deviceActive",deviceName()).c_str());
+        TextWrapped("%s",tr("deviceHint"));
+        if(capture>=0)TextColored({1,.77f,.44f,1},"%s",trf("pressFor",deviceName()).c_str());
+        else if(!detectedInput.empty())TextColored({1,.77f,.44f,1},"%s",detectedInput.c_str());
+        if(SliderInt(tr("dead"),&dead,0,90,"%d%%",ImGuiSliderFlags_AlwaysClamp))store();
+        static const char* actions[]={"○","×","△","□","↑","↓","←","→","Start","Select","L1","R1","L2","R2"};
+        const float gap=GetStyle().ItemSpacing.x;
+        const float column=std::max(120.f,(GetContentRegionAvail().x-gap)*0.5f);
         for(int i=0;i<14;i++){
+            const Str label=Str(actions[i])+"   "+bindingLabel(i);
+            if(i%2)SameLine();
             PushID(i);
-            if(Button(labels[i],{-1,35}))capture=i;
+            if(Button(label.c_str(),{column,34})){
+                capture=i;
+                detectedInput.clear();
+            }
             PopID();
         }
     }
@@ -668,7 +695,7 @@ struct App {
                 auto end=GetWindowPos();
                 drawParty(GetWindowDrawList(),end.x+w-56,end.y+21,.24f);
             }
-            if(back){capture=-1;goHome=true;}
+            if(back){capture=-1;detectedInput.clear();goHome=true;}
             else {SameLine();TextColored(gold,"%s",tr(page));}
         }
         if(page=="home"){
@@ -820,7 +847,7 @@ struct App {
             Separator();
         }
         EndChild();End();Render();
-        if(goHome){page="home";goHome=false;}
+        if(goHome){page="home";goHome=false;detectedInput.clear();capture=-1;}
         ImGui_ImplSDLRenderer3_RenderDrawData(GetDrawData(),renderer);
     }
     SDL_Rect safeArea(int w,int h){
@@ -1113,6 +1140,7 @@ struct App {
                viewWidth(4,2520,1080)!=560 || viewWidth(4,400,900)!=320)
                 throw std::runtime_error("Adaptive aspect");
             verifyPad();
+            verifyControls();
             verifyChapterUi(true);
             verifyCoverage();
             if(state.value("ptCount",0)>0){

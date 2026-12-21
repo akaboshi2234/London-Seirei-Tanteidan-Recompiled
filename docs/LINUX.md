@@ -182,7 +182,9 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 ```
 
 These use `play/test-profile` instead of your normal saves. Smoke exercises the
-SDL launcher, virtual input, settings and a save preview. Verify checks frame
+SDL launcher, virtual input, settings and a save preview, including hotplug
+device detection and separate keyboard, PlayStation, Xbox and Nintendo
+control presets. Verify checks frame
 hashes, save restoration and deterministic replay in both editions, plus the
 rewind history cap, held-F2 restore, replay after rewind and saving after a
 rewind. Dummy drivers do not test physical displays, audio devices or
