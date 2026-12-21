@@ -1,0 +1,120 @@
+{
+  "schema": "london-guide-qa-observations-v1",
+  "version": 1,
+  "kind": "primary-observation",
+  "note": "Anotações de QA feitas JOGANDO o build atual em pt-BR (harness qa_play, perfil de teste). Dados originais, sem texto copiado de guias externos. Serve de conferência para o guia consolidado em guide.json.",
+  "source": {
+    "build": "linux-port dev (build-linux/play), pt-BR",
+    "date": "2026-12-21",
+    "method": "qa_play: dispatch playTick com máscara de botões, captura RGB 320x240 e leitura do texto aplicado na RAM (ptPatchedRanges)"
+  },
+  "languages": ["pt-BR", "en-US"],
+  "chapter0": {
+    "id": "prologue",
+    "gameChapterValue": 0,
+    "titleCard": {
+      "visibleText": "Prologue / The Birth of the Boy Detective",
+      "language": "en",
+      "finding": "cartão de título em inglês no build pt-BR (ver docs/QA-PTBR.md, achado 1)"
+    },
+    "openingNarration": {
+      "blocks": 3,
+      "language": "pt-BR",
+      "summary": {
+        "pt-BR": "Narração de abertura (3 telas) sobre a Londres do século XIX e o menino que vive nas ruas; texto acentuado corretamente.",
+        "en-US": "Opening narration (3 screens) about 19th-century London and the boy living on the streets; accented text renders correctly."
+      }
+    },
+    "areas": [
+      {
+        "id": "sewer",
+        "gameBanner": "Esgoto",
+        "menuLabel": "Esgoto",
+        "note": {
+          "pt-BR": "Placa exibida ao entrar na área no Prólogo.",
+          "en-US": "Area banner shown on entry in the Prologue."
+        }
+      },
+      {
+        "id": "back-alley",
+        "gameBanner": "Viela",
+        "menuLabel": "Beco",
+        "note": {
+          "pt-BR": "O guia consolidado usa 'Beco dos Fundos'; no jogo a placa é 'Viela' e o rótulo curto do menu é 'Beco'.",
+          "en-US": "The consolidated guide uses 'Beco dos Fundos'; in-game the banner is 'Viela' and the short menu label is 'Beco'."
+        }
+      }
+    ],
+    "flowObserved": [
+      {
+        "step": 1,
+        "pt-BR": "Abertura: narração em 3 telas sobre Londres no século XIX e o menino que vive nas ruas; em seguida o campo começa na viela, com o menino parado perto de uma casa em obras.",
+        "en-US": "Opening: 3-screen narration about 19th-century London and the street boy; the field then starts in the alley, the boy standing near a building site."
+      },
+      {
+        "step": 2,
+        "pt-BR": "O beco tem moradores de rua nos degraus, uma mulher de vestido verde junto à porta e um homem de casaco verde na borda direita; eles comentam o dia, a fome e o 'vulto' estranho que aparece por ali.",
+        "en-US": "The alley has homeless people on the steps, a woman in a green dress by the door and a man in a green coat at the right edge; they talk about the day, hunger and the strange figure seen around."
+      },
+      {
+        "step": 3,
+        "pt-BR": "Falar com os NPCs rende libras soltas ('Achou 5 libras.') e itens ('Você encontrou: Tralha.', 'Você encontrou: Martelo do Mestre.').",
+        "en-US": "Talking to NPCs yields loose pounds ('Achou 5 libras.') and items ('Você encontrou: Tralha.', 'Você encontrou: Martelo do Mestre.')."
+      },
+      {
+        "step": 4,
+        "pt-BR": "O menu (△) abre com 4 comandos: Ver status, Usar itens, Equipar e Salvar jogo; no Prólogo o jogo recusa gravar ('Não pode salvar no prólogo.').",
+        "en-US": "The menu (Triangle) opens with 4 commands: Ver status, Usar itens, Equipar and Salvar jogo; the Prologue refuses to save ('Não pode salvar no prólogo.')."
+      },
+      {
+        "step": 5,
+        "pt-BR": "Ainda não concluído nesta rodada: pegar o pão na padaria, enfrentar o batedor de carteiras e falar com Everett.",
+        "en-US": "Not finished in this pass yet: getting bread from the bakery, fighting the pickpocket and talking to Everett."
+      }
+    ],
+    "pickupsObserved": [
+      {"id": "tralha", "message": "Você encontrou: Tralha.", "where": "back-alley", "kind": "item"},
+      {"id": "martelo-do-mestre", "message": "Você encontrou: Martelo do Mestre.", "where": "back-alley", "kind": "item"},
+      {"id": "pao", "message": "Ganhou pão.", "where": "back-alley (padaria)", "kind": "key-item"},
+      {"id": "libras-5", "message": "Achou 5 libras.", "where": "back-alley", "kind": "money"}
+    ],
+    "ui": {
+      "mainMenu": {
+        "helpTexts": ["Ver status", "Usar itens", "Equipar", "Salvar jogo"],
+        "statusPanel": ["Lad (nome padrão)", "Lv 1", "HP 20/ 20", "SP 8/ 8", "EXP 0", "NEXT 8", "£ 0"]
+      }
+    }
+  },
+  "map": {
+    "observedNodes": [
+      {"id": "sewer", "kind": "area", "gameBanner": "Esgoto", "exits": []},
+      {
+        "id": "back-alley",
+        "kind": "area",
+        "gameBanner": "Viela",
+        "landmarks": [
+          {"id": "chained-parapet", "pt-BR": "corrente com postes ao longo de um muro de arrimo de tijolo, na borda da praça", "en-US": "chain-and-post parapet along a brick retaining wall at the plaza edge"},
+          {"id": "stairs", "pt-BR": "escada de pedra descendo junto ao muro, no canto inferior da tela ao andar para baixo", "en-US": "stone stairs going down by the wall, bottom of the screen when walking down"},
+          {"id": "shop-door", "pt-BR": "porta de madeira dupla com lanternas, no centro-superior da praça; mulher de vestido verde em frente", "en-US": "double wooden door with lanterns, upper middle of the plaza; woman in green dress in front"},
+          {"id": "steps-npcs", "pt-BR": "degraus com moradores de rua sentados/deitados à esquerda", "en-US": "steps with seated/lying homeless people on the left"}
+        ],
+        "exits": []
+      }
+    ],
+    "note": "Sem coordenadas numéricas do mapa nesta rodada (o contador de mapa em RAM ficou em 0 no Prólogo); posições são relativas à tela 320x240."
+  },
+  "discrepanciesWithConsolidatedGuide": [
+    {
+      "key": "loc.back-alley.name",
+      "guideValue": "Beco dos Fundos",
+      "gameValue": "Viela (placa) / Beco (rótulo curto do menu)",
+      "action": "revisar nome no guia ou registrar a diferença"
+    },
+    {
+      "key": "loc.sewer.name",
+      "guideValue": "Esgoto Subterrâneo",
+      "gameValue": "Esgoto (placa) / Boca do esgoto (rótulo de menu)",
+      "action": "revisar nome no guia ou registrar a diferença"
+    }
+  ]
+}
