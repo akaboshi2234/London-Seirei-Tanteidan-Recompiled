@@ -1,6 +1,6 @@
 """Package the Linux portable launcher. Run from the project root after
 cmake -S . -B build-portable -DLONDON_PORTABLE=ON && cmake --build build-portable.
-The package contains no game files: the player selects a clean Japanese BIN on
+The package contains no game files: the player selects a clean Japanese BIN or CHD on
 first launch and both editions are built locally into recompdata/runtime-v3."""
 from hashlib import sha256
 from pathlib import Path
@@ -31,7 +31,7 @@ def add(src, name=None):
             or ".." in Path(name).parts or Path(name).is_absolute()):
         raise ValueError(src)
     lower = src.name.lower()
-    if (src.suffix.lower() in {".bin", ".cue", ".iso", ".xdelta", ".zip", ".tar", ".gz",
+    if (src.suffix.lower() in {".bin", ".chd", ".cue", ".iso", ".xdelta", ".zip", ".tar", ".gz",
                                ".lstr", ".so", ".dll", ".exe"}
             or lower in {"program.inc", "disc.json", "complete"}
             or src.name.startswith("libprogram")):
@@ -68,7 +68,7 @@ for name, path in files.items():
 for target in out_dir.rglob("*"):
     if target.is_dir():
         continue
-    if (target.suffix.lower() in {".bin", ".cue", ".iso", ".xdelta", ".lstr", ".so", ".dll", ".exe"}
+    if (target.suffix.lower() in {".bin", ".chd", ".cue", ".iso", ".xdelta", ".lstr", ".so", ".dll", ".exe"}
             or target.name in {"program.inc", "disc.json"}):
         raise ValueError(target)
 if (out_dir / "generated").exists() or (out_dir / "recompdata").exists():

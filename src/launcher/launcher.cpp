@@ -1231,6 +1231,8 @@ fs::path launchPreparation(InstallRequest request,const fs::path& base,InstallPr
             Spacing();
             Str friendly;
             if(errorMessage.find("Native build failed")!=Str::npos)friendly=T("setupErrorBuild");
+            else if(errorMessage.starts_with("chdman "))friendly=T("setupErrorChdman");
+            else if(errorMessage.starts_with("Falha ao extrair CHD"))friendly=T("setupErrorChd");
             else if(errorMessage.find("Invalid Japanese BIN")!=Str::npos)friendly=T("setupErrorBin");
             else if(errorMessage.find("Cabal")!=Str::npos)friendly=T("setupErrorPatch");
             else if(errorMessage.find("compiler")!=Str::npos||errorMessage.find("Zig")!=Str::npos)

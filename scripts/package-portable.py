@@ -28,7 +28,7 @@ def add(src, name=None):
     name = name or src.as_posix()
     if (src.is_symlink() or not src.is_file() or name in files
             or ".." in Path(name).parts or Path(name).is_absolute()
-            or src.suffix.lower() in {".bin", ".cue", ".iso", ".xdelta", ".zip", ".lstr",
+            or src.suffix.lower() in {".bin", ".chd", ".cue", ".iso", ".xdelta", ".zip", ".lstr",
                                       ".seq", ".vab", ".psf"}
             or src.name == "program.inc"):
         raise ValueError(src)
@@ -97,7 +97,7 @@ with ZipFile(tmp) as archive:
     for name in archive.namelist():
         lower = name.lower()
         if ("music-v1" in Path(lower).parts
-                or Path(lower).suffix in {".seq", ".vab", ".psf"}
+                or Path(lower).suffix in {".seq", ".vab", ".psf", ".chd", ".bin", ".cue", ".iso"}
                 or "recompdata" in Path(lower).parts
                 or Path(lower).name in {"disc.json", "complete", "original.iso", "original.bin"}):
             raise ValueError("Music/game data in package: " + name)

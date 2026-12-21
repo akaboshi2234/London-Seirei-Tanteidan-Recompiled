@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <commdlg.h>
 #include <winhttp.h>
+#include <SDL3/SDL_process.h>
 #else
 #include <SDL3/SDL.h>
 #include <chrono>
@@ -176,7 +177,7 @@ static fs::path chooseGameDialog(){
         else if(files[0])s->path=files[0];
         s->done=true;
     };
-    static const SDL_DialogFileFilter filter{"PlayStation BIN","bin"};
+    static const SDL_DialogFileFilter filter{"PlayStation BIN / CHD","bin;chd;BIN;CHD"};
     SDL_ShowOpenFileDialog(callback,&state,nullptr,&filter,1,nullptr,false);
     const auto started=chrono::steady_clock::now();
     for(;;){
@@ -319,14 +320,78 @@ fs::path chooseGameFile(){
     wchar_t path[32768]={};
     OPENFILENAMEW dialog{sizeof(dialog)};
     dialog.lpstrFile=path;dialog.nMaxFile=32768;
-    dialog.lpstrTitle=L"Select your original Japanese London Seirei Tanteidan BIN (SLPS-01787)";
-    dialog.lpstrFilter=L"PlayStation BIN\0*.bin\0";
+    dialog.lpstrTitle=L"Select your original Japanese London Seirei Tanteidan BIN or CHD (SLPS-01787)";
+    dialog.lpstrFilter=L"PlayStation BIN / CHD\0*.bin;*.chd\0";
     dialog.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
     if(!GetOpenFileNameW(&dialog))return {};
     return fs::path(path);
 #else
     return chooseGameDialog();
 #endif
+}
+
+static S setupId(){
+#ifdef _WIN32
+    return to_string(GetCurrentProcessId())+"-"+to_string(GetTickCount64());
+#else
+    auto now=chrono::steady_clock::now().time_since_epoch();
+    return to_string((long long)getpid())+"-"+to_string(chrono::duration_cast<chrono::milliseconds>(now).count());
+#endif
+}
+
+static fs::path chdmanPath(const fs::path& base){
+#ifdef _WIN32
+    if(auto chosen=_wgetenv(L"RECOMPLAUNCHER_CHDMAN");chosen&&*chosen)
+        return fs::is_regular_file(chosen)?fs::absolute(chosen):fs::path{};
+    auto local=base/"tools/chdman.exe";
+    if(fs::is_regular_file(local))return local;
+    // Don't let Windows implicitly search the current directory before PATH.
+    if(auto path=_wgetenv(L"PATH");path&&*path){
+        wchar_t result[32768];
+        auto n=SearchPathW(path,L"chdman.exe",nullptr,32768,result,nullptr);
+        if(n&&n<32768)return result;
+    }
+#else
+    if(auto chosen=getenv("RECOMPLAUNCHER_CHDMAN");chosen&&*chosen){
+        auto path=fs::absolute(chosen);
+        return executable(pathUtf8(path))?path:fs::path{};
+    }
+    auto local=base/"tools/chdman";
+    if(executable(pathUtf8(local)))return local;
+    if(executable("chdman"))return "chdman";
+#endif
+    return {};
+}
+
+static Bytes readJapaneseBin(const fs::path& game){
+    try{return readInput(game,273721056,"c0924299959a03393bab8d0aa986456135a098d9b3a402ba8a9347cdcc1eab5f");}
+    catch(const exception&){
+        cout<<"wrong-input game Select the unmodified Japanese SLPS-01787 BIN or CHD, not a CUE or patched image."<<endl;
+        throw runtime_error("Invalid Japanese BIN (SLPS-01787).");
+    }
+}
+
+static Bytes readChd(const fs::path& game,const fs::path& base,const fs::path& data){
+    auto tool=pathUtf8(chdmanPath(base));
+    const char* missing="chdman não encontrado. Instale mame-tools (Linux), coloque chdman.exe em tools (Windows) ou selecione o BIN original.";
+    check(!tool.empty(),missing);
+    fs::create_directories(data);
+    auto dir=data/("chd-"+setupId());
+    check(fs::create_directory(dir),"Cannot create CHD directory");
+    struct Cleanup {
+        const fs::path& dir;
+        ~Cleanup(){error_code ec;fs::remove_all(dir,ec);}
+    } cleanup{dir};
+    auto input=pathUtf8(fs::absolute(game)),cue=pathUtf8(dir/"disc.cue"),bin=pathUtf8(dir/"disc.bin");
+    const char* args[]={tool.c_str(),"extractcd","-i",input.c_str(),"-o",cue.c_str(),"-ob",bin.c_str(),nullptr};
+    unique_ptr<SDL_Process,decltype(&SDL_DestroyProcess)> child(SDL_CreateProcess(args,false),SDL_DestroyProcess);
+    check(bool(child),missing);
+    int status=-1;
+    if(!SDL_WaitProcess(child.get(),true,&status)||status!=0){
+        cout<<"wrong-input game CHD extraction failed."<<endl;
+        throw runtime_error("Falha ao extrair CHD. Verifique o disco e o espaço livre ou selecione o BIN original.");
+    }
+    return readJapaneseBin(dir/"disc.bin");
 }
 
 fs::path runInstall(InstallRequest& request,const fs::path& base,InstallProgress* progressSink){
@@ -346,15 +411,14 @@ fs::path runInstall(InstallRequest& request,const fs::path& base,InstallProgress
     auto dir=data/"runtime-v3";
     if(game.empty()){
         if(complete(dir))return dir;
-        check(false,"Run setup with your Japanese BIN first.");
+        check(false,"Run setup with your Japanese BIN or CHD first.");
     }
     progress("0.02 Checking Japanese disc");
-    Bytes bin;
-    try{bin=readInput(game,273721056,"c0924299959a03393bab8d0aa986456135a098d9b3a402ba8a9347cdcc1eab5f");}
-    catch(const exception&){
-        cout<<"wrong-input game Select the unmodified Japanese SLPS-01787 BIN, not a CUE or patched image."<<endl;
-        throw runtime_error("Invalid Japanese BIN (SLPS-01787).");
-    }
+    auto ext=pathUtf8(game.extension());
+    for(auto& c:ext)if(c>='A'&&c<='Z')c+='a'-'A';
+    bool chd=ext==".chd";
+    if(chd&&complete(dir)){progress("1 Ready");return dir;}
+    auto bin=chd?readChd(game,base,data):readJapaneseBin(game);
     if(complete(dir)){progress("1 Ready");return dir;}
     const S sha="331a2f5686ad5cfce10dd5c5f2ad4ab718b9a0d3d9719a9e13e4e8af8f617b4d";
     const bool localPatch=explicitPatch||fs::exists(patch);
@@ -367,12 +431,7 @@ fs::path runInstall(InstallRequest& request,const fs::path& base,InstallProgress
 #endif
     if(!localPatch)progress("0.12 Checking English patch (Cabal Translations)");
     check(picosha2::hash256_hex_string(bytes)==sha,"Invalid Cabal 1.2.2 patch.");
-#ifdef _WIN32
-    auto id=to_string(GetCurrentProcessId())+"-"+to_string(GetTickCount64());
-#else
-    auto now=chrono::steady_clock::now().time_since_epoch();
-    auto id=to_string((long long)getpid())+"-"+to_string(chrono::duration_cast<chrono::milliseconds>(now).count());
-#endif
+    auto id=setupId();
     auto work=data/("setup-"+id);
     fs::create_directories(data);
     check(fs::create_directory(work),"Cannot create setup directory");

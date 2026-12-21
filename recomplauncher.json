@@ -4,10 +4,9 @@
   "repo": "akaboshi2234/London-Seirei-Tanteidan-Recompiled",
   "inputs": [{
     "id": "game",
-    "label": "Original Japanese disc (.bin), SLPS-01787",
-    "help": "Select your unmodified raw Japanese BIN. Setup downloads the Cabal English patch and builds both editions locally.",
-    "formats": [{"type": "file", "extensions": ["bin"]}],
-    "check": {"iso9660": "SLPS_017.87"}
+    "label": "Original Japanese disc (.bin or .chd), SLPS-01787",
+    "help": "Select your unmodified Japanese BIN or CHD (requires chdman). Setup verifies the raw disc and builds both editions locally.",
+    "formats": [{"type": "file", "extensions": ["bin", "chd"]}]
   }],
   "prepare": {
     "program": ["LondonRecompiled.exe"],

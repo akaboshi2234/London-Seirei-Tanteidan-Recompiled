@@ -2,7 +2,9 @@
 
 A fan-made native port of the Japanese PlayStation game *London Seirei Tanteidan*. The game itself is not included: you bring your own copy of the Japanese disc (SLPS-01787), and the tools build native modules from it on your machine. It works on Windows 10/11 (x64) and on Linux.
 
-On Windows, grab the release below, pick your BIN once, and play. On Linux, there is a [portable launcher and source build](docs/LINUX.md) that take a BIN or CHD image and ship no game files either. Android work is on hold for now.
+On Windows, grab the release below, pick your BIN once, and play. Portable builds from this branch (not the published v0.4 packages) also accept **CHD** on Windows and Linux. Install MAME's `chdman` on PATH, place `chdman.exe` or `chdman` in `tools` beside the launcher, or set `RECOMPLAUNCHER_CHDMAN` to its path. Choose the CHD in the dialog or use `--prepare --game "Japan.chd"`. Setup checks the extracted BIN against the size and SHA-256 below and reuses the prepared game on later launches.
+
+See the [Linux guide](docs/LINUX.md) for portable and source builds. Android work is on hold for now.
 
 [Download v0.4 (Windows and Linux)](https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/tag/v0.4) · [Linux guide](docs/LINUX.md) · [Credits](CREDITS.md)
 

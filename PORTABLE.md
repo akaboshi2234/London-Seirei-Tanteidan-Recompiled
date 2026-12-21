@@ -1,11 +1,17 @@
 # London Seirei Tanteidan Recompiled | Windows x64
 
 Extract the entire ZIP into a short, writable path. Open LondonRecompiled.exe
-and select your clean Japanese SLPS-01787 BIN. A preparation window shows the
+and select your clean Japanese SLPS-01787 BIN or CHD. A preparation window shows the
 current step and progress while setup runs. Keep the window open until setup
 finishes. The first run builds both editions locally and can take several
 minutes. Subsequent launches use the prepared files. No Python, system compiler
 or administrator access is needed.
+
+For CHD only, put MAME's `chdman.exe` in `tools` beside the launcher or on PATH.
+`RECOMPLAUNCHER_CHDMAN` overrides both with an explicit executable path.
+Setup extracts a temporary CUE/BIN in `recompdata`, checks the raw BIN size
+and SHA-256, then removes both files. A complete installation skips conversion.
+For scripted setup: `LondonRecompiled.exe --prepare --game "C:\Discs\Japan.chd"`.
 
 Setup downloads only [Cabal Translations v1.2.2](https://github.com/bigbanana23/london-seirei-tanteidan/releases/tag/1.2.2).
 For offline use, place that patch beside the executable as english.xdelta.

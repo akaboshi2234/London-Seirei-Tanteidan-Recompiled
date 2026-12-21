@@ -3,7 +3,7 @@
 Two Linux builds are available from the same source tree:
 
 - **Portable launcher** (recommended for players): the package contains no game
-  files. You open the launcher, choose your own clean Japanese SLPS-01787 BIN,
+  files. You open the launcher, choose your own clean Japanese SLPS-01787 BIN or CHD,
   and the launcher prepares and compiles both editions locally into a private
   data directory.
 - **Source development build**: CMake reads your BIN or CHD at configure time.
@@ -50,7 +50,13 @@ modules; the packaging script rejects them.
 ./LondonRecompiled
 ```
 
-A file dialog asks for your unmodified Japanese **SLPS-01787** BIN (SHA-256
+For CHD only, install `chdman` (often `mame-tools`) on PATH or put it in
+`tools/chdman` beside the launcher. Set `RECOMPLAUNCHER_CHDMAN` to an executable
+path to override both. Setup runs `chdman extractcd` in a temporary directory
+under `recompdata`, removes the CUE and BIN after validation, and skips
+conversion when the prepared runtime is complete.
+
+Select the original Japanese **SLPS-01787** BIN or CHD. Setup checks the raw BIN (SHA-256
 `c0924299959a03393bab8d0aa986456135a098d9b3a402ba8a9347cdcc1eab5f`,
 273,721,056 bytes). A preparation window then shows the current step and an
 advancing progress bar while setup runs; keep it open until it finishes. If
@@ -71,7 +77,7 @@ The launcher then:
 For headless or scripted setup, or to choose the file explicitly:
 
 ```sh
-./LondonRecompiled --prepare --game "/path/Japan.bin" --data /path/to/data
+./LondonRecompiled --prepare --game "/path/Japan.chd" --data /path/to/data
 ./LondonRecompiled --play --data /path/to/data
 ```
 
@@ -95,6 +101,8 @@ replay selector and portable data layout work on both platforms.
 ```sh
 scripts/test-portable.sh build-portable/London-Recompiled-v0.4-Linux-x64 \
   "/path/Japan.bin" /tmp/london-portable-test
+scripts/test-portable.sh build-portable/London-Recompiled-v0.4-Linux-x64 \
+  "/path/Japan.chd"
 ```
 
 The script uses a disposable data directory, checks that a wrong BIN is
@@ -140,7 +148,7 @@ cmake --build build-linux
 `CHD` takes precedence over `BIN`. Clear it with `-DCHD=` when switching back.
 A `.chd` path passed to `BIN` also works. The build extracts
 `build-linux/chd/disc.cue` and `disc.bin` together and uses that BIN, ignoring
-any CUE beside the input. The launcher does not open CHDs directly.
+any CUE beside the input. This build-time extraction is separate from portable setup.
 
 To extract separately, run:
 

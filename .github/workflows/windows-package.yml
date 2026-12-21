@@ -81,7 +81,7 @@ jobs:
                            'translations/pt-BR/manifest.json', 'tools/zig/zig.exe') {
             if (!(Test-Path -LiteralPath (Join-Path $dir $name))) { throw "Missing from package: $name" }
           }
-          python -c "import sys, zipfile; z=zipfile.ZipFile(sys.argv[1]); bad=[n for n in z.namelist() if 'music-v1' in n.lower().split('/') or n.lower().endswith(('.seq','.vab','.psf','.iso','.bin','.cue')) or n.lower().startswith('recompdata/')]; assert not bad, bad; print('package clean:', len(z.namelist()), 'files')" "build-portable/$env:PACKAGE_NAME"
+          python -c "import sys, zipfile; z=zipfile.ZipFile(sys.argv[1]); bad=[n for n in z.namelist() if 'music-v1' in n.lower().split('/') or n.lower().endswith(('.seq','.vab','.psf','.iso','.bin','.cue','.chd')) or n.lower().startswith('recompdata/')]; assert not bad, bad; print('package clean:', len(z.namelist()), 'files')" "build-portable/$env:PACKAGE_NAME"
           if ($LASTEXITCODE -ne 0) { throw 'Package contains music or game data' }
           # The launcher must load SDL3.dll, parse --prepare and reject a non-disc
           # file without opening a window. Its exit code 1 is expected here.
@@ -94,6 +94,12 @@ jobs:
             $ErrorActionPreference = 'Continue'
             & .\LondonRecompiled.exe --prepare --game .\README.md --data (Join-Path $env:RUNNER_TEMP 'smoke-data') *> $log
             $code = $LASTEXITCODE
+            $env:RECOMPLAUNCHER_CHDMAN = Join-Path $env:RUNNER_TEMP 'missing-helper.exe'
+            $disc = Join-Path $env:RUNNER_TEMP 'invalid disc.CHD'
+            Copy-Item .\README.md $disc
+            $chd = & .\LondonRecompiled.exe --prepare --game $disc --data (Join-Path $env:RUNNER_TEMP 'smoke-data') 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0 -or $chd -notmatch 'mame-tools') { throw "Missing CHD diagnostic: $chd" }
+            Write-Output $chd
             $ErrorActionPreference = $previous
           } finally {
             Pop-Location

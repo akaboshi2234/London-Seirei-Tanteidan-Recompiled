@@ -1,10 +1,10 @@
 #!/bin/sh
 # Smoke-test a staged Linux portable package in a disposable data directory.
-# Usage: scripts/test-portable.sh <install-dir> <clean-SLPS-01787.bin> [work-dir]
+# Usage: scripts/test-portable.sh <install-dir> <clean-SLPS-01787.bin|.chd> [work-dir]
 set -eu
 
 if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
-    echo "Usage: $0 install-dir disc.bin [work-dir]" >&2
+    echo "Usage: $0 install-dir disc.bin|disc.chd [work-dir]" >&2
     exit 2
 fi
 install=$(cd -- "$1" && pwd)
@@ -28,7 +28,7 @@ fi
 check_package() {
     if find "$install" \( -name original.iso -o -name disc.iso -o -name disc.json \
         -o -name program.inc -o -name 'libprogram*.so' -o -name '*.exe' \
-        -o -name '*.bin' -o -name '*.cue' -o -name '*.xdelta' \) -print | grep -q .; then
+        -o -name '*.bin' -o -iname '*.chd' -o -name '*.cue' -o -name '*.xdelta' \) -print | grep -q .; then
         echo "Portable package contains game-derived files" >&2
         exit 1
     fi
@@ -51,6 +51,21 @@ grep -q '^wrong-input game ' "$work/wrong.log" || {
     exit 1
 }
 
+case "$disc" in
+    *.[cC][hH][dD])
+        echo "== Missing CHD helper =="
+        if RECOMPLAUNCHER_CHDMAN="$work/missing" "$exe" --prepare --game "$disc" --data "$data" >"$work/missing.log" 2>&1; then
+            exit 1
+        fi
+        grep -q 'mame-tools' "$work/missing.log" || { cat "$work/missing.log"; exit 1; }
+        echo "== Rejecting a broken CHD =="
+        cp "$install/README.md" "$work/broken disc.CHD"
+        if "$exe" --prepare --game "$work/broken disc.CHD" --data "$data" >"$work/broken.log" 2>&1; then
+            exit 1
+        fi
+        grep -q '^wrong-input game CHD' "$work/broken.log" || { cat "$work/broken.log"; exit 1; }
+        ;;
+esac
 echo "== First setup (prepare both editions and compile modules) =="
 "$exe" --prepare --game "$disc" --data "$data" >"$work/setup.log" 2>&1 || {
     cat "$work/setup.log" >&2
@@ -69,7 +84,8 @@ done
 marker="$data/runtime-v3/complete"
 before=$(stat -c %Y "$marker")
 echo "== Cached setup =="
-"$exe" --prepare --game "$disc" --data "$data" | tee "$work/cache.log"
+RECOMPLAUNCHER_CHDMAN="$work/missing" "$exe" --prepare --game "$disc" --data "$data" | tee "$work/cache.log"
+[ -z "$(find "$data" \( -name '*.cue' -o -name 'disc.bin' -o -name 'chd-*' \) -print)" ]
 grep -q '^progress 1 Ready' "$work/cache.log"
 [ "$(stat -c %Y "$marker")" = "$before" ] || { echo "Cache was replaced" >&2; exit 1; }
 
