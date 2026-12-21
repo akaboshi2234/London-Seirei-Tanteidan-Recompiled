@@ -49,6 +49,7 @@ for path in ["cpu/program.cpp", "cpu/state.hpp", "gpu/commands.inc", "gpu/mdec.i
 for name in ["CREDITS.md", "JSON-LICENSE.txt", "LICENSE"]:
     add(name)
 add("docs/LINUX.md", "README.md")
+add("docs/MUSIC.md", "MUSIC.md")
 for folder in ["SDL3", "imgui"]:
     add(Path("vendor") / folder / "LICENSE.txt", "vendor/" + folder + "/LICENSE.txt")
 if args.zig:

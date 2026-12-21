@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include "prepare.cpp"
 #include "install.h"
+#include "src/music/music.hpp"
 
 static InstallProgress* activeProgress=nullptr;
 static int hookPhase=0;
@@ -400,6 +401,23 @@ fs::path runInstall(InstallRequest& request,const fs::path& base,InstallProgress
     if(complete(dir))return dir;
     if(fs::exists(dir))fs::rename(dir,data/("incomplete-"+id));
     fs::rename(work,dir);
+    // Optional music library: extracted from the player's own disc into the
+    // data directory, never into the package and never required to play. Any
+    // failure is recorded beside the library and preparation still succeeds.
+    progress("0.97 Extracting music from the original disc");
+    newPhase(8,0.96f,0.04f);
+    try{
+        S musicError;
+        if(!lmusic::buildLibrary(dir/"original.iso",dir/"generated"/"disc.json",data/"music-v1",
+                [](float fraction,const char*){reportStage(fraction,"");},musicError)){
+            save(data/"music-error.txt",musicError.data(),musicError.size());
+            cout<<"music library skipped: "<<musicError<<endl;
+        }else{
+            fs::remove(data/"music-error.txt");
+        }
+    }catch(const exception& e){
+        cout<<"music library skipped: "<<e.what()<<endl;
+    }
     progress("1 Ready");
     return dir;
 }

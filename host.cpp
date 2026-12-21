@@ -5,6 +5,7 @@
 #include "json.hpp"
 #include "picosha2.h"
 #include "install.h"
+#include "src/music/music.hpp"
 #include <array>
 #include <future>
 #include <atomic>
@@ -1430,6 +1431,85 @@ static bool patchEnglishDialogue(Game& g){
     return any;
 }
 static bool ready(){return fs::exists(japanDisc())&&fs::file_size(japanDisc())==sectors*2048;}
+// ------------------------------------------------------------ music library
+// Optional feature: extract the sequenced music banks from the player's own
+// disc into a private local library and play them live through the same SPU
+// mixer as the recompiled game. Any failure here only disables this page.
+static lmusic::Library musicLibrary;
+static std::unique_ptr<lmusic::Player> musicPlayer;
+static int musicCurrentTrack=-1;
+static S musicLastError;
+static fs::path musicLibraryDir(){
+#ifdef LONDON_PORTABLE
+    return portableData/"music-v1";
+#else
+    return root/"music-v1";
+#endif
+}
+static bool musicLibraryEnsure(bool rebuild,S* failure=nullptr){
+    const auto dir=musicLibraryDir();
+    if(!rebuild){
+        auto lib=lmusic::loadLibrary(dir);
+        if(lib.ready){ musicLibrary=std::move(lib); musicLastError.clear(); return true; }
+    }
+    if(!ready()){
+        musicLibrary=lmusic::Library{};
+        musicLibrary.dir=lmusic::utf(dir);
+        musicLibrary.error="Copia original indisponivel";
+        if(failure)*failure=musicLibrary.error;
+        return false;
+    }
+    S err;
+    const auto iso=japanDisc();
+    const auto index=runtimeDir/"generated"/"disc.json";
+    if(!lmusic::buildLibrary(iso,index,dir,nullptr,err)){
+        // Keep a previously extracted, still valid library if the rebuild failed.
+        auto old=lmusic::loadLibrary(dir);
+        if(old.ready){ musicLibrary=std::move(old); musicLastError.clear(); return true; }
+        musicLibrary=lmusic::Library{};
+        musicLibrary.dir=lmusic::utf(dir);
+        musicLibrary.error=err.empty()?S("Falha ao extrair as musicas"):err;
+        musicLastError=musicLibrary.error;
+        if(failure)*failure=musicLibrary.error;
+        return false;
+    }
+    musicLibrary=lmusic::loadLibrary(dir);
+    if(!musicLibrary.ready){
+        if(musicLibrary.error.empty())musicLibrary.error="Biblioteca de musicas invalida";
+        musicLastError=musicLibrary.error;
+        if(failure)*failure=musicLastError;
+        return false;
+    }
+    musicLastError.clear();
+    return true;
+}
+static void musicStop(){
+    musicPlayer.reset();
+    musicCurrentTrack=-1;
+}
+static J musicStatus(){
+    J j={{"ready",musicLibrary.ready},{"dir",musicLibrary.dir},{"error",musicLastError.empty()?musicLibrary.error:musicLastError},
+        {"count",musicLibrary.musicEntries},{"sfx",musicLibrary.sfxEntries},
+        {"containers",musicLibrary.containerEntries},{"duplicates",musicLibrary.duplicateEntries}};
+    J list=J::array();
+    for(const auto& t:musicLibrary.tracks){
+        list.push_back({{"id",t.id},{"entry",t.entry},{"title",t.title},{"composers",t.composers},
+            {"duration",t.duration},{"has_loop",t.hasLoop},{"loop_start",t.loopStart},{"loop_end",t.loopEnd},
+            {"note_ons",t.noteOns},{"programs",t.programs},{"vags",t.vags},{"psf",t.psfRef},
+            {"seq_sha256",t.seqSha.substr(0,16)}});
+    }
+    j["tracks"]=list;
+    return j;
+}
+static J musicStateJson(){
+    J j={{"loaded",bool(musicPlayer)},{"track",musicCurrentTrack},
+        {"pos",musicPlayer?musicPlayer->position():0.0},
+        {"dur",musicPlayer?musicPlayer->seq.duration:0.0},
+        {"ended",musicPlayer?musicPlayer->ended:false},
+        {"key_ons",musicPlayer?musicPlayer->keyOns:0ull},
+        {"dropped",musicPlayer?musicPlayer->droppedNotes:0ull}};
+    return j;
+}
 static std::future<void> importing;
 static std::atomic<unsigned> imported{0};
 static S status(){
@@ -1466,7 +1546,7 @@ static S status(){
         {"packages",packages},{"warnings",warnings},{"directory",utf(root/"mods")},{"local",fs::exists(local)},
         {"ready",requested?available:ready()},{"progress",double(imported.load())/sectors},{"busy",importing.valid()},{"error",failure},{"slots",stamps},
         {"chapters",chapterList},{"replay",replayChapter},{"hasCampaign",hasCampaignBackup()},{"chapter",currentChapter},
-        {"active",bool(game)},{"config",readJson(root/"launcher.json")}}.dump();
+        {"active",bool(game)},{"music",musicStatus()},{"config",readJson(root/"launcher.json")}}.dump();
 }
 static void importImage(fs::path src){
     if(src.extension()==".cue"||src.extension()==".CUE"){
@@ -1632,6 +1712,67 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
 #endif
         if(importing.valid() && (op=="new"||op=="load"||op=="toggle"||op=="reload"))
             throw std::runtime_error("Import in progress");
+        if(op=="musicReload"){
+            S failure;
+            musicStop();
+            bool ok=musicLibraryEnsure(true,&failure);
+            snprintf(out,65536,"%s",ok?"":failure.c_str());
+            return ok?0:-1;
+        }
+        if(op=="musicPlay"){
+            if(!musicLibrary.ready && !musicLibraryEnsure(false,nullptr))
+                throw std::runtime_error(musicLibrary.error.empty()?S("Biblioteca de musicas indisponivel"):musicLibrary.error);
+            int index=int(std::stoul(arg));
+            require(index>=0 && size_t(index)<musicLibrary.tracks.size(),"Faixa invalida");
+            const auto t=musicLibrary.tracks.at(size_t(index));
+            auto loadOnce=[&](std::vector<uint8_t>& seqB,std::vector<uint8_t>& vabB,S& err)->bool{
+                if(!lmusic::loadTrackFiles(musicLibraryDir(),t,seqB,vabB,err))return false;
+                auto p=std::make_unique<lmusic::Player>();
+                if(!p->load(seqB,vabB,err))return false;
+                musicPlayer=std::move(p);
+                return true;
+            };
+            std::vector<uint8_t> seqB,vabB;
+            S err;
+            if(!loadOnce(seqB,vabB,err)){
+                // Cache might be stale: rebuild once and retry.
+                S failure;
+                if(!musicLibraryEnsure(true,&failure) || size_t(index)>=musicLibrary.tracks.size())
+                    throw std::runtime_error(err.empty()?S("Falha ao carregar a faixa"):err);
+                const auto t2=musicLibrary.tracks.at(size_t(index));
+                if(!lmusic::loadTrackFiles(musicLibraryDir(),t2,seqB,vabB,err))
+                    throw std::runtime_error(err.empty()?S("Falha ao carregar a faixa"):err);
+                auto p=std::make_unique<lmusic::Player>();
+                if(!p->load(seqB,vabB,err))
+                    throw std::runtime_error(err.empty()?S("Falha ao carregar a faixa"):err);
+                musicPlayer=std::move(p);
+            }
+            musicCurrentTrack=index;
+            out[0]=0;
+            return 0;
+        }
+        if(op=="musicMix"){
+            int frames=std::clamp(std::stoi(arg.empty()?"735":arg),0,735);
+            require(samples!=nullptr,"Saida de audio ausente");
+            if(!musicPlayer) return 0;
+            return int(musicPlayer->mix(static_cast<int16_t*>(samples),size_t(frames)));
+        }
+        if(op=="musicStop"){
+            musicStop();
+            out[0]=0;
+            return 0;
+        }
+        if(op=="musicSeek"){
+            require(bool(musicPlayer),"Nenhuma faixa carregada");
+            musicPlayer->seek(std::stod(arg));
+            return 0;
+        }
+        if(op=="musicState"){
+            auto reply=musicStateJson().dump();
+            require(reply.size()<65536,"Music state too large");
+            memcpy(out,reply.c_str(),reply.size()+1);
+            return 0;
+        }
         if(op=="stop"||op=="new"||op=="load"||op=="edition"||op=="init")clearHistory();
         if(op=="rewind"){
             int width=std::stoi(arg);
@@ -1848,6 +1989,9 @@ static void setup(){
     if(!smoke)applyGameplayOptions(readJson(root/"launcher.json"));
     indexSlots();
     loadChapters();
+    // Optional music library: reuse a verified cache or extract it from the
+    // player's own disc. Failures stay on the music page and never block play.
+    musicLibraryEnsure(false);
 }
 // Exercise the real lookup with dialogue records from the local test disc.
 // Only the disposable test machine receives a staged dialogue pointer.
@@ -1890,6 +2034,141 @@ static void testPortuguese(){
             " missing from disc; needs investigation")<<"\n";
         require(named,"Unexpected missing pt-BR dialogue record");
     }
+}
+// Exercises the optional music library: real format classification, local
+// extraction, cache recovery, live synthesis and the dispatch ops the launcher
+// drives. Rendering runs through the same SPU mixer as the game runtime.
+static void testMusic(){
+    const auto dir=musicLibraryDir();
+    std::error_code ec;
+    std::vector<char> msgBuf(65536);
+    char* out=msgBuf.data();
+    auto call=[&](const char* op,const char* arg="",int keys=0,void* samples=nullptr){
+        int rc=dispatch(op,arg,keys,nullptr,samples,out);
+        require(rc>=0,out);
+        return rc;
+    };
+    // 1) Automatic extraction from the player's disc (fresh build).
+    musicLibraryEnsure(true);
+    require(musicLibrary.ready,"Music library build failed: "+musicLibrary.error);
+    require(musicLibrary.containerEntries==83,"SOUND.PAC container count");
+    require(musicLibrary.musicEntries==27,"Music entry count");
+    require(musicLibrary.sfxEntries==55 && musicLibrary.duplicateEntries==1 && musicLibrary.skippedEntries==0,
+        "Music/SFX classification counts");
+    const auto& tracks=musicLibrary.tracks;
+    require(tracks.size()==27,"Music track count");
+    // 2) Identified formats and track metadata: PSF order 01..26 then the
+    //    prologue cue (entry 62) that the public rips omit.
+    require(tracks.front().entry==40 && tracks.front().psfRef=="Zophar PSF 01","First track identity");
+    require(tracks[24].entry==82 && tracks[24].hasLoop,"Duplicate bank keeps the playable VAB (entry 82)");
+    require(tracks[25].entry==39 && tracks[25].psfRef=="Zophar PSF 26","Ending theme identity");
+    require(tracks[26].entry==62 && !tracks[26].hasLoop && tracks[26].duration>8.0 && tracks[26].duration<9.2,
+        "Prologue cue (entry 62) classification");
+    for(const auto& t:tracks){
+        require(t.composers.size()==2 && t.composers[0]=="Yukinori Kikuchi" && t.composers[1]=="Yuji Ogawa",
+            "Music composer credits");
+        require(t.title.empty(),"Unconfirmed titles must stay empty");
+        require(t.duration>5.0 && t.noteOns>=40,"Track metadata bounds");
+        require(t.hasLoop? (t.loopEnd>t.loopStart && t.loopStart>=0 && t.loopEnd<=t.duration+0.1) : t.entry==62,"Loop markers");
+    }
+    require(std::abs(tracks[0].duration-120.71)<0.05,"Track 1 duration");
+    require(std::abs(tracks[25].duration-120.18)<0.05,"Track 26 duration");
+    {
+        auto manifest=J::parse(readFile(dir/"manifest.json",4<<20));
+        require(manifest.at("schema")=="london-music-v1","Manifest schema");
+        require(manifest.at("counts").at("music")==27,"Manifest music count");
+        require(manifest.at("credits").at("music").size()==2,"Manifest credits");
+        require(manifest.at("tracks").at(0).at("title_status")=="unconfirmed","Manifest title status");
+    }
+    // 3) Render every track through the shared SPU synthesizer: complete,
+    //    audible, no clipping, no dropped notes, loop-bounded length.
+    long totalFrames=0; int minPeak=1<<30,maxPeak=0; double minRms=1e9;
+    for(size_t i=0;i<tracks.size();++i){
+        if(musicPlayer) musicPlayer.reset();
+        char idx[16]; snprintf(idx,sizeof idx,"%zu",i);
+        require(call("musicPlay",idx)==0,out);
+        std::array<short,1470> buf{};
+        double peak=0,sumsq=0; long count=0;
+        int guard=0;
+        while(musicPlayer && !musicPlayer->ended && guard++<200000){
+            int n=call("musicMix","735",0,buf.data());
+            require(n>0,"musicMix failed: "+S(out));
+            for(int k=0;k<n*2;++k){
+                double v=buf[size_t(k)];
+                peak=std::max(peak,std::abs(v));
+                sumsq+=v*v; ++count;
+                require(v<32767.0 && v>-32768.0,"Music output clipped");
+            }
+            totalFrames+=n;
+        }
+        require(musicPlayer && musicPlayer->ended,"Music track did not finish: "+std::to_string(i));
+        require(musicPlayer->droppedNotes==0,"Dropped music notes on track "+std::to_string(i+1));
+        require(musicPlayer->keyOns>=uint64_t(tracks[i].noteOns)*8/10,"Too few key-ons on track "+std::to_string(i+1));
+        double rms=count?std::sqrt(sumsq/count):0;
+        double dur=musicPlayer->now;
+        require(rms>40.0,"Silent music track "+std::to_string(i+1));
+        require(dur>tracks[i].duration-0.05 && dur<tracks[i].duration+4.2,"Rendered length "+std::to_string(i+1));
+        minPeak=std::min(minPeak,int(peak)); maxPeak=std::max(maxPeak,int(peak)); minRms=std::min(minRms,rms);
+    }
+    // 4) Registers match the retail driver: values read from the game's own
+    //    SPU registers while the prologue cue plays (frame 260 of a capture).
+    {
+        require(call("musicPlay","26")==0,out);
+        std::array<short,1470> buf{};
+        bool sawMain=false,sawBass=false;
+        auto checkRegs=[&](double until){
+            while(musicPlayer && musicPlayer->now<until && !musicPlayer->ended)
+                call("musicMix","256",0,buf.data());
+            for(int v=0;v<24;++v){
+                const int b=v*16;
+                auto reg=[&](int o){return musicPlayer->spu.soundReg(b+o);};
+                if(!musicPlayer->spu.voices[v].stage) continue;
+                if(reg(0)==5866 && reg(2)==5866 && reg(4)==2315 && reg(8)==0xaaee && reg(10)==0xdceb) sawMain=true;
+                if(reg(0)==1791 && reg(2)==1268 && reg(4)==1299 && reg(8)==0xabff && reg(10)==0xdfec) sawBass=true;
+            }
+        };
+        checkRegs(1.83);
+        require(sawMain,"Music main voice registers differ from the game");
+        checkRegs(2.83);
+        require(sawBass,"Music bass voice registers differ from the game");
+        // Seek: restarting mid-track resumes with the same sounding notes.
+        double before=musicPlayer->now;
+        require(call("musicSeek","4.0")==0,out);
+        require(std::abs(musicPlayer->now-4.0)<1e-6,"Music seek position");
+        int n=call("musicMix","735",0,buf.data());
+        require(n>0 && musicPlayer->now>4.0,"Music seek playback");
+        call("musicState");
+        J st=J::parse(S(out));
+        require(st.at("loaded").get<bool>()==true && st.at("track")==26 && st.at("dur").get<double>()>8.0,"Music state json");
+        require(call("musicStop")>=0 && !musicPlayer && musicCurrentTrack<0,"Music stop");
+    }
+    // 5) Incomplete cache recovery: damage one asset, the verifier must reject
+    //    the cache and a reload must rebuild it from the disc.
+    {
+        auto seqPath=dir/lmusic::u8p(tracks[3].seqFile);
+        const auto good=lmusic::readBytes(seqPath,4<<20);
+        auto damaged=good; damaged[damaged.size()/2]^=0xff;
+        lmusic::writeBytes(seqPath,damaged.data(),damaged.size());
+        auto broken=lmusic::loadLibrary(dir);
+        require(!broken.ready,"Damaged music cache accepted");
+        S failure;
+        require(musicLibraryEnsure(false,&failure) && musicLibrary.ready,"Music cache recovery failed");
+        require(lmusic::sha256Hex(lmusic::readBytes(seqPath,4<<20))==tracks[3].seqSha,"Recovered asset hash");
+        fs::remove(dir/"manifest.json",ec);
+        require(!lmusic::loadLibrary(dir).ready,"Missing manifest accepted");
+        require(musicLibraryEnsure(false,nullptr) && musicLibrary.ready,"Music recovery without manifest");
+    }
+    // 6) Extraction failure never throws or blocks play: a bad disc path just
+    //    reports an error.
+    {
+        S err;
+        const bool ok=lmusic::buildLibrary(root/"does-not-exist.iso",runtimeDir/"generated"/"disc.json",dir/".negative-test",nullptr,err);
+        require(!ok && !err.empty(),"Bad disc path not rejected");
+        require(fs::exists(japanDisc()),"Disc lost after failed extraction");
+    }
+    std::cout<<"PASS music library: 27 tracks (26 PSF + prologue cue), credits, duration "
+        <<totalFrames/44100<<" s rendered, peak "<<minPeak<<".."<<maxPeak<<", min RMS "<<int(minRms)
+        <<", registers match game, seek, cache recovery\n";
 }
 static void testRun(bool en){
     requested=en;
@@ -2068,7 +2347,7 @@ int main(int argc,char** argv){
         if(option=="--verify"){
 
 
-            testPortuguese();testRun(false);testRun(true);return 0;
+            testPortuguese();testMusic();testRun(false);testRun(true);return 0;
         }
         int result=launch(dispatch,direct?2:int(smoke));
         if(importing.valid())importing.get();

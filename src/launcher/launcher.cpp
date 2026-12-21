@@ -17,6 +17,8 @@
 #include <thread>
 #include <atomic>
 #include <chrono>
+#include <random>
+#include <cfloat>
 #ifdef LONDON_PORTABLE
 #include "../../install.h"
 #endif
@@ -116,6 +118,7 @@ struct App {
              {"useTouchSize",useTouchSize},{"useTouchAlpha",useTouchAlpha},{"useTouchY",useTouchY},
              {"touchSize",touchSize},{"touchAlpha",touchAlpha},{"touchY",touchY},
              {"dead",dead},{"debugSurvival",debugSurvival},
+             {"musicVolume",musicVolume},{"musicRepeat",musicRepeat},{"musicShuffle",musicShuffle},
              {"keys",keys},{"buttons",buttons}};
         cfg.update(picture());
         command("settings",cfg.dump());
@@ -165,6 +168,9 @@ struct App {
         custom[1]=std::clamp(custom[1],240,4320);
         editSize=custom;
         volume=std::clamp(cfg.value("volume",80),0,100);
+        musicVolume=std::clamp(cfg.value("musicVolume",80),0,100);
+        musicRepeat=std::clamp(cfg.value("musicRepeat",0),0,2);
+        musicShuffle=cfg.value("musicShuffle",false);
         dead=std::clamp(cfg.value("dead",22),0,90);
 
         keys=cfg.value("keys",keys); buttons=cfg.value("buttons",buttons);
@@ -230,6 +236,7 @@ struct App {
     }
     bool start(bool load,int index){
         notifyUntil=0;
+        musicStop(true);
         if(!command(load?"load":"new",std::to_string(index))) return false;
         playing=true; error.clear(); notice.clear();
         if(sound) SDL_ClearAudioStream(sound);
@@ -237,6 +244,7 @@ struct App {
     }
     bool replay(int index){
         notifyUntil=0;
+        musicStop(true);
         if(!command("replay",std::to_string(index))) return false;
         playing=true; error.clear(); notice.clear();
         if(sound) SDL_ClearAudioStream(sound);
@@ -244,6 +252,7 @@ struct App {
     }
     bool resumeCampaign(){
         notifyUntil=0;
+        musicStop(true);
         if(!command("resumeCampaign")) return false;
         playing=true; error.clear(); notice.clear();
         if(sound) SDL_ClearAudioStream(sound);
@@ -343,6 +352,7 @@ struct App {
         if(!picked.empty()){command("import",picked);picked.clear();}
     }
 #include "artwork.inc"
+#include "music.inc"
     void options(){
         quickSetup();
         if(BeginTabBar("adjustments")){
@@ -494,9 +504,10 @@ struct App {
     }
     Str lastPage;
     bool goHome=false;
-    ImVec2 backCenter{},modeButtons[3]{},homeButtons[8]{};
+    ImVec2 backCenter{},modeButtons[3]{},homeButtons[9]{};
     bool quitFocused=false;
     void menu(int click=-1){
+        musicPump();
         if(state["busy"].get<bool>()){
             command("poll");
             if(!state["busy"].get<bool>() && state["ready"].get<bool>() && error.empty()){
@@ -584,7 +595,7 @@ struct App {
             }
             EndDisabled();
             int row=0;
-            for(auto name:{"import","settings","controls","language","chapters","saves","about"}){
+            for(auto name:{"import","settings","controls","music","language","chapters","saves","about"}){
 #ifdef LONDON_PORTABLE
                 if(std::string_view(name)=="import")continue;
 #endif
@@ -681,7 +692,8 @@ struct App {
                     PopID();
                 }
             }
-        }else if(page=="about"){
+        }else if(page=="music")musicPage();
+        else if(page=="about"){
             auto shortcut=[&](const char* key,const char* label){
                 TextUnformatted(key);SameLine(148);TextWrapped("%s",tr(label));
             };
@@ -846,6 +858,7 @@ struct App {
                 std::cout<<"PASS partial pt-BR selection and return to Japanese\n";
             }
             verifyPad();verifyModes();verifyDisplay();verifyTouch();
+            verifyMusic();page="home";
             for(int bonus=0;bonus<=3;++bonus)for(int rate=0;rate<=2;++rate){
                 xpBonus=bonus;encounterRate=rate;store();
                 if(!command("init")||state["config"]["xpBonus"]!=bonus||state["config"]["encounterRate"]!=rate)
@@ -872,7 +885,7 @@ struct App {
             std::cout<<"PASS quick setup buttons and manual restore\n";
             page="home";menu();menu();
             int click=8;
-            for(auto target:{"import","settings","controls","language","chapters","saves","about"}){
+            for(auto target:{"import","settings","controls","music","language","chapters","saves","about"}){
 #ifdef LONDON_PORTABLE
                 if(std::string_view(target)=="import")continue;
 #endif
@@ -1007,6 +1020,7 @@ static const char* prepPhaseKey(int phase,const Str& detail){
     case 5:return "setupStepCompileJp";
     case 6:return "setupStepCompileEn";
     case 7:return "setupStepReady";
+    case 8:return "setupStepMusic";
     default:return "setupStarting";
     }
 }
@@ -1018,6 +1032,7 @@ static const char* prepDetailKey(const Str& detail){
     if(detail=="analyze")return "setupDetailAnalyze";
     if(detail=="source")return "setupDetailSource";
     if(detail=="translate")return "setupDetailTranslate";
+    if(detail=="music")return "setupDetailMusic";
     return "";
 }
 // Runs the first-run preparation while showing a responsive progress window.
@@ -1099,7 +1114,7 @@ fs::path launchPreparation(InstallRequest request,const fs::path& base,InstallPr
     Str capturePrefix;
     if(const char* env=SDL_getenv("LONDON_SETUP_CAPTURE"))capturePrefix=env;
     bool running=true,joined=false,failed=false,errorReady=false,capturedError=false;
-    bool capturedPhase[8]{};
+    bool capturedPhase[9]{};
     Str errorMessage;
     double successAt=-1.0,closeNoticeUntil=0.0;
     const auto started=std::chrono::steady_clock::now();
@@ -1159,7 +1174,7 @@ fs::path launchPreparation(InstallRequest request,const fs::path& base,InstallPr
             TextWrapped("%s",T("setupSubtitle"));
             Spacing();
             Str label=T(prepPhaseKey(phase,detail));
-            if(!done.load(std::memory_order_acquire)&&phase<7){
+            if(!done.load(std::memory_order_acquire)&&phase<8){
                 while(!label.empty()&&label.back()=='.')label.pop_back();
                 int dots=1+int(fmod(float(GetTime())*2.0f,3.0f));
                 label.append(size_t(dots),'.');
@@ -1167,15 +1182,13 @@ fs::path launchPreparation(InstallRequest request,const fs::path& base,InstallPr
             PushFont(nullptr,22);
             TextColored(gold,"%s",label.c_str());
             PopFont();
-            int step=std::clamp(phase,1,6);
+            const char* detailKey=prepDetailKey(detail);
             if(phase<7){
+                int step=std::clamp(phase,1,6);
                 TextDisabled(T("setupStepCounter"),step);
-                const char* detailKey=prepDetailKey(detail);
-                if(detailKey[0]){
-                    SameLine();TextDisabled("  ·  ");SameLine();
-                    TextDisabled("%s",T(detailKey));
-                }
+                if(detailKey[0]){SameLine();TextDisabled("  \xC2\xB7  ");SameLine();}
             }
+            if(detailKey[0])TextDisabled("%s",T(detailKey));
             Spacing();
             {
                 auto* draw=GetWindowDrawList();
@@ -1241,7 +1254,7 @@ fs::path launchPreparation(InstallRequest request,const fs::path& base,InstallPr
         EndChild();End();Render();
         ImGui_ImplSDLRenderer3_RenderDrawData(GetDrawData(),renderer);
         if(!capturePrefix.empty()){
-            if(!errorReady&&phase>=1&&phase<=7&&!capturedPhase[phase]){
+            if(!errorReady&&phase>=1&&phase<=8&&!capturedPhase[phase]){
                 capturedPhase[phase]=true;
                 capture("-phase"+std::to_string(phase));
             }

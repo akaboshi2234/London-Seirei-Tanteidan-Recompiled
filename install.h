@@ -9,7 +9,7 @@
 struct InstallProgress {
     std::mutex mutex;
     float value = 0.0f;   // 0..1 overall progress
-    int phase = 0;        // 1 BIN, 2 patch, 3 JP, 4 EN, 5 compile JP, 6 compile EN, 7 ready
+    int phase = 0;        // 1 BIN, 2 patch, 3 JP, 4 EN, 5 compile JP, 6 compile EN, 7 ready, 8 music
     std::string detail;   // sub-stage code inside a phase
     std::string logPath;  // compile.log path when a native build starts/fails
 

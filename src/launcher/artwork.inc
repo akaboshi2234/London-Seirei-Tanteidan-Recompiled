@@ -160,6 +160,11 @@
             d->AddCircle({x,y},8,c,24,1.5f);
             d->AddEllipse({x,y},{3.5f,8},c,0,20,1.2f);
             d->AddLine({x-8,y},{x+8,y},c);
+        }else if(id=="music"){
+            d->AddCircleFilled({x-4.5f,y+6},3.8f,c,18);
+            d->AddLine({x-1.0f,y+6},{x-1.0f,y-8},c,1.7f);
+            d->AddLine({x-1.0f,y-8},{x+6.5f,y-5.8f},c,1.8f);
+            d->AddLine({x+6.5f,y-5.8f},{x+6.5f,y+1},c,1.7f);
         }else if(id=="controls"||id=="about"){
             d->AddRect({x-9,y-6},{x+9,y+6},c,3,0,1.5f);
             if(id=="controls"){
