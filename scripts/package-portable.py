@@ -19,7 +19,7 @@ parser.add_argument("--allow-experimental-translation", action="store_true",
                     help="Bundle the unreviewed pt-BR translation files from translations/pt-BR as experimental")
 args = parser.parse_args()
 build, zig = args.build, args.zig
-out = build / "London-Recompiled-v0.4-Windows-x64.zip"
+out = build / "London-Recompiled-v0.4.1-Windows-x64.zip"
 tmp = out.with_suffix(".zip.partial")
 files = {}
 

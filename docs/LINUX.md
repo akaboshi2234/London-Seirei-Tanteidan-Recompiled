@@ -35,8 +35,8 @@ python3 scripts/package-portable-linux.py --build build-portable
 ```
 
 The build creates `build-portable/portable/LondonRecompiled` with its assets.
-The packaging script stages `build-portable/London-Recompiled-v0.4-Linux-x64/`
-and `build-portable/London-Recompiled-v0.4-Linux-x64.tar.gz`. To bundle a Linux
+The packaging script stages `build-portable/London-Recompiled-v0.4.1-Linux-x64/`
+and `build-portable/London-Recompiled-v0.4.1-Linux-x64.tar.gz`. To bundle a Linux
 Zig directory in the package, add `--zig /path/to/zig-linux-x64`.
 
 The package contains only the launcher, UI locales, translations metadata,
@@ -99,9 +99,9 @@ replay selector and portable data layout work on both platforms.
 ### Headless checks
 
 ```sh
-scripts/test-portable.sh build-portable/London-Recompiled-v0.4-Linux-x64 \
+scripts/test-portable.sh build-portable/London-Recompiled-v0.4.1-Linux-x64 \
   "/path/Japan.bin" /tmp/london-portable-test
-scripts/test-portable.sh build-portable/London-Recompiled-v0.4-Linux-x64 \
+scripts/test-portable.sh build-portable/London-Recompiled-v0.4.1-Linux-x64 \
   "/path/Japan.chd"
 ```
 

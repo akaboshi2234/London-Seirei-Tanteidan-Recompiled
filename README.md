@@ -2,14 +2,22 @@
 
 A fan-made native port of the Japanese PlayStation game *London Seirei Tanteidan*. The game itself is not included: you bring your own copy of the Japanese disc (SLPS-01787), and the tools build native modules from it on your machine. It works on Windows 10/11 (x64) and on Linux.
 
-On Windows, grab the release below, pick your BIN once, and play. Portable builds from this branch (not the published v0.4 packages) also accept **CHD** on Windows and Linux. Install MAME's `chdman` on PATH, place `chdman.exe` or `chdman` in `tools` beside the launcher, or set `RECOMPLAUNCHER_CHDMAN` to its path. Choose the CHD in the dialog or use `--prepare --game "Japan.chd"`. Setup checks the extracted BIN against the size and SHA-256 below and reuses the prepared game on later launches.
+The v0.4.1 portable packages accept **BIN** and **CHD** on Windows and Linux. Only CHD requires an extra tool. Install MAME's `chdman` on PATH, place `chdman.exe` or `chdman` in `tools` beside the launcher, or set `RECOMPLAUNCHER_CHDMAN` to its path. Choose the CHD in the dialog or use `--prepare --game "Japan.chd"`. Setup checks the extracted BIN against the size and SHA-256 below and reuses the prepared game on later launches.
 
 See the [Linux guide](docs/LINUX.md) for portable and source builds. Android work is on hold for now.
 
-[Download v0.4 (Windows and Linux)](https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/tag/v0.4) · [Linux guide](docs/LINUX.md) · [Credits](CREDITS.md)
+[Download v0.4.1 (Windows and Linux)](https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/tag/v0.4.1) · [Linux guide](docs/LINUX.md) · [Credits](CREDITS.md)
 
 
-## What's new in v0.4
+## What's new in v0.4.1
+
+- Select a CHD directly in either portable launcher with `chdman` installed.
+- Navigate menus with a gamepad from startup and after switching pages.
+- The localized chapter list starts with the Prologue, followed by Chapters 1–19.
+- The launcher dial shows the correct detective sprite even with a saved party.
+- Brazilian Portuguese no longer rescans all dialogue every frame, fixing the slowdown on Windows and Linux.
+
+## Launcher features
 
 - Hold F2 to rewind up to about six seconds or F3 to run at twice normal speed. Release to resume with audio. Rewind uses up to about 235 MiB of RAM and never rolls back files on disk.
 - The home screen shows artwork from your latest valid save. Menus show your active party. The launcher reads these images locally from your Japanese disc.
@@ -17,10 +25,10 @@ See the [Linux guide](docs/LINUX.md) for portable and source builds. Android wor
 
 **Upgrading from v0.2:** back up recompdata/profile and keep it with the new installation. Select your original BIN again to build the updated runtime-v3 modules. Keep your old installation until you have checked your saves. The Brazilian Portuguese game translation remains incomplete; the portable packages include it as an experimental option.
 
-## Play v0.4
+## Play v0.4.1
 
 1. Extract the entire ZIP to a short writable path on Windows 10 or 11 x64. Allow several GB of free space.
-2. Open **LondonRecompiled.exe** and select your clean Japanese **SLPS-01787** BIN. The first run opens a preparation window, checks the disc, downloads the [Cabal Translations English patch](https://github.com/bigbanana23/london-seirei-tanteidan/releases/tag/1.2.2) and builds both editions locally. Keep the window open during setup. This can take several minutes.
+2. Open **LondonRecompiled.exe** and select your clean Japanese **SLPS-01787** BIN or CHD. The first run opens a preparation window, checks the disc, downloads the [Cabal Translations English patch](https://github.com/bigbanana23/london-seirei-tanteidan/releases/tag/1.2.2) and builds both editions locally. Keep the window open during setup. This can take several minutes.
 3. Open the same executable to play again. The title screen opens directly when started through RecompLauncher Easy Setup. Press Esc for settings.
 
 No system compiler, Python, BIOS or administrator privileges are required for the portable ZIP. For offline setup place Cabal v1.2.2 next to the executable as `english.xdelta`. The original game and translation patch are not bundled. See [portable setup](PORTABLE.md).
@@ -74,7 +82,7 @@ cmake --build build-fast/windows --parallel 4
 
 The launcher supports ten languages and follows your system language by default. The game starts in English unless Japanese is your primary system language. Choose **Language → Game language** to override this. The English and Japanese editions share save slots. A language change can take effect at the next area transition.
 
-Back up `recompdata/profile` for portable installs, including all profile keys. The v0.4 release packages include an experimental Brazilian Portuguese dialogue translation (6.020 of 8.061 lines); pick Português (Brasil) in the launcher. Menus and the remaining lines are still in progress. Linux adds rewind and F2/F3 speed controls; both platforms get the launcher music player.
+Back up `recompdata/profile` for portable installs, including all profile keys. The v0.4.1 release packages include an experimental Brazilian Portuguese dialogue translation (6.020 of 8.061 lines); pick Português (Brasil) in the launcher. Menus and the remaining lines are still in progress. Linux adds rewind and F2/F3 speed controls; both platforms get the launcher music player.
 
 | Action | Default keys |
 | --- | --- |
