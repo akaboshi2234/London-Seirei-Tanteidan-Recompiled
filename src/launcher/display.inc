@@ -5,7 +5,7 @@
             return std::clamp(cfg.value(key,def),low,high);
         };
         loadPicture(cfg);
-        viewMode=ViewMode(std::clamp(cfg.value("viewMode",0),0,2));
+        viewMode=ViewMode(std::clamp(cfg.value("viewMode",1),0,2));
         if(cfg.contains("manualView") && cfg["manualView"].is_object()){
             loadPicture(cfg["manualView"]);
             manualView=picture();
