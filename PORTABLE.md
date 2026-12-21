@@ -32,14 +32,12 @@ runtime-v3 out of recompdata, keeping profile in place.
 Includes Zig 0.13.0 for local compilation. See tools/zig/LICENSE and the
 notices in tools/zig/lib.
 
-## What's new in v0.4.2
+## What's new in v0.4.3
 
-- **Controls per device:** the launcher detects whether you are on keyboard, PlayStation, Xbox or Nintendo gamepad and keeps a separate layout for each; remapping shows the exact key or button you pressed.
-- **Fast-forward and rewind remapping:** hold F2 or L2 to rewind a few seconds and F3 or R2 for 2x speed; both actions can be remapped for the keyboard and for each gamepad family.
-- **Translation progress:** the launcher shows the current Brazilian Portuguese game-text coverage and per-category detail from the installed package.
-- **Fixes since v0.4:** CHD support on Windows and Linux, gamepad navigation from boot and on every page, Prologue as chapter index 0 in the chapter selector, the loading-art palette, and faster pt-BR runtime patching.
+- **Windows setup fixed:** first-run setup now compiles the game module; the v0.4.2 package was missing a runtime header.
+- **Language page:** the subtitle count and sample line are gone, and the red error message that could appear over the page is fixed.
 
-**Upgrading from v0.4 or v0.4.1** — Keep your `recompdata/profile` folder: saves, settings and controls are preserved. If the generated runtime needs to be rebuilt for this version, the launcher shows a clear warning in Portuguese and English and offers to rebuild only `recompdata/runtime-v3` (your original BIN or CHD is requested again). Game modules from older versions keep working when possible. See `docs/LINUX.md` in the repository for the full compatibility policy.
+**Upgrading from v0.4.2** — Keep your `recompdata/profile` folder: saves, settings and controls are preserved. If the generated runtime needs to be rebuilt for this version, the launcher shows a clear warning in Portuguese and English and offers to rebuild only `recompdata/runtime-v3` (your original BIN or CHD is requested again). Game modules from older versions keep working when possible. See `docs/LINUX.md` in the repository for the full compatibility policy.
 
 ## Disk space
 
@@ -53,4 +51,4 @@ Measured on a clean Linux setup; Windows prepares the same files.
 
 ## How this ZIP is built
 
-Windows packages are produced automatically by the **Windows portable package** GitHub Actions workflow (`.github/workflows/windows-package.yml`) on a `windows-latest` runner with MSVC and Ninja. Each run publishes `London-Recompiled-v0.4.2-Windows-x64.zip` as a workflow artifact and uploads it to the matching GitHub release on `v*` tags or when started manually with `attach_tag` set to the release tag. The package bundles the `translations/pt-BR` files as an experimental option; game files are never included.
+Windows packages are produced automatically by the **Windows portable package** GitHub Actions workflow (`.github/workflows/windows-package.yml`) on a `windows-latest` runner with MSVC and Ninja. Each run publishes `London-Recompiled-v0.4.3-Windows-x64.zip` as a workflow artifact and uploads it to the matching GitHub release on `v*` tags or when started manually with `attach_tag` set to the release tag. The package bundles the `translations/pt-BR` files as an experimental option; game files are never included.
