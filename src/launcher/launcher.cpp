@@ -227,7 +227,7 @@ struct App {
     }
     void pause(){
         refreshCampaign=true;
-        playing=false; page="home";
+        playing=false; page="home";lastPage.clear();
         navArmed=false;GetIO().ClearInputKeys();GetIO().ClearEventsQueue();
         if(sound) SDL_ClearAudioStream(sound);
 #ifdef __ANDROID__
@@ -461,7 +461,7 @@ struct App {
         }
     }
     // Sample the active controller only. A held direction must return to
-    // neutral before another step, including after a mouse click or page change.
+    // neutral before another step, including after a page change.
     bool navArmed=false;
     ImGuiKey navStep(){
         if(!pad||capture>=0){navArmed=false;return ImGuiKey_None;}
@@ -485,10 +485,13 @@ struct App {
         return up?ImGuiKey_GamepadDpadUp:down?ImGuiKey_GamepadDpadDown:
                left?ImGuiKey_GamepadDpadLeft:ImGuiKey_GamepadDpadRight;
     }
+    bool padSeen=false,padFocus=false;
     void menuPad(){
         auto& io=GetIO();
+        if(pad&&!padSeen)padFocus=true;
+        padSeen=pad!=nullptr;
         if(pad)io.BackendFlags|=ImGuiBackendFlags_HasGamepad;
-        if(page!=lastPage||SDL_GetMouseState(nullptr,nullptr))navArmed=false;
+        if(page!=lastPage)navArmed=false;
         auto step=navStep();
         for(auto k:{ImGuiKey_GamepadDpadUp,ImGuiKey_GamepadDpadDown,ImGuiKey_GamepadDpadLeft,ImGuiKey_GamepadDpadRight})
             io.AddKeyEvent(k,k==step);
@@ -515,7 +518,8 @@ struct App {
             }
         }
         ImGui_ImplSDLRenderer3_NewFrame();ImGui_ImplSDL3_NewFrame();
-        if(page!=lastPage)GetIO().ClearInputKeys();
+        // Keep held keys down across pages: holding A must not also press Back.
+        const bool editing=IsAnyItemActive()||IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup);
         menuPad();
         if(click>=0){
             auto point=click>=8?homeButtons[(click-8)/2]:click>=2?modeButtons[click/2-1]:backCenter;
@@ -523,6 +527,7 @@ struct App {
             GetIO().AddMouseButtonEvent(0,click%2==1);
         }
         NewFrame();
+        if(!editing&&page!="home"&&IsKeyPressed(ImGuiKey_GamepadFaceRight,false))goHome=true;
         auto dim=GetIO().DisplaySize;
         auto area=safeArea(int(dim.x),int(dim.y));
         dim={float(area.w),float(area.h)};
@@ -535,12 +540,18 @@ struct App {
         float w=std::min(home?460.f:555.f,dim.x-split-64);
         float top=std::max(26.f,(dim.y-(home?(split?540:615):670))/2);
         SetCursorPos({split+(dim.x-split-w)/2,top});
-        // Each page owns its scroll and navigation state.
+        // Keep independent scrolling, but navigate buttons directly rather
+        // than requiring activation of the child window first.
         const Str shown=page;
-        BeginChild(shown.c_str(),{w,dim.y-top-26});
-        if(lastPage!=shown){
-            SetScrollY(0);
+        BeginChild(shown.c_str(),{w,dim.y-top-26},ImGuiChildFlags_NavFlattened);
+        if(lastPage!=shown || padFocus){
+            const bool newPage=lastPage!=shown;
+            if(newPage)SetScrollY(0);
+            if(pad)SetNavCursorVisible(true);
+            if(newPage || (!IsAnyItemActive() && !IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup)))
+                SetKeyboardFocusHere();
             lastPage=shown;
+            padFocus=false;
         }
         ImVec4 gold{1,.77f,.44f,1};
         if(home&&!split){
@@ -804,7 +815,7 @@ struct App {
         }
         return true;
     }
-    void verifyPad(){
+    void verifyPad(bool returning=false){
         SDL_VirtualJoystickDesc desc;
         SDL_INIT_INTERFACE(&desc);
         desc.type=SDL_JOYSTICK_TYPE_GAMEPAD;
@@ -812,9 +823,49 @@ struct App {
         desc.nbuttons=SDL_GAMEPAD_BUTTON_COUNT;
         desc.name="London input test";
         auto id=SDL_AttachVirtualJoystick(&desc);
-        pad=SDL_OpenGamepad(id);
-        if(!pad)throw std::runtime_error(SDL_GetError());
+        if(returning){
+            pause();menu();menu();
+            events(); // Reconnect through the same SDL events as a real pad.
+        }else pad=SDL_OpenGamepad(id);
+        if(!pad||SDL_GetGamepadID(pad)!=id)throw std::runtime_error("Virtual gamepad unavailable");
         auto stick=SDL_GetGamepadJoystick(pad);
+        // Exercise real ImGui frames before any mouse or keyboard event.
+        auto tick=[&]{SDL_UpdateJoysticks();menu();};
+        auto press=[&](SDL_GamepadButton button){
+            SDL_SetJoystickVirtualButton(stick,button,true);tick();
+            SDL_SetJoystickVirtualButton(stick,button,false);tick();tick();
+        };
+        tick();tick();
+        if(!GetIO().NavVisible)throw std::runtime_error("No initial gamepad focus: "+Str(GetIO().NavActive?"active ":"inactive ")+lastPage+Str(IsAnyItemFocused()?" focused":" unfocused")+Str(IsAnyItemActive()?" activeitem":""));
+        if(returning){
+            press(SDL_GAMEPAD_BUTTON_SOUTH);
+            if(!playing)throw std::runtime_error("Pad Resume failed");
+            SDL_DetachVirtualJoystick(id);events();
+            if(pad)throw std::runtime_error("Pad removal failed");
+            std::cout<<"PASS hotplug, pause and gamepad Resume\n";
+            return;
+        }
+        int steps=state["slots"][0]==""?1:2;
+        for(auto target:{"import","settings","controls","music","language","chapters","saves","about"}){
+#ifdef LONDON_PORTABLE
+            if(std::string_view(target)=="import")continue;
+#endif
+            SDL_SetJoystickVirtualAxis(stick,SDL_GAMEPAD_AXIS_LEFTY,30000);tick();tick();
+            SDL_SetJoystickVirtualAxis(stick,SDL_GAMEPAD_AXIS_LEFTY,0);tick();
+            for(int i=1;i<steps;i++)press(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+            press(SDL_GAMEPAD_BUTTON_SOUTH);
+            if(page!=target)throw std::runtime_error(Str("Pad open failed: ")+target+" ("+page+")");
+            if(!GetIO().NavVisible)throw std::runtime_error(Str("No page focus: ")+target);
+            if(page=="saves"){
+                press(SDL_GAMEPAD_BUTTON_DPAD_DOWN);press(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+                press(SDL_GAMEPAD_BUTTON_SOUTH);
+                if(slot!=1)throw std::runtime_error("Pad slot selection failed");
+            }
+            press(SDL_GAMEPAD_BUTTON_EAST);
+            if(page!="home")throw std::runtime_error(Str("Pad Back failed: ")+target);
+            ++steps;
+        }
+        std::cout<<"PASS gamepad-only launcher from boot, A and B on all pages\n";
         SDL_SetJoystickVirtualButton(stick,SDL_GAMEPAD_BUTTON_EAST,true);
         SDL_SetJoystickVirtualAxis(stick,SDL_GAMEPAD_AXIS_LEFTX,-30000);
         SDL_UpdateJoysticks();
@@ -846,6 +897,7 @@ struct App {
             if(viewWidth(4,1920,1080)!=427 || viewWidth(4,1920,1200)!=384 ||
                viewWidth(4,2520,1080)!=560 || viewWidth(4,400,900)!=320)
                 throw std::runtime_error("Adaptive aspect");
+            verifyPad();
             if(state.value("ptCount",0)>0){
                 Str previous=state.value("portuguese",false)?"pt-BR":state["english"].get<bool>()?"en":"ja";
                 if(!command("edition","pt-BR")||!state.value("portuguese",false)||!state["english"].get<bool>())
@@ -857,7 +909,7 @@ struct App {
                     throw std::runtime_error("Language restore");
                 std::cout<<"PASS partial pt-BR selection and return to Japanese\n";
             }
-            verifyPad();verifyModes();verifyDisplay();verifyTouch();
+            verifyModes();verifyDisplay();verifyTouch();
             verifyMusic();page="home";
             for(int bonus=0;bonus<=3;++bonus)for(int rate=0;rate<=2;++rate){
                 xpBonus=bonus;encounterRate=rate;store();
@@ -932,6 +984,7 @@ struct App {
                 if(n==160){
                     if(!sound||!playing||!error.empty()||std::all_of(rgb.begin(),rgb.end(),[](auto x){return x==0;}))
                         throw std::runtime_error("Smoke failed: "+error);
+                    if(!pad)verifyPad(true);
                     std::cout<<"PASS SDL renderer, audio stream, speed controls, slot and preview\n";break;
                 }
             }
