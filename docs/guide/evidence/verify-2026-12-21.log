@@ -1,0 +1,36 @@
+ResetGraph:jtb=800a3a84,env=800a3acc
+Dct WK=8013d628 FL=80197640 Siz=700224
+TW:80133e20,80131e18
+chr init ok!!
+PartyChr Load End
+Btl Load End
+Btl New Chapter! chp:0 mode:0
+Load File :..\BTL\P\00.
+HpSp Max!! Char:0
+HpSp Max!! Char:1
+HpSp Max!! Char:2
+HpSp Max!! Char:3
+ResetGraph:jtb=800a3a84,env=800a3acc
+Dct WK=8013d628 FL=80197640 Siz=700224
+TW:80133e20,80131e18
+chr init ok!!
+PartyChr Load End
+Btl Load End
+Btl New Chapter! chp:0 mode:0
+Load File :..\BTL\P\00.
+HpSp Max!! Char:0
+HpSp Max!! Char:1
+HpSp Max!! Char:2
+HpSp Max!! Char:3
+PASS game language rules. System=pt selected=en
+PASS music library: 27 tracks (26 PSF + prologue cue), credits, duration 2048 s rendered, peak 5100..26525, min RMS 721, registers match game, seek, cache recovery
+Distinct subtitles in opening: 0
+PASS Debugging party HP floor, enemy, empty slot, KO and disable 0
+PASS latest valid campaign, party order and chapter art 0
+PASS rewind state, replay, RGB, PCM, speed cap, hold, saves and cleanup 0
+PASS native replay and restore 0
+Distinct subtitles in opening: 0
+PASS Debugging party HP floor, enemy, empty slot, KO and disable 1
+PASS latest valid campaign, party order and chapter art 1
+PASS rewind state, replay, RGB, PCM, speed cap, hold, saves and cleanup 1
+PASS native replay and restore 1

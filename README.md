@@ -56,7 +56,7 @@ Measured on a clean Linux setup; Windows prepares the same files.
 
 ## More
 
-- [Linux guide](docs/LINUX.md) · [Gameplay settings](docs/GAMEPLAY.md) · [Music player](docs/MUSIC.md) · [Screens/widescreen](docs/WIDESCREEN.md)
+- [Linux guide](docs/LINUX.md) · [Gameplay settings](docs/GAMEPLAY.md) · [Music player](docs/MUSIC.md) · [Screens/widescreen](docs/WIDESCREEN.md) · [Detective's guide data](docs/guide/README.md)
 - [Credits](CREDITS.md) · [License](LICENSE)
 
 When reporting an issue, say which OS you're on, the game language, the scene and what you did. Keep your disc image, saves and generated files private — they are yours.
