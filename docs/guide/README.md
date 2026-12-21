@@ -150,6 +150,10 @@ marcadores. O validador compara os marcadores com o pt-BR em todas as línguas.
   referência; quando o jogo não mostra placa, o nome é descritivo do projeto.
 - O roteiro não resume o texto das cenas nem diálogos: só objetivos, lugares,
   itens e chefes, para não redistribuir dados do disco.
+- Oito `pickups` usam `location: ""` porque a fonte não fixa a sala: os seis
+  itens do telhado do cap. 9 e dois itens do cap. 15 (bala de canhão na estação
+  de metrô e espelho da verdade na entrada da fábrica). A interface deve tratar
+  `location` vazio como "área do capítulo" (sem destaque no mapa).
 - Recompensas de casos paralelos e valores em libras vêm da conferência com o
   guia de referência (ver `verification.md`); os nomes de itens em pt-BR seguem
   o que o jogo mostra em pt-BR quando observado (ex.: `Tralha`, `Martelo do Mestre`).
