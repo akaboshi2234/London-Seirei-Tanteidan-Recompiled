@@ -79,6 +79,7 @@ jobs:
           foreach ($name in 'LondonRecompiled.exe', 'SDL3.dll', 'recomplauncher.json',
                            'MUSIC.md', 'CREDITS.md', 'translations/pt-BR/lines.json',
                            'translations/pt-BR/manifest.json', 'translations/pt-BR/coverage.json',
+                           'src/runtime/cpu/program.cpp', 'src/runtime/module_api.hpp',
                            'tools/zig/zig.exe') {
             if (!(Test-Path -LiteralPath (Join-Path $dir $name))) { throw "Missing from package: $name" }
           }
@@ -129,6 +130,16 @@ jobs:
           $exe = Join-Path $dir 'LondonRecompiled.exe'
           python tests/test_runtime_compat.py --exe $exe --compiler cl
           if ($LASTEXITCODE -ne 0) { throw "Runtime compatibility tests failed" }
+
+      - name: Compile runtime module from packaged sources
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'module-pkg'
+          if (Test-Path -LiteralPath $dir) { Remove-Item -Recurse -Force -LiteralPath $dir }
+          python -m zipfile -e "build-portable/$env:PACKAGE_NAME" $dir
+          if ($LASTEXITCODE -ne 0) { throw "zip extraction failed ($LASTEXITCODE)" }
+          python tests/test_module_compile.py --package $dir --zig (Join-Path $dir 'tools/zig/zig.exe') --target x86_64-windows-gnu
+          if ($LASTEXITCODE -ne 0) { throw "Runtime module compile from package failed" }
 
       - name: Upload ZIP artifact
         uses: actions/upload-artifact@v4

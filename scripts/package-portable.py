@@ -82,8 +82,8 @@ for key in ("glyphs", "ligatures", "widths"):
     if rel not in files:
         raise ValueError("Missing pt-BR codec file: " + rel)
 
-for path in ["cpu/program.cpp", "cpu/state.hpp", "gpu/commands.inc", "gpu/mdec.inc",
-             "gpu/panorama.inc", "spu/mixer.inc", "gte/transform.inc"]:
+for path in ["cpu/program.cpp", "cpu/state.hpp", "module_api.hpp", "gpu/commands.inc",
+             "gpu/mdec.inc", "gpu/panorama.inc", "spu/mixer.inc", "gte/transform.inc"]:
     add("src/runtime/" + path)
 for name in ["zig.exe", "LICENSE", "README.md"]:
     add(zig / name, "tools/zig/" + name)

@@ -60,8 +60,8 @@ if pt_lines:
     coverage = validate_package(json.loads(Path("translations/pt-BR/coverage.json").read_bytes()))
     print("pt-BR coverage:", coverage["overall_text"]["translated_ids"], "/",
           coverage["overall_text"]["ids"], f"({coverage['overall_text']['percent']}%)")
-for path in ["cpu/program.cpp", "cpu/state.hpp", "gpu/commands.inc", "gpu/mdec.inc",
-             "gpu/panorama.inc", "spu/mixer.inc", "gte/transform.inc"]:
+for path in ["cpu/program.cpp", "cpu/state.hpp", "module_api.hpp", "gpu/commands.inc",
+             "gpu/mdec.inc", "gpu/panorama.inc", "spu/mixer.inc", "gte/transform.inc"]:
     add("src/runtime/" + path)
 for name in ["CREDITS.md", "JSON-LICENSE.txt", "LICENSE"]:
     add(name)
