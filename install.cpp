@@ -16,6 +16,8 @@
 #endif
 #include <memory>
 #include <cstdlib>
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_loadso.h>
 #include "prepare.cpp"
 #include "install.h"
 #include "src/music/music.hpp"
