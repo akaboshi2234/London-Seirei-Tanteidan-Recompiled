@@ -35,11 +35,11 @@ file dialog, patcher download and compiler invocation have platform layers.
 
 Measured on a clean Linux setup:
 
-- **Download:** about 4.2 MB (the package includes the full launcher source).
+- **Download:** about 5.0 MB (the package includes the full launcher source).
 - **Installed after setup:** about 488 MB in `recompdata` — extracted disc image
   (227 MB), generated code and data (241 MB), compiled modules (15 MB) and musical
   library (4.4 MB). Profile and saves are under 1 MB; the extracted launcher folder
-  adds about 14 MB.
+  adds about 16 MB.
 - **Temporary peak during the first setup:** about 541 MB in total on disk. The
   `setup-*` working folder grows to about 483 MB and is renamed to `runtime-v3` when
   setup succeeds (it is not a second copy); the compiler adds about 58 MB of
