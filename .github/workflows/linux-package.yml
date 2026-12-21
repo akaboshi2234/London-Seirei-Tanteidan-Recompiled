@@ -1,0 +1,86 @@
+name: Linux portable package
+
+on:
+  push:
+    branches: [main, linux-port]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+# Release assets are curated separately. Never overwrite them on a tag push.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Linux x64 portable tarball
+    runs-on: ubuntu-latest
+    # Keep the build ABI independent of the hosted runner image.
+    container: ubuntu:22.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build tools and SDL backend headers
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential binutils ca-certificates git cmake ninja-build pkg-config python3 curl unzip \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev \
+            libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxkbcommon-dev libdrm-dev libgbm-dev \
+            libgl1-mesa-dev libgles2-mesa-dev libegl1-mesa-dev libdbus-1-dev libudev-dev \
+            libwayland-dev libdecor-0-dev libusb-1.0-0-dev
+          getconf GNU_LIBC_VERSION
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build static SDL3 on the same glibc baseline
+        # Use the same verified SDL source as the Android build in CMakeLists.txt.
+        run: |
+          curl -fsSL --retry 3 -o sdl.zip https://codeload.github.com/libsdl-org/SDL/zip/refs/tags/release-3.2.28
+          echo 'a221b497324a2e6fe0543f55fde00e241f3e3f500e4a75c01d441a117911b89d  sdl.zip' | sha256sum -c -
+          unzip -q sdl.zip
+          cmake -S SDL-release-3.2.28 -B build-sdl -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$PWD/sdl" -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF
+          cmake --build build-sdl --parallel 4
+          cmake --install build-sdl
+
+      - name: Build and package the portable launcher
+        run: |
+          cmake -S . -B build-portable -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DLONDON_PORTABLE=ON -DCMAKE_PREFIX_PATH="$PWD/sdl"
+          cmake --build build-portable --parallel 2
+          python3 scripts/package-portable-linux.py --build build-portable
+
+      - name: Check GLIBC and shared libraries in the archive
+        run: |
+          mkdir unpacked
+          tar -xzf build-portable/London-Recompiled-*-Linux-x64.tar.gz -C unpacked
+          python3 scripts/check-linux-abi.py unpacked/*/LondonRecompiled
+
+      - name: Smoke test packaged launcher without a game disc
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          cd unpacked/London-Recompiled-*-Linux-x64
+          test -s translations/pt-BR/coverage.json
+          status=0
+          ./LondonRecompiled --prepare --game "$PWD/README.md" --data "$RUNNER_TEMP/smoke-data" >smoke.log 2>&1 || status=$?
+          cat smoke.log
+          test "$status" = 1
+          grep -q '^wrong-input game ' smoke.log
+
+      - name: Upload checked release tarball
+        uses: actions/upload-artifact@v7
+        with:
+          name: London-Recompiled-Linux-x64
+          path: build-portable/London-Recompiled-*-Linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0

@@ -96,8 +96,12 @@ grep -q '^progress 1 Ready' "$work/cache.log"
 echo "== Smoke and verify with the portable data directory =="
 export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 export RECOMPLAUNCHER_DATA="$data"
-"$exe" --smoke --data "$data"
-"$exe" --verify --data "$data"
+# Smoke writes generated/ui-*.bmp next to the executable. Keep those captures
+# in the disposable workspace, not in the package we check for game data.
+trial=$(mktemp -d "$work/launcher.XXXXXX")
+cp -R "$install/." "$trial/"
+"$trial/LondonRecompiled" --smoke --data "$data"
+"$trial/LondonRecompiled" --verify --data "$data"
 if [ -e "$data/profile" ]; then
     echo "Unexpected player profile created" >&2
     exit 1

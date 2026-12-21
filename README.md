@@ -12,7 +12,7 @@ A fan-made PC port of the Japanese PlayStation RPG *London Seirei Tanteidan*, ru
 3. The first run prepares the game and builds it locally — this takes a few minutes. When the launcher opens, choose your language and press Play.
 
 **Linux**
-1. Download the `.tar.gz` and extract it.
+1. Download the `.tar.gz` and extract it. Starting with v0.4.2, Linux packages target **x86-64 with glibc 2.35 or newer** and include SDL3.
 2. Run `LondonRecompiled` (double-click it in the file manager, or run it from a terminal).
 3. Pick your `.bin` or `.chd` the same way. A C++ compiler (`g++` or `clang++`) is needed for the local build. For `.chd`, install `chdman` (`mame-tools`).
 

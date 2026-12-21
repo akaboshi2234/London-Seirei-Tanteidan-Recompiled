@@ -17,7 +17,12 @@ file dialog, patcher download and compiler invocation have platform layers.
 
 ### Requirements
 
-- SDL3 3.2 or newer (runtime library, plus the SDL3 CMake package to build).
+- **Official Linux x86-64 packages starting with v0.4.2:** glibc **2.35 or
+  newer** and the standard C++ runtime. SDL3 is linked into the launcher. Check
+  your glibc with `getconf GNU_LIBC_VERSION`. If an older download asks for
+  `GLIBC_2.43`, use the new package rather than replacing system libraries.
+- **Building the launcher yourself:** install SDL3 3.2 or newer with its CMake
+  package. A dynamically linked build also needs the SDL3 runtime library.
 - To build the game modules on first run: a C++20 compiler (`g++` or `clang++`
   from PATH, or set `CXX`), **or** a Linux Zig binary placed at `tools/zig/zig`
   (with its `lib/` directory) in the executable folder. Bundled Zig takes
@@ -43,6 +48,25 @@ The package contains only the launcher, UI locales, translations metadata,
 runtime C++ sources and licences. It never contains `original.iso`,
 `generated/`, `*.exe`, `program.inc`, `disc.json` or compiled `libprogram*.so`
 modules; the packaging script rejects them.
+
+### Release packages (maintainers)
+
+Use the `London-Recompiled-Linux-x64` artifact from the **Linux portable
+package** workflow for the exact release commit, not a launcher built on your
+workstation. Extract the workflow ZIP to get the versioned `.tar.gz`. Pushes to
+`linux-port`, `main` and `v*` tags produce artifacts without modifying releases.
+
+The workflow builds the launcher and static SDL3 inside Ubuntu 22.04. It
+extracts the archive and rejects a GLIBC requirement above 2.35, missing
+libraries or a dependency on system SDL3 before uploading. It also checks that
+the launcher rejects an invalid disc. The full `--smoke` and `--verify` tests
+need a private disc; run the headless checks below on the unpacked final
+package before publishing. If updating translation files, keep the CI binary
+unchanged and repeat the checks. To recheck the binary on Linux:
+
+```sh
+python3 scripts/check-linux-abi.py /path/to/unpacked-package/LondonRecompiled
+```
 
 ### First run
 
