@@ -28,6 +28,67 @@ using json=nlohmann::json;
 using namespace ImGui;
 using Host=int(*)(const char*,const char*,int,void*,void*,char*);
 using Str=std::string;
+// Aggregate pt-BR game-text coverage shipped inside the translation package
+// (translations/pt-BR/coverage.json). Only counts are stored; percentages are
+// recomputed from them so the launcher never shows a stale or invented value.
+struct PtCoverageGroup{int ids=0,translated=0,conflicts=0,percent=0;};
+struct PtCoverage{
+    bool valid=false;
+    int textIds=0,textTranslated=0,textConflicts=0,percent=0,scenes=0;
+    PtCoverageGroup dialogues,menus,items;
+};
+static int coveragePercent(int translated,int ids){
+    if(ids<=0) return 0;
+    return int(std::floor(100.0*double(translated)/double(ids)+0.5));
+}
+static bool coverageCount(const json& j,const char* key,int& out){
+    if(!j.is_object() || !j.contains(key)) return false;
+    const auto& v=j.at(key);
+    if(!v.is_number_integer()) return false;
+    long long n=v.get<long long>();
+    if(n<0 || n>1000000000) return false;
+    out=int(n);
+    return true;
+}
+static PtCoverage parsePtCoverage(const json& doc){
+    PtCoverage c;
+    if(!doc.is_object() || doc.value("schema",Str{})!="london-ptbr-coverage-v1") return c;
+    if(!doc.contains("groups") || !doc["groups"].is_object()) return c;
+    const auto& g=doc["groups"];
+    auto readGroup=[&](const char* key,PtCoverageGroup& out){
+        if(!g.contains(key) || !g[key].is_object()) return false;
+        const auto& item=g[key];
+        if(!coverageCount(item,"ids",out.ids) || !coverageCount(item,"translated_ids",out.translated)) return false;
+        if(item.contains("conflict_ids") && !coverageCount(item,"conflict_ids",out.conflicts)) return false;
+        if(out.translated>out.ids || out.conflicts>out.ids) return false;
+        out.percent=coveragePercent(out.translated,out.ids);
+        return true;
+    };
+    if(!readGroup("dialogos",c.dialogues) || !readGroup("menus-ui",c.menus) ||
+       !readGroup("itens-habilidades",c.items)) return c;
+    if(!g.contains("imagens-cenas") || !g["imagens-cenas"].is_object() ||
+       !coverageCount(g["imagens-cenas"],"ids",c.scenes)) return c;
+    if(!doc.contains("overall_text") || !doc["overall_text"].is_object()) return c;
+    const auto& o=doc["overall_text"];
+    if(!coverageCount(o,"ids",c.textIds) || !coverageCount(o,"translated_ids",c.textTranslated)) return c;
+    if(o.contains("conflict_ids") && !coverageCount(o,"conflict_ids",c.textConflicts)) return c;
+    if(c.textTranslated>c.textIds) return c;
+    if(c.textIds!=c.dialogues.ids+c.menus.ids+c.items.ids) return c;
+    if(c.textTranslated!=c.dialogues.translated+c.menus.translated+c.items.translated) return c;
+    c.percent=coveragePercent(c.textTranslated,c.textIds);
+    c.valid=c.textIds>0;
+    return c;
+}
+static PtCoverage loadPtCoverage(const fs::path& file){
+    std::error_code ec;
+    if(!fs::is_regular_file(file,ec)) return {};
+    try{
+        std::ifstream in(file);
+        if(!in) return {};
+        auto doc=json::parse(in,nullptr,false);
+        return parsePtCoverage(doc);
+    }catch(...){return {};}
+}
 static std::mutex lockPath;
 static Str picked;
 static void SDLCALL selected(void*,const char* const* files,int){
@@ -48,6 +109,7 @@ struct App {
     char output[65536]{};
     json state, cfg, english, lang;
     std::map<Str,json> locales;
+    PtCoverage coverage;
     Str error, notice, page="home", language;
     int slot=0, capture=-1;
     bool playing=false, running=true, hasPreview=false;
@@ -126,6 +188,12 @@ struct App {
             SDL_free(list);
         }
         lang=locales.contains(match)?locales.at(match):english;
+        coverage=loadPtCoverage("translations/pt-BR/coverage.json");
+    }
+    Str ptCoverageLabel(){
+        Str label="Português (Brasil)";
+        if(coverage.valid) label+=" — "+std::to_string(coverage.percent)+"%";
+        return label;
     }
 #include "presets.inc"
 #include "display.inc"
@@ -604,7 +672,10 @@ struct App {
             else {SameLine();TextColored(gold,"%s",tr(page));}
         }
         if(page=="home"){
-            if(state.value("portuguese",false))TextColored(gold,"Português (Brasil) / Cap. 1 (incompleto)");
+            if(state.value("portuguese",false)){
+                Str label=ptCoverageLabel();
+                TextColored(gold,"%s",label.c_str());
+            }
             else if(state["english"].get<bool>())TextColored(gold,"English   /   Cabal Translations");
             else TextColored(gold,"日本語");
             Separator();
@@ -658,9 +729,26 @@ struct App {
             if(RadioButton("English   /   Cabal Translations",englishGame&&!pt))command("edition","en");
             EndDisabled();
             if(state.value("ptCount",0)>0){
-                if(RadioButton("Português (Brasil) / Cap. 1 (incompleto)",pt))command("edition","pt-BR");
+                Str label=ptCoverageLabel();
+                if(RadioButton(label.c_str(),pt))command("edition","pt-BR");
                 if(state.value("portuguese",false)){
                     TextWrapped("%s",tr("ptDemoHint"));
+                    if(coverage.valid){
+                        TextColored(gold,"%s",tr("ptCoverageTitle"));
+                        char line[256];
+                        std::snprintf(line,sizeof line,tr("ptCoverageCount"),coverage.textTranslated,coverage.textIds);
+                        TextWrapped("%s",line);
+                        auto row=[&](const char* key,const PtCoverageGroup& g){
+                            std::snprintf(line,sizeof line,"%s — %d%% (%d/%d)",tr(key),g.percent,g.translated,g.ids);
+                            TextUnformatted(line);
+                        };
+                        row("ptCoverageGroupDialogues",coverage.dialogues);
+                        row("ptCoverageGroupMenus",coverage.menus);
+                        row("ptCoverageGroupItems",coverage.items);
+                        Str scenes=Str(tr("ptCoverageGroupScenes"))+" — "+trf("ptCoverageScenesNote",coverage.scenes);
+                        TextUnformatted(scenes.c_str());
+                        TextWrapped("%s",tr("ptCoverageHint"));
+                    }
                     TextColored(gold,"%s  (%d)",tr("subtitles"),state.value("ptCount",0));
                     TextWrapped("%s",state.at("ptSample").get_ref<const Str&>().c_str());
                 }
@@ -951,6 +1039,57 @@ struct App {
         SDL_DetachVirtualJoystick(id);
         std::cout<<"PASS virtual gamepad, dead zone and single-step menu navigation\n";
     }
+    void verifyCoverage(){
+        auto sample=json::parse(R"({
+          "schema":"london-ptbr-coverage-v1",
+          "groups":{
+            "dialogos":{"ids":4,"translated_ids":3,"conflict_ids":0,"percent":75.0},
+            "menus-ui":{"ids":0,"translated_ids":0,"conflict_ids":0,"percent":0.0},
+            "itens-habilidades":{"ids":0,"translated_ids":0,"conflict_ids":0,"percent":0.0},
+            "imagens-cenas":{"ids":2,"inspection":true}
+          },
+          "overall_text":{"ids":4,"translated_ids":3,"conflict_ids":0,"percent":75.0}
+        })");
+        PtCoverage parsed=parsePtCoverage(sample);
+        if(!parsed.valid || parsed.percent!=75 || parsed.dialogues.percent!=75 ||
+           parsed.textIds!=4 || parsed.textTranslated!=3 || parsed.scenes!=2)
+            throw std::runtime_error("Coverage parser");
+        auto badSchema=json::parse(R"({"schema":"other"})");
+        if(parsePtCoverage(badSchema).valid)throw std::runtime_error("Coverage schema validation");
+        auto mismatch=sample;
+        mismatch["overall_text"]["translated_ids"]=4;
+        if(parsePtCoverage(mismatch).valid)throw std::runtime_error("Coverage totals validation");
+        auto missingGroup=sample;
+        missingGroup["groups"].erase("itens-habilidades");
+        if(parsePtCoverage(missingGroup).valid)throw std::runtime_error("Coverage group validation");
+        if(loadPtCoverage("translations/pt-BR/__missing_coverage__.json").valid)
+            throw std::runtime_error("Coverage missing-file fallback");
+        PtCoverage saved=coverage;
+        coverage=PtCoverage{};
+        if(ptCoverageLabel()!="Português (Brasil)")
+            throw std::runtime_error("Coverage fallback label");
+        coverage=parsed;
+        if(ptCoverageLabel()!="Português (Brasil) — 75%")
+            throw std::runtime_error("Coverage label");
+        coverage=saved;
+        for(auto& [id,item]:locales)for(auto key:{"ptDemoHint","ptCoverageTitle",
+            "ptCoverageCount","ptCoverageHint","ptCoverageGroupDialogues",
+            "ptCoverageGroupMenus","ptCoverageGroupItems","ptCoverageGroupScenes",
+            "ptCoverageScenesNote"}){
+            if(!item.contains(key) || !item[key].is_string() || item[key].get_ref<const Str&>().empty())
+                throw std::runtime_error("Missing locale key "+Str(key)+" in "+id);
+        }
+        if(state.value("ptCount",0)>0){
+            if(!coverage.valid)throw std::runtime_error("Missing pt-BR coverage data in package");
+            std::cout<<"PASS pt-BR coverage "<<coverage.textTranslated<<"/"<<coverage.textIds
+                     <<" text IDs ("<<coverage.percent<<"%): "<<coverage.dialogues.percent
+                     <<"% dialogues, "<<coverage.menus.percent<<"% menus, "
+                     <<coverage.items.percent<<"% items, "<<coverage.scenes
+                     <<" scene resources in review; fallback and locale keys OK\n";
+        }else{
+            std::cout<<"PASS pt-BR coverage parser, fallback label and locale keys\n";
+        }
+    }
     static bool detectiveColors(SDL_Surface* frame){
         // Check the rendered dial, not the source texture: a saved party can
         // replace the loading art. Allow for scaling and pixel rounding.
@@ -975,13 +1114,23 @@ struct App {
                 throw std::runtime_error("Adaptive aspect");
             verifyPad();
             verifyChapterUi(true);
+            verifyCoverage();
             if(state.value("ptCount",0)>0){
                 Str previous=state.value("portuguese",false)?"pt-BR":state["english"].get<bool>()?"en":"ja";
                 if(!command("edition","pt-BR")||!state.value("portuguese",false)||!state["english"].get<bool>())
                     throw std::runtime_error("pt-BR selection");
                 std::cout<<"ptCount="<<state.value("ptCount",0)<<"\n";
                 if(state.value("ptSample",Str{}).empty())throw std::runtime_error("Missing pt-BR preview");
-                page="language";menu();page="home";
+                auto snapshot=[&](const char* name){
+                    auto* surface=SDL_RenderReadPixels(renderer,nullptr);
+                    if(!surface)throw std::runtime_error(SDL_GetError());
+                    std::error_code ec;
+                    fs::create_directories("generated",ec);
+                    SDL_SaveBMP(surface,name);
+                    SDL_DestroySurface(surface);
+                };
+                page="language";menu();snapshot("generated/ui-language-pt-BR.bmp");
+                page="home";menu();snapshot("generated/ui-home-pt-BR.bmp");
                 if(!command("edition","ja")||state.value("portuguese",false)||!command("edition",previous))
                     throw std::runtime_error("Language restore");
                 std::cout<<"PASS partial pt-BR selection and return to Japanese\n";

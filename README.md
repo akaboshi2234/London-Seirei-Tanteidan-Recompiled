@@ -23,7 +23,7 @@ See the [Linux guide](docs/LINUX.md) for portable and source builds. Android wor
 - The home screen shows artwork from your latest valid save. Menus show your active party. The launcher reads these images locally from your Japanese disc.
 - Open Shortcuts for the key list. Under Settings → Debugging, optional party immortality leaves allies at 1 HP after lethal damage. It is off by default. Disable it for normal play or scripted defeats.
 
-**Upgrading from v0.2:** back up recompdata/profile and keep it with the new installation. Select your original BIN again to build the updated runtime-v3 modules. Keep your old installation until you have checked your saves. The Brazilian Portuguese game translation remains incomplete; the portable packages include it as an experimental option.
+**Upgrading from v0.2:** back up recompdata/profile and keep it with the new installation. Select your original BIN again to build the updated runtime-v3 modules. Keep your old installation until you have checked your saves. The Brazilian Portuguese game translation remains incomplete; the launcher shows its current coverage, and the portable packages include it as an experimental option.
 
 ## Play v0.4.1
 
@@ -82,7 +82,7 @@ cmake --build build-fast/windows --parallel 4
 
 The launcher supports ten languages and follows your system language by default. The game starts in English unless Japanese is your primary system language. Choose **Language → Game language** to override this. The English and Japanese editions share save slots. A language change can take effect at the next area transition.
 
-Back up `recompdata/profile` for portable installs, including all profile keys. The v0.4.1 release packages include an experimental Brazilian Portuguese dialogue translation (6.020 of 8.061 lines); pick Português (Brasil) in the launcher. Menus and the remaining lines are still in progress. Linux adds rewind and F2/F3 speed controls; both platforms get the launcher music player.
+Back up `recompdata/profile` for portable installs, including all profile keys. The v0.4.1 release packages include an experimental Brazilian Portuguese translation; pick Português (Brasil) in the launcher. The launcher shows the current game-text coverage from the installed package and per-category detail on the Language page (8,007 of 13,915 text IDs in this build). Menus, items and images are still in progress. Linux adds rewind and F2/F3 speed controls; both platforms get the launcher music player.
 
 | Action | Default keys |
 | --- | --- |

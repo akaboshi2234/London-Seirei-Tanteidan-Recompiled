@@ -5,8 +5,13 @@ first launch and both editions are built locally into recompdata/runtime-v3."""
 from hashlib import sha256
 from pathlib import Path
 import argparse
+import json
 import shutil
+import sys
 import tarfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.publish_coverage import validate_package
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--build", type=Path, default=Path("build-portable"))
@@ -43,6 +48,14 @@ for lang in "pt-BR en-US es-ES fr-FR de-DE it-IT ja-JP ko-KR zh-CN zh-TW".split(
     add("locales/" + lang + ".json")
 for file in sorted(Path("translations/pt-BR").rglob("*.json")):
     add(file)
+pt_lines_file = Path("translations/pt-BR/lines.json")
+pt_lines = json.loads(pt_lines_file.read_bytes()) if pt_lines_file.is_file() else {}
+if pt_lines:
+    if "translations/pt-BR/coverage.json" not in files:
+        raise SystemExit("Missing pt-BR coverage data: translations/pt-BR/coverage.json")
+    coverage = validate_package(json.loads(Path("translations/pt-BR/coverage.json").read_bytes()))
+    print("pt-BR coverage:", coverage["overall_text"]["translated_ids"], "/",
+          coverage["overall_text"]["ids"], f"({coverage['overall_text']['percent']}%)")
 for path in ["cpu/program.cpp", "cpu/state.hpp", "gpu/commands.inc", "gpu/mdec.inc",
              "gpu/panorama.inc", "spu/mixer.inc", "gte/transform.inc"]:
     add("src/runtime/" + path)

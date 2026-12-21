@@ -10,6 +10,10 @@ from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 import argparse
 import json
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.publish_coverage import validate_package
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--build", type=Path, default=Path("build-portable"))
@@ -62,6 +66,12 @@ if lines and not args.allow_experimental_translation:
                      "pass --allow-experimental-translation to bundle them as experimental")
 for file in sorted(pt_dir.rglob("*.json")):
     add(file, file.as_posix())
+if lines:
+    if "translations/pt-BR/coverage.json" not in files:
+        raise ValueError("Missing pt-BR coverage data: translations/pt-BR/coverage.json")
+    coverage = validate_package(json.loads((pt_dir / "coverage.json").read_bytes()))
+    print("pt-BR coverage:", coverage["overall_text"]["translated_ids"], "/",
+          coverage["overall_text"]["ids"], f"({coverage['overall_text']['percent']}%)")
 manifest = json.loads((pt_dir / "manifest.json").read_bytes())
 for chapter in manifest.get("chapters", []):
     rel = "translations/pt-BR/" + chapter["file"]

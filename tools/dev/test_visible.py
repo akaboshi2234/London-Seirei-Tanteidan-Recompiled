@@ -1,0 +1,62 @@
+import unittest
+from visible_text import controls, audit, Series, scripts, group_of, coverage
+
+
+class Coverage(unittest.TestCase):
+    def test_opcodes(self):
+        db = Series()
+        a = bytes.fromhex('a204000004000000000082a082a2000a')
+        b = bytes.fromhex('a2040000040000000000414200000000')
+        scripts(db,'S/00.',a,b)
+        scripts(db,'SB.',a,b)
+        self.assertEqual(len(db.rows),1)
+        self.assertEqual(db.sources['S/00.@0x0'],(4,b'AB'))
+        doc = bytes.fromhex('cb00500050000400000082a082a2000a')
+        scripts(db,'S/01.',doc,doc)
+        scripts(db,'S/02.',b'\xce'+a[1:],b)
+        self.assertEqual({x['category'] for x in db.rows.values()},{'documents','reward-retry','narration'})
+
+    def test_dictionary(self):
+        self.assertEqual(controls(b'\x10\x0f\x15\n\x14\x0c\x0f'), b'???\x0f')
+
+    def test_alias(self):
+        s = Series()
+        for addr in ['S/00.@0', 'SB.@0', 'SB.@0']:
+            s.add('a', 'script', addr, 'intro', 'one')
+        self.assertEqual(len(s.rows), 1)
+        self.assertEqual(len(s.rows['a']['locations']), 2)
+        s.add('a', 'script', 'S/01.@4', 'other', 'two')
+        self.assertEqual(len(s.variants['a']), 2)
+
+    def test_layout(self):
+        widths = [5]*224
+        self.assertIn('width', audit('W'*50+'{name}', b'\x0f', 80, widths, {})[0])
+        self.assertIn('name', audit('Ana', b'\x0f', 40, widths, {})[0])
+        self.assertIn('cursor', audit('Sim', b'\x0c\x08Yes', 20, widths, {})[0])
+        self.assertIn('glyph', audit('Não', b'No', 20, widths, {})[0])
+        self.assertIn('capacity', audit('Sim', b'Yes', 3, widths, {})[0])
+        self.assertFalse(audit('Sim', b'\x10\x0f', 4, widths, {})[0])
+
+    def test_groups(self):
+        self.assertEqual(group_of('dialogue'), 'dialogos')
+        self.assertEqual(group_of('exe-menu/loja'), 'menus-ui')
+        self.assertEqual(group_of('skill-help'), 'itens-habilidades')
+        self.assertEqual(group_of('graphics'), 'imagens-cenas')
+        self.assertEqual(group_of('desconhecida'), 'outros')
+
+    def test_coverage_union(self):
+        db = Series()
+        for key, cat, runtimes in [('a', 'dialogue', [True, False]),
+                                   ('b', 'dialogue', [False, False]),
+                                   ('c', 'graphics', [True, True])]:
+            row = db.rows.setdefault(key, dict(id=key, category=cat, unit='text',
+                                               locations={'x': 's'}, tested=[]))
+            row['packages'] = {n: {'runtime': r, 'warnings': []} for n, r in zip(('work','play'), runtimes)}
+        db.rows['b']['packages']['work']['warnings'] = ['conflict']
+        cov = coverage(db)
+        d = cov['groups']['dialogos']
+        self.assertEqual((d['ids'], d['translated_ids'], d['conflict_ids']), (2, 1, 1))
+        self.assertEqual(cov['overall_text']['ids'], 2)
+        self.assertEqual(cov['overall_text']['translated_ids'], 1)
+        self.assertEqual(cov['overall_text']['percent'], 50.0)
+        self.assertEqual(cov['groups']['imagens-cenas']['percent'], 100.0)

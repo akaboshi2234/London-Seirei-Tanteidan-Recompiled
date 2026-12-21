@@ -11,6 +11,13 @@ The pt-BR translation is delivered as an external package under `translations/pt
   `chapters/ch01.json` lists static entries `{id, en_raw_hex, ptbr, block_size}`. At runtime
   `patchEnglishDialogue()` finds the English text block in RAM by its raw bytes, checks the
   block size, and writes the Portuguese bytes in place.
+- `coverage.json` (schema `london-ptbr-coverage-v1`) – aggregate game-text coverage shipped to
+  the launcher: translated/total IDs for dialogues, menus/UI, items/skills, plus the count of
+  image/scene resources awaiting review. Only counts are published (never the private inventory
+  or conflicts report). `tools/publish_coverage.py` builds it from the inventory `coverage.json`;
+  the launcher recomputes percentages from these counts and shows `Português (Brasil) — NN%`
+  plus the per-category breakdown on the Language page. If the file is missing or invalid, the
+  launcher falls back to `Português (Brasil)` without a percentage.
 
 ## Constraints of the runtime package
 
@@ -66,5 +73,10 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 - Prologue narration boxes ("London, the 19th century…") are not 0xA2 dialogue records and are
   not covered by this package; they still need their own text source.
 - `--verify` reports 157/157 keys matched on disc and mapped to English; package loads cleanly.
-- The launcher UI shows the language entry as "Português (Brasil) / Cap. 1 (incompleto)";
-  update `locales/pt-BR.json` / launcher label when the translation grows.
+- Refresh the launcher percentage after changing translations: run the private inventory
+  (`tools/dev/visible_text.py`, see `docs/PTBR-COVERAGE.md`) and then
+  `python3 -B tools/publish_coverage.py`, which rewrites `translations/pt-BR/coverage.json`.
+  Use `python3 -B tools/publish_coverage.py --check` to detect stale package data. The launcher
+  reads the installed file at startup and reloads it with the locales; packaging scripts reject
+  a pt-BR package with lines but without valid coverage data. `--smoke` checks the parser,
+  missing-file fallback, locale keys, totals and captures the home/language pages in pt-BR.

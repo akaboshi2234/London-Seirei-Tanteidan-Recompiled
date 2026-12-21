@@ -17,7 +17,9 @@ Setup downloads only [Cabal Translations v1.2.2](https://github.com/bigbanana23/
 For offline use, place that patch beside the executable as english.xdelta.
 The disc and patch are checked by SHA-256. See [credits](CREDITS.md).
 The Brazilian Portuguese translation is incomplete and included as an
-experimental option: pick Português (Brasil) in the launcher to try it.
+experimental option: pick Português (Brasil) in the launcher to try it. The
+Language page shows the current game-text coverage and per-category detail
+read from the installed package.
 
 RecompLauncher Easy Setup uses the same executable and opens the game directly.
 Use Escape to return to the menu. Standalone play opens the menu first.

@@ -1,0 +1,33 @@
+{
+  "schema": "london-ptbr-coverage-v1",
+  "groups": {
+    "dialogos": {
+      "ids": 12022,
+      "translated_ids": 7914,
+      "conflict_ids": 109,
+      "percent": 65.8
+    },
+    "menus-ui": {
+      "ids": 727,
+      "translated_ids": 93,
+      "conflict_ids": 3,
+      "percent": 12.8
+    },
+    "itens-habilidades": {
+      "ids": 1166,
+      "translated_ids": 0,
+      "conflict_ids": 0,
+      "percent": 0.0
+    },
+    "imagens-cenas": {
+      "ids": 651,
+      "inspection": true
+    }
+  },
+  "overall_text": {
+    "ids": 13915,
+    "translated_ids": 8007,
+    "conflict_ids": 112,
+    "percent": 57.5
+  }
+}

@@ -38,6 +38,10 @@ check_package() {
     fi
 }
 check_package
+[ -s "$install/translations/pt-BR/coverage.json" ] || {
+    echo "Missing pt-BR coverage data: translations/pt-BR/coverage.json" >&2
+    exit 1
+}
 
 mkdir -p -- "$data"
 echo "== Rejecting a wrong input =="
