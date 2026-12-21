@@ -139,7 +139,7 @@ struct App {
     std::vector<unsigned char> widePixels;
     bool command(const char* op,Str arg="0"){
         if(host(op,arg.c_str(),0,rgb.data(),pcm.data(),output)<0){ error=output; return false; }
-        if(Str(op)=="save"||Str(op)=="stop"||Str(op)=="load"||Str(op)=="new"||Str(op)=="replay"||Str(op)=="resumeCampaign")refreshCampaign=true;
+        if(Str(op)=="save"||Str(op)=="stop"||Str(op)=="load"||Str(op)=="new"||Str(op)=="newGamePlus"||Str(op)=="replay"||Str(op)=="resumeCampaign")refreshCampaign=true;
         state=json::parse(output);
         if(!state["error"].get<Str>().empty()) error=state["error"];
         return true;
@@ -354,11 +354,23 @@ struct App {
     bool resumeCampaign(){
         notifyUntil=0;
         musicStop(true);
-        if(!command("resumeCampaign")) return false;
+        if(!command("resumeCampaign"))return false;
         playing=true; error.clear(); notice.clear();
         if(sound) SDL_ClearAudioStream(sound);
         return true;
     }
+    // Hidden New Game+: only reachable after the confirmation dialog. Nothing
+    // is changed until the host op runs on Confirm.
+    bool startNewGamePlus(){
+        notifyUntil=0;
+        musicStop(true);
+        if(!command("newGamePlus"))return false;
+        playing=true; error.clear(); notice=tr("ngplusStarted");
+        if(sound) SDL_ClearAudioStream(sound);
+        return true;
+    }
+    bool ngplusDialog=false,ngplusWarningShown=false,ngplusButtonDrawn=false;
+    ImVec2 ngplusButtonPoint{},ngplusCancelPoint{},ngplusConfirmPoint{};
     Uint64 notifyUntil=0;
     void save(int i){
         if(command("save",std::to_string(i))){
@@ -657,7 +669,13 @@ struct App {
         // Keep held keys down across pages: holding A must not also press Back.
         const bool editing=IsAnyItemActive()||IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup);
         menuPad();
-        if(click>=0){
+        ngplusButtonDrawn=false;
+        if(click>=100){
+            int group=(click-100)/2;
+            auto point=group==0?ngplusButtonPoint:group==1?ngplusCancelPoint:ngplusConfirmPoint;
+            GetIO().AddMousePosEvent(point.x,point.y);
+            GetIO().AddMouseButtonEvent(0,(click-100)%2==1);
+        }else if(click>=0){
             auto point=click>=8?homeButtons[(click-8)/2]:click>=2?modeButtons[click/2-1]:backCenter;
             GetIO().AddMousePosEvent(point.x,point.y);
             GetIO().AddMouseButtonEvent(0,click%2==1);
@@ -744,6 +762,17 @@ struct App {
                 EndDisabled();
             }
             EndDisabled();
+            if(state.value("ngplus",false)){
+                bool hasSave=active;
+                if(!hasSave&&state.contains("slots")&&state["slots"].is_array())
+                    for(const auto& stamp:state["slots"])
+                        if(stamp.is_string()&&!stamp.get_ref<const Str&>().empty()){hasSave=true;break;}
+                BeginDisabled(busy||!hasSave);
+                if(action("ngplusButton")){ngplusWarningShown=false;ngplusDialog=true;}
+                ngplusButtonDrawn=true;
+                ngplusButtonPoint=GetItemRectMin();ngplusButtonPoint.x+=10;ngplusButtonPoint.y+=10;
+                EndDisabled();
+            }
             int row=0;
             for(auto name:{"import","settings","controls","music","language","chapters","saves","about"}){
 #ifdef LONDON_PORTABLE
@@ -870,7 +899,35 @@ struct App {
             shortcut("F11","full");
             Separator();
         }
-        EndChild();End();Render();
+        EndChild();
+        if(ngplusDialog)OpenPopup("##ngplusConfirm");
+        ngplusWarningShown=false;
+        SetNextWindowSizeConstraints({440,0},{660,FLT_MAX});
+        if(BeginPopupModal("##ngplusConfirm",&ngplusDialog,ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoSavedSettings)){
+            ngplusWarningShown=true;
+            ImVec4 dialogGold{1,.77f,.44f,1};
+            TextColored(dialogGold,"%s",tr("ngplusWarningTitle"));
+            Separator();
+            TextWrapped("%s",tr("ngplusWarningBody"));
+            Separator();
+            PushStyleColor(ImGuiCol_Button,ImVec4(.88f,.70f,.39f,1));
+            PushStyleColor(ImGuiCol_ButtonHovered,ImVec4(1,.84f,.54f,1));
+            PushStyleColor(ImGuiCol_ButtonActive,ImVec4(.78f,.57f,.29f,1));
+            PushStyleColor(ImGuiCol_Text,ImVec4(.075f,.15f,.12f,1));
+            bool confirmPressed=Button(tr("ngplusConfirm"),{170,38});
+            PopStyleColor(4);
+            ngplusConfirmPoint=GetItemRectMin();ngplusConfirmPoint.x+=10;ngplusConfirmPoint.y+=10;
+            SameLine();
+            bool cancelPressed=Button(tr("ngplusCancel"),{170,38});
+            ngplusCancelPoint=GetItemRectMin();ngplusCancelPoint.x+=10;ngplusCancelPoint.y+=10;
+            if(confirmPressed){
+                ngplusDialog=false;CloseCurrentPopup();startNewGamePlus();
+            }else if(cancelPressed){
+                ngplusDialog=false;CloseCurrentPopup();
+            }
+            EndPopup();
+        }
+        End();Render();
         if(goHome){page="home";goHome=false;detectedInput.clear();capture=-1;}
         ImGui_ImplSDLRenderer3_RenderDrawData(GetDrawData(),renderer);
     }
@@ -1012,6 +1069,63 @@ struct App {
         lang=savedLang;
         language=savedLanguage;
         std::cout<<"PASS chapter list with Prologue and localized labels\n";
+    }
+    void verifyNgplus(){
+        for(auto& [id,item]:locales){
+            for(auto key:{"ngplusButton","ngplusWarningTitle","ngplusWarningBody","ngplusCancel","ngplusConfirm","ngplusStarted"}){
+                if(!item.contains(key)||!item[key].is_string()||item[key].get_ref<const Str&>().empty())
+                    throw std::runtime_error("Missing New Game+ locale key "+Str(key)+" in "+id);
+            }
+        }
+        const Str ptBody=locales.at("pt-BR")["ngplusWarningBody"].get<Str>();
+        if(ptBody.find("Prólogo")==Str::npos||ptBody.find("capítulos")==Str::npos||
+           ptBody.find("snapshots")==Str::npos||ptBody.find("progressão")==Str::npos||
+           ptBody.find("Cancelar")!=Str::npos)
+            throw std::runtime_error("pt-BR New Game+ warning text");
+        const Str enBody=locales.at("en-US")["ngplusWarningBody"].get<Str>();
+        if(enBody.find("Prologue")==Str::npos||enBody.find("chapters")==Str::npos||
+           enBody.find("progress")==Str::npos||enBody.find("backup")==Str::npos)
+            throw std::runtime_error("en-US New Game+ warning text");
+        if(locales.at("pt-BR")["ngplusCancel"]!="Cancelar"||locales.at("pt-BR")["ngplusConfirm"]!="Confirmar")
+            throw std::runtime_error("pt-BR New Game+ buttons");
+        const json savedState=state;
+        const Str savedPage=page,savedLanguage=language;
+        const json savedLang=lang;
+        state["ngplus"]=false;
+        page="home";lastPage.clear();notice.clear();error.clear();ngplusDialog=false;
+        menu();
+        if(ngplusButtonDrawn)throw std::runtime_error("New Game+ leaked without the hidden flag");
+        state["ngplus"]=true;
+        if(!state["slots"].is_array()||state["slots"].empty())state["slots"]=json::array({Str("2026-01-01  00:00")});
+        else if(state["slots"][0].get<Str>().empty())state["slots"][0]="2026-01-01  00:00";
+        menu();
+        if(!ngplusButtonDrawn)throw std::runtime_error("New Game+ button missing with the hidden flag");
+        if(ngplusDialog)throw std::runtime_error("New Game+ dialog opened without a click");
+        menu(100);menu(101);menu(100);
+        if(!ngplusDialog)throw std::runtime_error("New Game+ dialog did not open");
+        menu();
+        if(!ngplusWarningShown)throw std::runtime_error("New Game+ warning not shown");
+        const auto chaptersBefore=state["chapters"].dump();
+        const auto slotsBefore=state["slots"].dump();
+        const bool activeBefore=state["active"].get<bool>();
+        const bool campaignBefore=state["hasCampaign"].get<bool>();
+        menu(102);menu(103);menu(102);
+        if(ngplusDialog)throw std::runtime_error("New Game+ cancel did not close the dialog");
+        if(playing)throw std::runtime_error("New Game+ cancel started a session");
+        if(state["chapters"].dump()!=chaptersBefore||state["slots"].dump()!=slotsBefore||
+           state["active"].get<bool>()!=activeBefore||state["hasCampaign"].get<bool>()!=campaignBefore)
+            throw std::runtime_error("New Game+ cancel changed the campaign state");
+        language="pt-BR";lang=locales.at("pt-BR");
+        ngplusDialog=true;
+        menu();menu();
+        if(!ngplusWarningShown||Str(tr("ngplusWarningBody"))!=ptBody||
+           Str(tr("ngplusCancel"))!="Cancelar"||Str(tr("ngplusConfirm"))!="Confirmar")
+            throw std::runtime_error("New Game+ pt-BR warning not rendered");
+        ngplusDialog=false;
+        menu();menu();
+        state=savedState;page=savedPage;language=savedLanguage;lang=savedLang;
+        lastPage.clear();notice.clear();error.clear();
+        std::cout<<"PASS hidden New Game+ flag, localized warning and cancel without changes\n";
     }
     void verifyPad(bool returning=false){
         SDL_VirtualJoystickDesc desc;
@@ -1162,6 +1276,7 @@ struct App {
             verifyPad();
             verifyControls();
             verifyChapterUi(true);
+            verifyNgplus();
             verifyCoverage();
             if(state.value("ptCount",0)>0){
                 Str previous=state.value("portuguese",false)?"pt-BR":state["english"].get<bool>()?"en":"ja";

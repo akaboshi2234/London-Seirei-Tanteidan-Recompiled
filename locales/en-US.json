@@ -190,5 +190,11 @@
   "migrationKeep": "Your saves, profile, settings and controls will be kept. Only the generated game files will be rebuilt from your original Japanese BIN or CHD.",
   "migrationReason": "Technical detail:",
   "migrationAction": "Choose my disc and rebuild",
-  "migrationCancel": "Quit"
+  "migrationCancel": "Quit",
+  "ngplusButton": "New Game+",
+  "ngplusWarningTitle": "Start New Game+?",
+  "ngplusWarningBody": "New Game+ restarts the original campaign from the Prologue (chapter 0) while keeping your player progress: levels, EXP, HP/SP, stats, skills, equipment, items and money. All unlocked chapters, their chapter-start snapshots and the replay autosave will be erased. Manual saves stay untouched and a backup copy is created first. Continue?",
+  "ngplusCancel": "Cancel",
+  "ngplusConfirm": "Confirm",
+  "ngplusStarted": "New Game+ started: campaign restarted from the Prologue with your progress."
 }

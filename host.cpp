@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <limits>
 #include <vector>
+#include <cstdlib>
 namespace fs=std::filesystem;
 using J=nlohmann::json;
 using S=std::string;
@@ -276,6 +277,117 @@ static void clearCampaignBackup(){
     std::error_code ec;
     auto slot=campaignSlot();
     fs::remove(slot.main(),ec);fs::remove(slot.previous(),ec);fs::remove(slot.dir/"profile.key",ec);
+}
+// ---------------------------------------------------------------------------
+// Hidden New Game+ (disabled for players by default).
+// The launcher only shows the option when the host reports it enabled. QA
+// enables it with LONDON_NGPLUS=1 or an ngplus-test.flag file in the profile;
+// a public release must not expose it until the QA task validates it.
+// ---------------------------------------------------------------------------
+static bool ngplusEnabled(){
+#ifdef LONDON_NGPLUS_ENABLED
+    return true;
+#else
+    if(const char* flag=std::getenv("LONDON_NGPLUS"))if(*flag && S(flag)!="0")return true;
+    std::error_code ec;
+    return fs::exists(root/"ngplus-test.flag",ec);
+#endif
+}
+// Persistent player progress lives in verified guest RAM regions:
+//  - four party records (0xC8 bytes each): level, EXP, HP/SP, stats, learned
+//    skills and equipment;
+//  - the class skill tables, so carried-over party members keep their
+//    techniques even before their class is loaded by the new game;
+//  - wallet, refund points and every item/equipment inventory array.
+static constexpr U kNgplusPartyRam=0xB5AC0;
+static constexpr size_t kNgplusPartySize=4*0xC8;
+static constexpr U kNgplusSkillsRam=0xB0310;
+static constexpr U kNgplusSkillsEnd=0xB46F8;
+static constexpr size_t kNgplusSkillsSize=kNgplusSkillsEnd-kNgplusSkillsRam;
+static constexpr U kNgplusDataRam=0xB83E8;
+static constexpr size_t kNgplusDataSize=0x168;
+struct NgplusSeed{
+    bool pending=false;
+    std::array<B,kNgplusPartySize> party{};
+    std::array<B,kNgplusSkillsSize> skills{};
+    std::array<B,kNgplusDataSize> data{};
+    void takeFrom(const B* ram){
+        memcpy(party.data(),ram+kNgplusPartyRam,kNgplusPartySize);
+        memcpy(skills.data(),ram+kNgplusSkillsRam,kNgplusSkillsSize);
+        memcpy(data.data(),ram+kNgplusDataRam,kNgplusDataSize);
+    }
+};
+static NgplusSeed ngplusSeed;
+static S ngplusStamp(){
+    auto now=std::chrono::system_clock::now();
+    auto t=std::chrono::system_clock::to_time_t(now);
+    std::tm tm{};
+#ifdef _WIN32
+    localtime_s(&tm,&t);
+#else
+    localtime_r(&t,&tm);
+#endif
+    char buf[32]{};std::strftime(buf,sizeof buf,"%Y%m%d-%H%M%S",&tm);
+    return buf;
+}
+static fs::path ngplusBackup(){
+    auto stamp=ngplusStamp();
+    auto dir=root/"ngplus-backup"/stamp;
+    std::error_code ec;
+    fs::create_directories(dir,ec);
+    require(!ec,"New Game+ backup directory");
+    auto copyTree=[&](const fs::path& src,const fs::path& dst){
+        if(!fs::exists(src,ec))return;
+        fs::create_directories(dst.parent_path(),ec);
+        fs::copy(src,dst,fs::copy_options::recursive|fs::copy_options::overwrite_existing,ec);
+        require(!ec,"New Game+ backup: "+utf(src));
+    };
+    copyTree(root/"chapters.json",dir/"chapters.json");
+    copyTree(root/"chapters",dir/"chapters");
+    copyTree(root/"replay-autosave",dir/"replay-autosave");
+    copyTree(root/"campaign",dir/"campaign");
+    copyTree(root/"autosave",dir/"autosave");
+    copyTree(root/"shared-slots.txt",dir/"shared-slots.txt");
+    for(size_t i=1;i<slots.size();++i){
+        auto slotDir=dir/"slots"/std::to_string(i);
+        fs::create_directories(slotDir,ec);
+        for(const auto& name:{"quick.lstr","previous.lstr","profile.key","preview.rgb"}){
+            auto src=slots[i].dir/name;
+            if(fs::exists(src,ec))fs::copy_file(src,slotDir/name,fs::copy_options::overwrite_existing,ec);
+            require(!ec,"New Game+ backup: "+utf(src));
+        }
+    }
+    writeFile(dir/"backup.json",J{{"schema","london-ngplus-backup-v1"},{"created",stamp},{"slots",int(slots.size())}}.dump(2));
+    return dir;
+}
+static void ngplusClearSelection(){
+    std::error_code ec;
+    unlockedChapters.clear();
+    fs::remove(root/"chapters.json",ec);
+    fs::remove_all(root/"chapters",ec);
+    fs::remove_all(root/"replay-autosave",ec);
+    fs::remove_all(root/"campaign",ec);
+}
+static void ngplusTakeSlot(const Slot& slot){
+    S data;
+    try{data=slot.verified(slot.main());}
+    catch(...){data=slot.verified(slot.previous());}
+    auto meta=J::parse(data.substr(magic.size(),data.size()-magic.size()-sizeof(Cpu)));
+    require(meta.at("size")==sizeof(Cpu)&&meta.at("abi")==abi&&!meta.at("boot").get<bool>(),"Incompatible snapshot");
+    auto ram=(const B*)data.data()+data.size()-sizeof(Cpu)+offsetof(Cpu,ram);
+    ngplusSeed.takeFrom(ram);
+}
+static const Slot* ngplusSourceSlot(){
+    if(slots.front().exists())return &slots.front();
+    const Slot* best=nullptr;
+    fs::file_time_type bestTime{};
+    for(size_t i=1;i<slots.size();++i){
+        if(!slots[i].exists())continue;
+        auto path=fs::exists(slots[i].main())?slots[i].main():slots[i].previous();
+        auto t=fs::last_write_time(path);
+        if(!best||t>bestTime){best=&slots[i];bestTime=t;}
+    }
+    return best;
 }
 static bool requested=false,portuguese=false;
 static bool englishAvailable(){
@@ -1039,6 +1151,16 @@ struct Game{
         if(replayChapter>=0&&slot.exists())return;
         save(slot);
     }
+    // New Game+ carries the player's progression into the freshly started
+    // campaign once the Prologue reaches its stable opening frame.
+    void applyNgplusSeed(){
+        if(!ngplusSeed.pending)return;
+        memcpy(cpu.ram+kNgplusPartyRam,ngplusSeed.party.data(),kNgplusPartySize);
+        memcpy(cpu.ram+kNgplusSkillsRam,ngplusSeed.skills.data(),kNgplusSkillsSize);
+        memcpy(cpu.ram+kNgplusDataRam,ngplusSeed.data.data(),kNgplusDataSize);
+        ngplusSeed.pending=false;
+        ptDirty=true;ptActiveSig=0;refreshView=true;
+    }
     void advanceProgress(unsigned events){
         const bool replaying=replayChapter>=0;
         int mode=modeValue();
@@ -1079,7 +1201,13 @@ struct Game{
         }
         if(stable&&pendingChapterStart>=0){
             int c=pendingChapterStart;pendingChapterStart=-1;
-            if(c==chapter)saveChapterStart(c);
+            if(c==chapter){
+                if(c==0&&ngplusSeed.pending){
+                    applyNgplusSeed();
+                    saveChapterStart(0);
+                    saveAutomatic();
+                }else saveChapterStart(c);
+            }
         }
         bool automatic=false;
         if(stable&&pendingArea){pendingArea=false;automatic=true;}
@@ -1656,7 +1784,7 @@ static S status(){
         {"packages",packages},{"warnings",warnings},{"directory",utf(root/"mods")},{"local",fs::exists(local)},
         {"ready",requested?available:ready()},{"progress",double(imported.load())/sectors},{"busy",importing.valid()},{"error",failure},{"slots",stamps},
         {"chapters",chapterList},{"replay",replayChapter},{"hasCampaign",hasCampaignBackup()},{"chapter",currentChapter},
-        {"active",bool(game)},{"music",musicStatus()},{"config",readJson(root/"launcher.json")},
+        {"active",bool(game)},{"ngplus",ngplusEnabled()},{"music",musicStatus()},{"config",readJson(root/"launcher.json")},
         {"runtimeLegacy",legacyRuntime},{"runtimeApi",runtimeApi}}.dump();
 }
 static void importImage(fs::path src){
@@ -1820,7 +1948,7 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             return rgb&&ready()&&campaignTexture(arg,(B*)rgb)?0:-1;
         if(op=="art")return rgb&&ready()&&launcherArt(arg=="title",rgb)?0:-1;
 #endif
-        if(importing.valid() && (op=="new"||op=="load"||op=="toggle"||op=="reload"))
+        if(importing.valid() && (op=="new"||op=="newGamePlus"||op=="load"||op=="toggle"||op=="reload"))
             throw std::runtime_error("Import in progress");
         if(op=="musicReload"){
             S failure;
@@ -1968,6 +2096,26 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             imported=0;
             importing=std::async(std::launch::async,importImage,arg=="local"?local:fs::u8path(arg));
         }else if(op=="stop"){game.reset();replayChapter=-1;}
+        else if(op=="newGamePlus"){
+            require(ngplusEnabled(),"New Game+ is not enabled");
+            ngplusSeed.pending=false;
+            // Capture the player's progression before touching any file.
+            if(game&&replayChapter>=0&&hasCampaignBackup()){
+                ngplusTakeSlot(campaignSlot());
+            }else if(game){
+                ngplusSeed.takeFrom(game->cpu.ram);
+            }else{
+                auto source=ngplusSourceSlot();
+                require(source!=nullptr,"No campaign save for New Game+");
+                ngplusTakeSlot(*source);
+            }
+            ngplusBackup();
+            ngplusClearSelection();
+            replayChapter=-1;
+            game=std::make_unique<Game>(requested);
+            game->fresh=true;
+            ngplusSeed.pending=true;
+        }
         else if(op=="new"){
             replayChapter=-1;
             clearCampaignBackup();

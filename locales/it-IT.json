@@ -117,5 +117,11 @@
   "replayPrologue": "Replay del prologo",
   "replayChapter": "Replay del capitolo %d",
   "resumeCampaign": "Riprendi campagna principale",
-  "campaignNote": "La campagna principale resta negli slot di salvataggio automatico e manuale."
+  "campaignNote": "La campagna principale resta negli slot di salvataggio automatico e manuale.",
+  "ngplusButton": "Nuova Partita+",
+  "ngplusWarningTitle": "Avviare Nuova Partita+?",
+  "ngplusWarningBody": "Nuova Partita+ ricomincia la campagna originale dal Prologo (capitolo 0) mantenendo i progressi del giocatore: livelli, EXP, HP/SP, attributi, abilità, equipaggiamento, oggetti e denaro. I capitoli sbloccati, i relativi snapshot di inizio capitolo e l'autosalvataggio di replay verranno cancellati. I salvataggi manuali restano intatti e prima viene creata una copia di backup. Continuare?",
+  "ngplusCancel": "Annulla",
+  "ngplusConfirm": "Conferma",
+  "ngplusStarted": "Nuova Partita+ avviata: campagna ricominciata dal Prologo con i tuoi progressi."
 }

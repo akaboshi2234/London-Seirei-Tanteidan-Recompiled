@@ -190,5 +190,11 @@
   "migrationKeep": "Seus saves, perfil, configurações e controles serão mantidos. Apenas os arquivos gerados do jogo serão recriados a partir do seu BIN ou CHD japonês original.",
   "migrationReason": "Detalhe técnico:",
   "migrationAction": "Escolher meu disco e recriar",
-  "migrationCancel": "Sair"
+  "migrationCancel": "Sair",
+  "ngplusButton": "Novo Jogo+",
+  "ngplusWarningTitle": "Iniciar o Novo Jogo+?",
+  "ngplusWarningBody": "O Novo Jogo+ recomeça a campanha original do Prólogo (capítulo 0) mantendo a progressão do jogador: níveis, EXP, HP/SP, atributos, habilidades, equipamentos, itens e dinheiro. A seleção de capítulos desbloqueados, todos os snapshots de capítulo e o autosave de replay serão apagados. Os saves manuais ficam intactos e uma cópia de backup é criada antes. Deseja continuar?",
+  "ngplusCancel": "Cancelar",
+  "ngplusConfirm": "Confirmar",
+  "ngplusStarted": "Novo Jogo+ iniciado: campanha recomeçada do Prólogo com a sua progressão."
 }

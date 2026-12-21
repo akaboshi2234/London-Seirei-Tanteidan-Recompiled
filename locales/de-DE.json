@@ -117,5 +117,11 @@
   "replayPrologue": "Prolog wird wiedergegeben",
   "replayChapter": "Kapitel %d wird wiedergegeben",
   "resumeCampaign": "Hauptkampagne fortsetzen",
-  "campaignNote": "Deine Hauptkampagne bleibt in den automatischen und manuellen Speicherplätzen."
+  "campaignNote": "Deine Hauptkampagne bleibt in den automatischen und manuellen Speicherplätzen.",
+  "ngplusButton": "Neues Spiel+",
+  "ngplusWarningTitle": "Neues Spiel+ starten?",
+  "ngplusWarningBody": "Neues Spiel+ beginnt die ursprüngliche Kampagne erneut im Prolog (Kapitel 0) und behält den Spielfortschritt: Stufen, EXP, LP/SP, Attribute, Fähigkeiten, Ausrüstung, Gegenstände und Geld. Freigeschaltete Kapitel, ihre Kapitelstart-Snapshots und der Replay-Autosave werden gelöscht. Manuelle Spielstände bleiben unberührt; vorher wird eine Sicherungskopie erstellt. Fortfahren?",
+  "ngplusCancel": "Abbrechen",
+  "ngplusConfirm": "Bestätigen",
+  "ngplusStarted": "Neues Spiel+ gestartet: Kampagne im Prolog mit deinem Fortschritt neu begonnen."
 }

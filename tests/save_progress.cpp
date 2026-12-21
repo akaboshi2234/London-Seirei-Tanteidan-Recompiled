@@ -131,5 +131,105 @@ int main(){
     require(call("replay","20")<0,"chapter index 20 must be rejected");
     require(call("replay","-1")<0,"negative chapter index must be rejected");
     std::cout<<"PASS Prologue index 0 and last chapter 19 snapshot, unlock and replay\n";
+
+    // ------------------------------------------------------------------
+    // Hidden New Game+: disabled by default, resets the chapter selector and
+    // carries the player's progression into a fresh Prologue start.
+    // ------------------------------------------------------------------
+    unsetenv("LONDON_NGPLUS");
+    std::error_code ngEc;
+    fs::remove(root/"ngplus-test.flag",ngEc);
+    auto parseStatus=[&](){require(call("poll")==0,"status");return J::parse(out);};
+    require(parseStatus().value("ngplus",true)==false,"New Game+ must be hidden by default");
+    unlockedChapters.insert(0);unlockedChapters.insert(19);saveChapters();
+    const S chaptersJson=readFile(root/"chapters.json");
+    const S chapter19Before=readFile(fileOf(chapterSlot(19)));
+    const S manualBefore=readFile(fileOf(slots[1]));
+    fs::create_directories(root/"replay-autosave",ngEc);
+    writeFile(root/"replay-autosave"/"quick.lstr","replay-autosave");
+    require(call("newGamePlus")<0,"hidden New Game+ must be refused");
+    require(out[0]!=0,"hidden New Game+ refusal message");
+    require(readFile(root/"chapters.json")==chaptersJson&&chapterSlot(19).exists()&&
+            readFile(fileOf(chapterSlot(19)))==chapter19Before,"refused New Game+ changed chapters");
+    require(fs::exists(root/"replay-autosave"/"quick.lstr"),"refused New Game+ removed replay autosave");
+    require(game&&game->fresh==false,"refused New Game+ changed the active game");
+    std::cout<<"PASS hidden New Game+ refused without changes\n";
+
+    // Synthetic endgame campaign: levels, EXP, HP/SP, stats, skills, a joined
+    // second party member, class skill table, wallet, points, every inventory
+    // category and an endgame chapter counter.
+    setenv("LONDON_NGPLUS","1",1);
+    require(parseStatus().value("ngplus",false)==true,"New Game+ test flag");
+    auto& src=game->cpu;
+    auto setH=[&](U addr,unsigned value){unsigned short n=value;memcpy(src.at(addr,2),&n,2);};
+    setH(0xB5AC0+0x1c,37);setH(0xB5AC0+0x1e,321);setH(0xB5AC0+0x20,300);
+    setH(0xB5AC0+0x22,99);setH(0xB5AC0+0x24,88);setH(0xB5AC0+0x26,12345);
+    setH(0xB5AC0+0x28,77);setH(0xB5AC0+0xb8,8);
+    for(int i=0;i<8;i++)setH(0xB5AC0+0x80+2*i,30+i);
+    const U second=0xB5AC0+0xC8;
+    setH(second+0x14,1);setH(second+0x1c,12);setH(second+0x1e,110);setH(second+0x20,105);
+    setH(second+0x22,30);setH(second+0x24,25);setH(second+0x26,678);
+    setH(second+0xb8,2);setH(second+0x80,31);setH(second+0x82,32);
+    memcpy(src.at(0xB2068,8),"NGSKILL1",8);
+    put(src.at(0xB83E8),123456);
+    setH(0xB83F0,777);
+    src.at(0xB83F4,2)[0]=10;src.at(0xB8424,2)[0]=20;src.at(0xB8448,2)[0]=30;
+    src.at(0xB8458,2)[0]=40;src.at(0xB850C,2)[0]=50;
+    setH(0xaa840,19); // endgame chapter in the source; must not carry over
+    const std::array<B,kNgplusPartySize> expectParty=[&](){std::array<B,kNgplusPartySize> a{};memcpy(a.data(),src.ram+kNgplusPartyRam,a.size());return a;}();
+    const std::array<B,kNgplusSkillsSize> expectSkills=[&](){std::array<B,kNgplusSkillsSize> a{};memcpy(a.data(),src.ram+kNgplusSkillsRam,a.size());return a;}();
+    const std::array<B,kNgplusDataSize> expectData=[&](){std::array<B,kNgplusDataSize> a{};memcpy(a.data(),src.ram+kNgplusDataRam,a.size());return a;}();
+    const size_t backupsBefore=fs::exists(root/"ngplus-backup")?
+        size_t(std::distance(fs::directory_iterator(root/"ngplus-backup"),fs::directory_iterator())):0;
+    require(call("newGamePlus")==0,"New Game+ start");
+    require(game&&game->fresh&&replayChapter==-1,"New Game+ starts a fresh campaign");
+    require(unlockedChapters.empty(),"New Game+ clears unlocked chapters in memory");
+    require(!fs::exists(root/"chapters.json"),"New Game+ removes chapters.json");
+    require(!fs::exists(root/"chapters"),"New Game+ removes chapter snapshots");
+    require(!fs::exists(root/"replay-autosave"),"New Game+ removes replay autosave");
+    require(!fs::exists(root/"campaign"),"New Game+ removes replay campaign backup");
+    require(readFile(fileOf(slots[1]))==manualBefore,"New Game+ keeps manual saves intact");
+    const size_t backupsAfter=size_t(std::distance(fs::directory_iterator(root/"ngplus-backup"),fs::directory_iterator()));
+    require(backupsAfter>backupsBefore,"New Game+ created a backup");
+    fs::path backupDir;
+    for(auto& entry:fs::directory_iterator(root/"ngplus-backup"))
+        if(backupDir.empty()||entry.path().filename().string()>backupDir.filename().string())backupDir=entry.path();
+    require(fs::exists(backupDir/"chapters.json")&&readFile(backupDir/"chapters.json")==chaptersJson,"backup keeps chapters.json");
+    require(fs::exists(backupDir/"chapters"/"19"/"quick.lstr")&&
+            readFile(backupDir/"chapters"/"19"/"quick.lstr")==chapter19Before,"backup keeps chapter snapshots");
+    require(fs::exists(backupDir/"replay-autosave"/"quick.lstr"),"backup keeps replay autosave");
+    require(fs::exists(backupDir/"slots"/"1"/"quick.lstr")&&readFile(backupDir/"slots"/"1"/"quick.lstr")==manualBefore,
+        "backup keeps manual saves");
+    require(fs::exists(backupDir/"backup.json"),"backup manifest");
+    std::cout<<"PASS New Game+ backup, chapter selector reset and manual saves intact\n";
+
+    // Fresh Prologue start: the host applies the carried progression on the
+    // first stable chapter-0 frame, snapshots the Prologue and makes the
+    // automatic save consistent with the new campaign.
+    auto& fresh=game->cpu;
+    put(fresh.at(0xaa840),0);put(fresh.at(0xaa85c),1);fresh.ram[0xaa60b]=0;fresh.ram[0xab2f8]=0;
+    fresh.ram[0xba71a]=0;fresh.ram[0xba71b]=0;
+    frame();frame();
+    require(fresh.ram[0xaa840]==0,"New Game+ story restarts at the Prologue");
+    require(chapterSlot(0).exists(),"New Game+ Prologue start snapshot");
+    require(!unlockedChapters.contains(0)&&unlockedChapters.empty(),"New Game+ chapter selector stays reset");
+    require(!memcmp(fresh.ram+kNgplusPartyRam,expectParty.data(),kNgplusPartySize),"New Game+ preserves party records");
+    require(!memcmp(fresh.ram+kNgplusSkillsRam,expectSkills.data(),kNgplusSkillsSize),"New Game+ preserves class skill tables");
+    require(!memcmp(fresh.ram+kNgplusDataRam,expectData.data(),kNgplusDataSize),"New Game+ preserves wallet and inventory");
+    require(word(fresh.ram+0xB83E8)==123456,"New Game+ money");
+    auto half=[&](U addr){unsigned short n=0;memcpy(&n,fresh.at(addr,2),2);return unsigned(n);};
+    require(half(0xB5AC0+0x26)==12345&&half(0xB5AC0+0x1c)==37&&half(second+0x14)==1&&half(second+0x1c)==12,
+        "New Game+ EXP, level and second party member");
+    require(slots.front().exists(),"New Game+ consistent autosave");
+    {
+        auto check=std::make_unique<Game>(game->english);
+        check->load(slots.front());
+        require(!memcmp(check->cpu.ram+kNgplusPartyRam,expectParty.data(),kNgplusPartySize)&&
+                word(check->cpu.ram+0xB83E8)==123456,"New Game+ autosave holds the carried progression");
+    }
+    put(fresh.at(0xB83E8),1);
+    frame();
+    require(word(fresh.ram+0xB83E8)==1,"New Game+ transfers progression only once");
+    std::cout<<"PASS New Game+ preserves progression on a fresh Prologue and autosaves it\n";
     return 0;
 }
