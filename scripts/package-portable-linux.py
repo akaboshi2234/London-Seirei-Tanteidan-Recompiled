@@ -26,7 +26,7 @@ portable = build / "portable"
 exe = portable / "LondonRecompiled"
 if not exe.is_file():
     raise SystemExit(f"Missing {exe}. Build with -DLONDON_PORTABLE=ON first.")
-out_dir = build / "London-Recompiled-v0.4.1-Linux-x64"
+out_dir = build / "London-Recompiled-v0.4.2-Linux-x64"
 out_tar = out_dir.parent / (out_dir.name + ".tar.gz")
 if out_dir.exists():
     shutil.rmtree(out_dir)

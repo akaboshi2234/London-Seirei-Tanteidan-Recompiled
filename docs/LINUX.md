@@ -29,7 +29,23 @@ file dialog, patcher download and compiler invocation have platform layers.
   precedence over the system compiler.
 - Internet access to download the Cabal Translations 1.2.2 patch with `curl`
   or `wget`, or put `english.xdelta` beside `LondonRecompiled` for offline use.
-- About 2 GB of free space for the prepared disc images and compiled modules.
+- About 1 GB of free space for the first setup: the prepared runtime and music take about 488 MB, and peak disk use during setup is about 541 MB.
+
+### Disk space
+
+Measured on a clean Linux setup:
+
+- **Download:** about 4.2 MB (the package includes the full launcher source).
+- **Installed after setup:** about 488 MB in `recompdata` — extracted disc image
+  (227 MB), generated code and data (241 MB), compiled modules (15 MB) and musical
+  library (4.4 MB). Profile and saves are under 1 MB; the extracted launcher folder
+  adds about 14 MB.
+- **Temporary peak during the first setup:** about 541 MB in total on disk. The
+  `setup-*` working folder grows to about 483 MB and is renamed to `runtime-v3` when
+  setup succeeds (it is not a second copy); the compiler adds about 58 MB of
+  temporary files and the English patch download about 38 MB. Allow about 1 GB free
+  for the first run.
+- Your original BIN (261 MB) or CHD (about 126 MB) stays in its own folder.
 
 ### Build and package
 
@@ -57,8 +73,8 @@ cmake --build build-portable
 python3 scripts/package-portable-linux.py --build build-portable
 ```
 
-The packaging script stages `build-portable/London-Recompiled-v0.4.1-Linux-x64/`
-and `build-portable/London-Recompiled-v0.4.1-Linux-x64.tar.gz`. To bundle a Linux
+The packaging script stages `build-portable/London-Recompiled-v0.4.2-Linux-x64/`
+and `build-portable/London-Recompiled-v0.4.2-Linux-x64.tar.gz`. To bundle a Linux
 Zig directory in the package, add `--zig /path/to/zig-linux-x64`.
 
 The package contains the launcher, UI locales, translations metadata, runtime
@@ -68,8 +84,8 @@ C++ sources, licences and the complete launcher development source tree
 cloning the repository:
 
 ```sh
-tar -xzf London-Recompiled-v0.4.1-Linux-x64.tar.gz
-cd London-Recompiled-v0.4.1-Linux-x64
+tar -xzf London-Recompiled-v0.4.2-Linux-x64.tar.gz
+cd London-Recompiled-v0.4.2-Linux-x64
 scripts/build-launcher-linux.sh --build /tmp/london-build
 ```
 
@@ -204,9 +220,9 @@ layout work on both platforms.
 ### Headless checks
 
 ```sh
-scripts/test-portable.sh build-portable/London-Recompiled-v0.4.1-Linux-x64 \
+scripts/test-portable.sh build-portable/London-Recompiled-v0.4.2-Linux-x64 \
   "/path/Japan.bin" /tmp/london-portable-test
-scripts/test-portable.sh build-portable/London-Recompiled-v0.4.1-Linux-x64 \
+scripts/test-portable.sh build-portable/London-Recompiled-v0.4.2-Linux-x64 \
   "/path/Japan.chd"
 ```
 
