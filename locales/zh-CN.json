@@ -95,6 +95,7 @@
   "adaptive": "自适应",
   "aspectHint": "支持的地图可显示更宽的场景。其他场景保持 4:3。",
   "ptDemoHint": "翻译正在进行中。部分菜单、物品和图片仍为英语。",
+  "aiTranslationNotice": "巴西葡萄牙语翻译由人工智能（AI）生成。",
   "ptCoverageTitle": "游戏文本翻译进度",
   "ptCoverageCount": "已翻译 %d / %d 条文本",
   "ptCoverageHint": "统计游戏中的唯一文本；冲突条目不计为已翻译。",

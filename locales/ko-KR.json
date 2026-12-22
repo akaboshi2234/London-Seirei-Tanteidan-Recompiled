@@ -95,6 +95,7 @@
   "adaptive": "자동",
   "aspectHint": "지원하는 맵은 더 넓게 보입니다. 다른 장면은 4:3을 유지합니다.",
   "ptDemoHint": "번역이 진행 중입니다. 일부 메뉴, 아이템, 이미지는 아직 영어입니다.",
+  "aiTranslationNotice": "브라질 포르투갈어 번역은 인공지능(AI)으로 만들어졌습니다.",
   "ptCoverageTitle": "게임 텍스트 번역률",
   "ptCoverageCount": "%d / %d개 텍스트 번역됨",
   "ptCoverageHint": "게임의 고유 텍스트를 집계합니다. 충돌 항목은 번역된 것으로 세지 않습니다.",

@@ -95,6 +95,7 @@
   "adaptive": "自動",
   "aspectHint": "対応マップでは横の表示範囲が広がります。その他の場面は4:3です。",
   "ptDemoHint": "翻訳は進行中です。一部のメニュー、アイテム、画像はまだ英語です。",
+  "aiTranslationNotice": "ブラジルポルトガル語への翻訳は人工知能（AI）により作成されました。",
   "ptCoverageTitle": "ゲームテキストの翻訳状況",
   "ptCoverageCount": "%d / %d 件のテキストを翻訳済み",
   "ptCoverageHint": "ゲーム内の一意なテキストを集計しています。競合項目は翻訳済みに含まれません。",

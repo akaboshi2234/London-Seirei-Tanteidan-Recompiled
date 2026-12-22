@@ -95,6 +95,7 @@
   "adaptive": "Adaptativa",
   "aspectHint": "Mapas compatíveis mostram mais cenário. Outras cenas mantêm 4:3.",
   "ptDemoHint": "A tradução está em andamento. Parte dos menus, itens e imagens ainda aparece em inglês.",
+  "aiTranslationNotice": "A tradução para português do Brasil foi feita por inteligência artificial (IA).",
   "ptCoverageTitle": "Cobertura do texto do jogo",
   "ptCoverageCount": "%d de %d textos traduzidos",
   "ptCoverageHint": "Contagem sobre textos únicos do jogo; conflitos não contam como traduzidos.",

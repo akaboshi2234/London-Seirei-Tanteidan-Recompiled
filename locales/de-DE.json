@@ -95,6 +95,7 @@
   "adaptive": "Automatisch",
   "aspectHint": "Mehr Umgebung auf unterstützten Karten. Sonst 4:3.",
   "ptDemoHint": "Übersetzung in Arbeit. Einige Menüs, Gegenstände und Bilder sind noch auf Englisch.",
+  "aiTranslationNotice": "Die Übersetzung ins brasilianische Portugiesisch wurde mit künstlicher Intelligenz (KI) erstellt.",
   "ptCoverageTitle": "Textabdeckung des Spiels",
   "ptCoverageCount": "%d von %d Textstrings übersetzt",
   "ptCoverageHint": "Gezählt werden eindeutige Textstrings des Spiels; Konflikte gelten nicht als übersetzt.",

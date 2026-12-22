@@ -122,6 +122,7 @@ struct App {
     std::map<Str,json> locales;
     PtCoverage coverage;
     Str error, notice, page="home", language, localeId="en-US";
+    bool aiNoticeShown=false;
     int slot=0, capture=-1;
     bool playing=false, running=true, hasPreview=false;
     // Memory card mode: the game writes to a raw 128 KiB card image in
@@ -859,6 +860,7 @@ struct App {
             if(back){capture=-1;detectedInput.clear();goHome=true;}
             else {SameLine();TextColored(gold,"%s",tr(page));}
         }
+        aiNoticeShown=false;
         if(page=="home"){
             if(state.value("portuguese",false)){
                 Str label=ptCoverageLabel();
@@ -924,6 +926,10 @@ struct App {
                 if(RadioButton(label.c_str(),pt))command("edition","pt-BR");
                 if(state.value("portuguese",false)){
                     TextWrapped("%s",tr("ptDemoHint"));
+                    PushStyleColor(ImGuiCol_Text,gold);
+                    TextWrapped("%s",tr("aiTranslationNotice"));
+                    PopStyleColor();
+                    aiNoticeShown=true;
                     if(coverage.valid){
                         TextColored(gold,"%s",tr("ptCoverageTitle"));
                         char line[256];
@@ -1025,6 +1031,11 @@ struct App {
             shortcut("F9 / F10","loadKeys");
             shortcut("F11","full");
             Separator();
+            if(localeId=="pt-BR" || state.value("portuguese",false)){
+                PushStyleColor(ImGuiCol_Text,gold);
+                TextWrapped("%s",tr("aiTranslationNotice"));
+                PopStyleColor();
+            }
         }
         EndChild();End();Render();
         if(goHome){page="home";goHome=false;detectedInput.clear();capture=-1;}
@@ -1385,13 +1396,16 @@ struct App {
         if(ptCoverageLabel()!="Português (Brasil) — 75%")
             throw std::runtime_error("Coverage label");
         coverage=saved;
-        for(auto& [id,item]:locales)for(auto key:{"ptDemoHint","ptCoverageTitle",
+        for(auto& [id,item]:locales)for(auto key:{"ptDemoHint","aiTranslationNotice","ptCoverageTitle",
             "ptCoverageCount","ptCoverageHint","ptCoverageGroupDialogues",
             "ptCoverageGroupMenus","ptCoverageGroupItems","ptCoverageGroupScenes",
             "ptCoverageScenesNote"}){
             if(!item.contains(key) || !item[key].is_string() || item[key].get_ref<const Str&>().empty())
                 throw std::runtime_error("Missing locale key "+Str(key)+" in "+id);
         }
+        if(locales.at("pt-BR")["aiTranslationNotice"]!=
+           "A tradução para português do Brasil foi feita por inteligência artificial (IA).")
+            throw std::runtime_error("pt-BR AI translation notice text");
         if(state.value("ptCount",0)>0){
             if(!coverage.valid)throw std::runtime_error("Missing pt-BR coverage data in package");
             std::cout<<"PASS pt-BR coverage "<<coverage.textTranslated<<"/"<<coverage.textIds
@@ -1462,7 +1476,9 @@ struct App {
                     SDL_SaveBMP(surface,name);
                     SDL_DestroySurface(surface);
                 };
-                page="language";menu();snapshot("generated/ui-language-pt-BR.bmp");
+                page="language";menu();
+                if(!aiNoticeShown)throw std::runtime_error("Missing pt-BR AI translation notice");
+                snapshot("generated/ui-language-pt-BR.bmp");
                 page="home";menu();snapshot("generated/ui-home-pt-BR.bmp");
                 if(!command("edition","ja")||state.value("portuguese",false)||!command("edition",previous))
                     throw std::runtime_error("Language restore");

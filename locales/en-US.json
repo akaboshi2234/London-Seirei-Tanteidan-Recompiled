@@ -95,6 +95,7 @@
   "adaptive": "Adaptive",
   "aspectHint": "Compatible maps show more scenery. Other scenes stay in 4:3.",
   "ptDemoHint": "Translation in progress. Some menus, items and images are still in English.",
+  "aiTranslationNotice": "The Brazilian Portuguese translation was made with artificial intelligence (AI).",
   "ptCoverageTitle": "Game text coverage",
   "ptCoverageCount": "%d of %d text strings translated",
   "ptCoverageHint": "Counts unique game text strings; conflicting entries do not count as translated.",
