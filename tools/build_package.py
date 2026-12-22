@@ -65,8 +65,178 @@ def load_records():
 def load_translations():
     out = {}
     for path in sorted(glob.glob(os.path.join(WORK, "translations", "*.json"))):
+        if os.path.basename(path) == "batch_002.json":
+            continue  # extra dialogue batch is loaded separately
         out.update(json.load(open(path, encoding="utf-8")))
     return out
+
+
+def load_extra_records():
+    path = os.path.join(WORK, "dialogue_extra.jsonl")
+    if not os.path.exists(path):
+        return []
+    return [json.loads(line) for line in open(path, encoding="utf-8") if line.strip()]
+
+
+def load_extra_translations():
+    path = os.path.join(WORK, "translations", "batch_002.json")
+    if not os.path.exists(path):
+        return {}
+    return json.load(open(path, encoding="utf-8"))
+
+
+def load_indexed_variants():
+    path = os.path.join(WORK, "dialogue_variants.jsonl")
+    if not os.path.exists(path):
+        return []
+    return [json.loads(line) for line in open(path, encoding="utf-8") if line.strip()]
+
+
+def append_indexed_variants(entries, lines, widths):
+    """Emit static entries for extra English block variants of indexed ids.
+
+    work/dialogue_variants.jsonl lists, for ids already covered by
+    dialogue.jsonl / script_ui.jsonl, the different English block bytes found
+    at other disc locations of the same JP payload. Reuse the record's primary
+    pt-BR text so the same JP line reads the same everywhere. When the variant
+    bytes are already handled by another entry (the fan patch reuses one
+    English block for two different JP lines), keep that existing text: the
+    runtime already replaces the block and cannot tell the locations apart.
+    """
+    recs = load_indexed_variants()
+    if not recs:
+        return
+    blocks = {}
+    primary = {}
+    for e in entries:
+        if "en_raw_hex" in e:
+            blocks.setdefault((e["block_size"], e["en_raw_hex"]), e.get("ptbr", ""))
+            primary.setdefault(e["id"], e)
+    stats = {"ok": 0, "dupes": 0, "other_text": 0, "missing": 0, "overflow": 0, "width": 0, "encode": 0}
+    for r in recs:
+        rid = r["id"]
+        pe = primary.get(rid)
+        if pe is None or not isinstance(pe.get("ptbr"), str):
+            stats["missing"] += 1
+            print("VARIANT NO PRIMARY", rid[:8])
+            continue
+        text = pe["ptbr"]
+        enc, why = encode(text.replace("{name}", "\x0f"))
+        if enc is None:
+            stats["encode"] += 1
+            print("VARIANT ENCODE FAIL", rid[:8], why, repr(text[:50]))
+            continue
+        block_size = r["block_size"]
+        if block_size != pe["block_size"] or len(enc) + 1 > block_size:
+            stats["overflow"] += 1
+            print("VARIANT OVERFLOW", rid[:8], "len=%d block=%d" % (len(enc), block_size), repr(text[:60]))
+            continue
+        if text_width(text, widths) > MAX_LINE_PX:
+            stats["width"] += 1
+            print("VARIANT WIDTH", rid[:8], text_width(text, widths), repr(text[:60]))
+            continue
+        for v in r.get("en_variants", []):
+            vh = bytes.fromhex(v["en_raw"]).rstrip(b"\0").hex()
+            if not vh:
+                continue
+            key = (block_size, vh)
+            old = blocks.get(key)
+            if old is not None:
+                if old == text:
+                    stats["dupes"] += 1
+                else:
+                    stats["other_text"] += 1
+                continue
+            blocks[key] = text
+            entries.append({"id": rid, "en_raw_hex": vh, "ptbr": text, "block_size": block_size})
+            stats["ok"] += 1
+    print("indexed variant entries:", stats)
+
+
+def normalize_extra(text):
+    # batch_002 is already line-normalised by the batch validator; keep
+    # intentional leading spaces (signature/checklist indents shared with the
+    # page entries) instead of stripping every line like normalize().
+    repl = {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
+            "\u2014": "-", "\u2013": "-", "\u2026": "...", "\u3000": " "}
+    for a, b in repl.items():
+        text = text.replace(a, b)
+    return text.replace("\r\n", "\n").replace("\r", "\n").strip()
+
+
+def append_extra_dialogue(entries, lines, widths):
+    """Emit the A2 mode 0/1 records skipped by extract_dialogue.py.
+
+    work/dialogue_extra.jsonl + work/translations/batch_002.json are a separate
+    batch so the main dialogue batch indices stay untouched. Each runtime
+    variant of every extra record becomes a static entry matching the exact
+    English block bytes; records sharing an English block with an existing entry
+    must use the same pt-BR text (conflict -> error).
+    """
+    recs = load_extra_records()
+    if not recs:
+        return
+    trans = load_extra_translations()
+    missing = [r["id"] for r in recs if r["id"] not in trans]
+    if missing:
+        raise ValueError("Extra dialogue translations missing (%d): %s"
+                         % (len(missing), missing[0][:8]))
+    blocks = {}
+    for e in entries:
+        if "en_raw_hex" in e:
+            blocks[(e["block_size"], e["en_raw_hex"])] = e.get("ptbr", "")
+    stats = {"ok": 0, "dupes": 0, "overflow": 0, "width": 0, "encode": 0, "empty_en": 0}
+    seen_lines = set()
+    for r in recs:
+        rid = r["id"]
+        raw = trans.get(rid)
+        if not isinstance(raw, str):
+            continue
+        pt = normalize_extra(raw)
+        if not pt:
+            continue
+        if rid not in seen_lines:
+            lines[rid] = pt
+            seen_lines.add(rid)
+        text = pt.replace("{name}", "\x0f")
+        en_full = bytes.fromhex(r["en_raw"])
+        block_size = len(bytes.fromhex(r["jp_raw"]))
+        enc, why = encode(text)
+        if enc is None:
+            stats["encode"] += 1
+            print("EXTRA ENCODE FAIL", rid[:8], why, repr(pt[:50]))
+            continue
+        if len(enc) + 1 > block_size:
+            stats["overflow"] += 1
+            print("EXTRA OVERFLOW", rid[:8], "len=%d block=%d" % (len(enc), block_size), repr(pt[:60]))
+            continue
+        if text_width(text, widths) > MAX_LINE_PX:
+            stats["width"] += 1
+            print("EXTRA WIDTH", rid[:8], text_width(text, widths), repr(pt[:60]))
+            continue
+        variants = [v.get("en_raw", "") for v in r.get("en_variants", [])]
+        if r.get("en_raw") and r["en_raw"] not in variants:
+            variants.insert(0, r["en_raw"])
+        if not any(bytes.fromhex(vh).rstrip(b"\0") for vh in variants):
+            stats["empty_en"] += 1
+            continue
+        for vh in variants:
+            en = bytes.fromhex(vh).rstrip(b"\0")
+            if not en or b"\0" in en:
+                continue
+            key = (block_size, en.hex())
+            old = blocks.get(key)
+            if old is not None:
+                if old != text:
+                    raise ValueError("Conflicting extra English block: %s (existing %r vs %r)"
+                                     % (rid[:8], old[:40], text[:40]))
+                stats["dupes"] += 1
+                continue
+            blocks[key] = text
+            entries.append({"id": rid, "en_raw_hex": en.hex(), "ptbr": text,
+                            "block_size": block_size})
+            stats["ok"] += 1
+    print("extra package entries:", stats)
 
 
 def normalize(text):
@@ -483,6 +653,8 @@ def main():
         pages_doc, page_static, page_lines = build_pages.build(widths)
     entries.extend(page_static)
     lines.update(page_lines)
+    append_extra_dialogue(entries, lines, widths)
+    append_indexed_variants(entries, lines, widths)
 
     os.makedirs(os.path.join(OUT, "codec"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "chapters"), exist_ok=True)

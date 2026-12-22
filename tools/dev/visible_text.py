@@ -382,6 +382,9 @@ def main():
     packages = {k:package(p) for k,p in [('work',args.work),('repo',ROOT),('play',play)]}
     indexed = {f.stem:{json.loads(line)['id'] for line in f.read_text().splitlines()}
                for f in (args.work/'work/dialogue.jsonl',args.work/'work/script_ui.jsonl')}
+    extra_index = args.work/'work/dialogue_extra.jsonl'
+    if extra_index.exists():
+        indexed[extra_index.stem] = {json.loads(line)['id'] for line in extra_index.read_text().splitlines() if line.strip()}
     jp = load(play/'generated/disc.json')['files']
     en = load(play/'generated/english/disc.json')['files']
     db = Series()
