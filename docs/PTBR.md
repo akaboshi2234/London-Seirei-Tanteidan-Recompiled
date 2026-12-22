@@ -102,6 +102,19 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
   the English S/00 script in disposable RAM, including choices and player names,
   and stages every static package entry to confirm real in-place replacement
   (807/807, zero padding + 00 0A trailer preserved).
+- M/ page archives (`M/NP.` newspaper, `M/SS.` cases, `M/FG.` items, `M/MW.` notices,
+  `M/KL.` dossiers, `M/SW.` destinations): 131 records (176 occurrences) are translated in
+  `tools/pages.pt-BR.json` and built as the `pages` variant (schema `london-ptbr-page-v1`)
+  by `tools/build_pages.py`, referenced from `manifest.json`. Each record mirrors the
+  English patch line separators (`\r\n` after the first line then `\n` for newspaper/case/
+  dossier bodies; `\r\x07` between item name/value/id and stats; `\n` for notices).
+  At runtime `ptOverlayPageRead()` replaces all sectors of English disc reads of these files
+  with the rebuilt archive, and the page work buffer is registered as an accent range while
+  page text is present so the parser/renderer handles accent codes as glyphs. `--verify`
+  also validates the six archives (131/131 records); `testScriptUI` still passes 807/807.
+  In-game 320x240 captures checked newspaper, items, cases, destinations and dossiers
+  (accents, no clipping); notice window text is covered by the same work-buffer range and
+  window dump.
 - Build `tools/dev/probe_ui.cpp` like the script test. Use SDL dummy drivers and
   `LONDON_TEST_ROOT` pointing to a private test directory. For a disposable field
   save in `probe-slot`, run `PROBE_LOAD=1 ./probe_ui 240 30 stats '5:4:10,25:4:8000,45:4:20,130:4:20'`.

@@ -312,6 +312,30 @@ struct PtStaticEntry {
     S pt;                 // encoded + compressed bytes (may contain 0x81..0xFF tokens)
     int blockSize=0;
 };
+// Rebuilt M/ page archive (newspaper/cases/items/notices/dossiers/destinations):
+// full file bytes overlaid on the English disc reads of that file.
+struct PtPageFile {
+    S name;
+    std::vector<B> data;
+    U lba=0;
+    bool resolved=false, ok=false;
+};
+// One rebuilt M/ record body (accent codes + CRLF lines). Page readers copy
+// record text into their own work/window buffers; these bodies validate those
+// RAM copies when the renderer reports accent bytes outside a known range.
+struct PtPageText {
+    S id;
+    std::vector<B> raw;
+};
+// Lines of every rebuilt page record, indexed by their first 4 bytes, used to
+// keep the page work-buffer accent range alive only while page text is there.
+struct PtPageRegion {
+    bool active=false, seen=false;
+    size_t addr=0, size=0;
+    U gp=0;
+    int grace=0;
+};
+static PtPageRegion ptPageRegion;
 struct PtDynamicEntry {
     S id, enTemplate, ptbrTemplate, fallbackPt;
     std::vector<B> rawTemplate;
@@ -340,9 +364,14 @@ struct PtPackage {
     std::vector<PtStaticEntry> staticEntries;
     std::vector<PtDynamicEntry> dynamicEntries;
     std::vector<PtMenuEntry> menus;
+    std::vector<PtPageFile> pageFiles;
+    std::vector<PtPageText> pageTexts;
+    std::vector<std::vector<B>> pageLines;
+    std::map<U,std::vector<size_t>> pageLineIndex;
     int itemEntries=0,battleEntries=0;
 };
 static PtPackage ptPkg;
+static void ptRegisterPatchedRange(size_t addr,size_t size,const S& pt,bool menu=false,bool raw=false);
 static J ptLines=J::object();
 
 static bool ptHexDecode(const S& hx,std::vector<B>& out){
@@ -849,6 +878,49 @@ static void loadPtPackage(const fs::path& dir){
             pkg.menus.push_back(std::move(me));
         }
     }
+    if(m.contains("pages")){
+        J doc=readJson(safe(m["pages"].get<S>()));
+        require(doc.value("schema",S{})==S("london-ptbr-page-v1"),"Variant schema: pages");
+        require(doc.contains("files")&&doc["files"].is_array(),"Variant files: pages");
+        require(doc.contains("entries")&&doc["entries"].is_array(),"Variant entries: pages");
+        for(const auto& f:doc["files"]){
+            PtPageFile pf;
+            pf.name=f.at("name").get<S>();
+            require(pf.name.starts_with("M/")&&pf.name.size()<=8&&pf.name.find("..")==S::npos,
+                    "Page file name: "+pf.name);
+            std::vector<B> dec;
+            require(ptHexDecode(f.at("data_hex").get<S>(),dec),"Bad page data hex: "+pf.name);
+            require(dec.size()>=64&&dec.size()<=18432,"Page file size: "+pf.name);
+            require(dec.front()=='=',S("Page file header: ")+pf.name);
+            pf.data.assign(dec.begin(),dec.end());
+            pkg.pageFiles.push_back(std::move(pf));
+        }
+        std::set<S> names;
+        for(const auto& pf:pkg.pageFiles)require(names.insert(pf.name).second,"Duplicate page file");
+        for(const auto& e:doc["entries"]){
+            if(!e.contains("pt_raw_hex"))continue;
+            PtPageText t;
+            t.id=e.value("id",S{});
+            require(ptHexDecode(e.at("pt_raw_hex").get<S>(),t.raw),"Bad page text hex: "+t.id);
+            require(!t.raw.empty()&&t.raw.size()<=4096,"Page text size: "+t.id);
+            pkg.pageTexts.push_back(std::move(t));
+        }
+        for(const auto& t:pkg.pageTexts){
+            size_t s=0;
+            while(s<t.raw.size()){
+                size_t e=s;
+                while(e<t.raw.size()&&t.raw[e]!=0x0d&&t.raw[e]!=0x0a)e++;
+                if(e-s>=6){
+                    std::vector<B> line(t.raw.begin()+s,t.raw.begin()+e);
+                    U key=U(line[0])|(U(line[1])<<8)|(U(line[2])<<16)|(U(line[3])<<24);
+                    pkg.pageLineIndex[key].push_back(pkg.pageLines.size());
+                    pkg.pageLines.push_back(std::move(line));
+                }
+                s=e;
+                while(s<t.raw.size()&&(t.raw[s]==0x0d||t.raw[s]==0x0a))s++;
+            }
+        }
+    }
     pkg.itemEntries=loadVariant("items","london-ptbr-item-v1");
     pkg.battleEntries=loadVariant("battles","london-ptbr-battle-v1");
     pkg.loaded=true;
@@ -890,6 +962,37 @@ static void indexSlots(){
 }
 static std::map<U,S> overrides;
 static unsigned debugReadCalls=0;
+// Overlay the rebuilt pt-BR M/ page archive on English disc reads. The page
+// handlers load the whole file into their own work buffer via the CD read
+// HLE, so replacing the sectors is enough for every page screen to parse the
+// pt-BR records. The English file LBA comes from the loaded module table.
+static S ptOverlayPageRead(U sector,S data){
+    if(!ptPkg.loaded||ptPkg.pageFiles.empty())return data;
+    size_t total=data.size();
+    size_t count=(total+2047)/2048;
+    for(auto& pf:ptPkg.pageFiles){
+        if(!pf.resolved){
+            pf.resolved=true;pf.ok=false;
+            auto& files=module(true).files;
+            auto it=files.find(pf.name);
+            if(it!=files.end()){pf.lba=it->at(0).get<U>();pf.ok=true;}
+        }
+        if(!pf.ok)continue;
+        size_t pages=(pf.data.size()+2047)/2048;
+        U first=std::max(sector,pf.lba);
+        U last=std::min<U>(U(sector+count),U(pf.lba+pages));
+        for(U sec=first;sec<last;sec++){
+            size_t off=size_t(sec-pf.lba)*2048;
+            size_t dst=size_t(sec-sector)*2048;
+            size_t lim=std::min<size_t>(2048,total>dst?total-dst:0);
+            for(size_t i=0;i<lim;i++){
+                size_t k=off+i;
+                data[dst+i]=k<pf.data.size()?(char)pf.data[k]:0;
+            }
+        }
+    }
+    return data;
+}
 struct Game{
     Cpu cpu{};
     bool english;
@@ -985,6 +1088,7 @@ struct Game{
         }
         if(!english)for(U i=0;i<n;i++)
             if(overrides.contains(sector+i))memcpy(data.data()+i*2048,overrides.at(sector+i).data(),2048);
+        if(english)data=ptOverlayPageRead(sector,std::move(data));
         return data;
     }
     void cd(){
@@ -1004,6 +1108,9 @@ struct Game{
             auto out=m.at(a,24);
             out[0]=bcd(pos/4500);out[1]=bcd(pos/75%60);out[2]=bcd(pos%75);out[3]=0;
             put(out+4,files[key][1]);
+            if(english&&ptPkg.loaded)for(const auto& pf:ptPkg.pageFiles)
+                if(pf.name==key&&pf.data.size()>size_t(files[key][1].get<U>()))
+                    put(out+4,U(pf.data.size()));
             name=name.substr(name.find_last_of('\\')+1);name.resize(16,0);
             memcpy(out+8,name.data(),16);m.resume(a);return;
         }
@@ -1014,7 +1121,23 @@ struct Game{
         case 0x8007b430:if(b)*m.at(b,1)=2;m.resume(2);return;
         case 0x8007e1dc:{
             require(lba>=0&&(n==0||n==128),"CD mode");
-            auto data=read(lba,a);memcpy(m.at(b,data.size()),data.data(),data.size());lba+=a;break;
+            U startLba=U(lba);
+            auto data=read(lba,a);memcpy(m.at(b,data.size()),data.data(),data.size());
+            if(english&&ptPkg.loaded)for(const auto& pf:ptPkg.pageFiles)
+                if(pf.ok&&startLba==pf.lba&&pf.data.size()<=data.size()){
+                    ptRegisterPatchedRange(size_t(b&0x1fffff),pf.data.size(),
+                        S((const char*)pf.data.data(),pf.data.size()),false,true);
+                    // The page handler loaded its archive at work+6292; register
+                    // the scratch/text half of that work buffer (body text at
+                    // work+148, titles above) before the first text sprite is
+                    // drawn, so accent codes are active immediately.
+                    size_t dest=size_t(b&0x1fffff);
+                    if(dest>=6292&&dest-6292+6292<=0x200000){
+                        U gpReg=m.r[28]&0x1fffff;
+                        ptPageRegion={true,false,dest-6292,6292,gpReg,180};
+                    }
+                }
+            lba+=a;break;
         }
         case 0x8007e2dc:m.resume(0);return;
         default:throw std::runtime_error("CD callback");
@@ -1321,13 +1444,13 @@ static S captionFor(const Game& current){
 // Runtime text patching: accented glyph pack (from translations/pt-BR/codec),
 // static blocks (manifest chapters) and the dynamic player-name builder.
 // ---------------------------------------------------------------------------
-struct PtPatchedRange{size_t addr=0,size=0;S pt;bool menu=false;};
+struct PtPatchedRange{size_t addr=0,size=0;S pt;bool menu=false;bool raw=false;};
 struct PtExtraAccent{U addr=0;B byte=0;};
 static std::vector<PtPatchedRange> ptPatchedRanges;
 static std::vector<PtExtraAccent> ptExtraAccents;
-static void ptRegisterPatchedRange(size_t addr,size_t size,const S& pt,bool menu=false){
-    for(auto& r:ptPatchedRanges)if(r.addr==addr){r.size=size;r.pt=pt;r.menu=menu;return;}
-    ptPatchedRanges.push_back({addr,size,pt,menu});
+static void ptRegisterPatchedRange(size_t addr,size_t size,const S& pt,bool menu,bool raw){
+    for(auto& r:ptPatchedRanges)if(r.addr==addr){r.size=size;r.pt=pt;r.menu=menu;r.raw=raw;return;}
+    ptPatchedRanges.push_back({addr,size,pt,menu,raw});
 }
 static void ptConfigureRuntimeCodes(Game& g){
     if(!g.english)return;
@@ -1366,6 +1489,27 @@ static void patchPtFont(Game& g){
     // text and untranslated UI keep their original meaning).
     ptConfigureRuntimeCodes(g);
 }
+static bool ptPageRegionHasText(const B* ram){
+    if(!ptPageRegion.active||ptPkg.pageLines.empty())return false;
+    size_t base=ptPageRegion.addr,len=ptPageRegion.size;
+    if(base+len>0x200000||len<8)return false;
+    for(size_t i=0;i+4<=len;i++){
+        U key=U(ram[base+i])|(U(ram[base+i+1])<<8)|(U(ram[base+i+2])<<16)|(U(ram[base+i+3])<<24);
+        auto it=ptPkg.pageLineIndex.find(key);
+        if(it==ptPkg.pageLineIndex.end())continue;
+        for(size_t idx:it->second){
+            const auto& line=ptPkg.pageLines[idx];
+            if(i+line.size()>len)continue;
+            bool same=true;
+            for(size_t k=0;k<line.size();k++){
+                B x=ram[base+i+k],y=line[k];
+                if(x!=y&&!((x==0x0d||x==0x0a)&&(y==0x0d||y==0x0a))){same=false;break;}
+            }
+            if(same)return true;
+        }
+    }
+    return false;
+}
 static void ptSyncPatchedRanges(Game& g){
     if(!g.english)return;
     auto& ram=g.cpu.ram;
@@ -1384,7 +1528,9 @@ static void ptSyncPatchedRanges(Game& g){
             bool matched=false;
             for(const auto& r:ptPatchedRanges){
                 if(r.addr<10||r.addr+r.size>0x200000||r.pt.empty()||r.pt.size()>r.size)continue;
-                if(r.menu){
+                if(r.raw){
+                    if(memcmp(ram+r.addr,r.pt.data(),r.pt.size())!=0)continue;
+                }else if(r.menu){
                     if(memcmp(ram+r.addr,r.pt.data(),r.pt.size())!=0)continue;
                     if(ram[r.addr+r.pt.size()]!=0)continue;
                 }else{
@@ -1395,15 +1541,59 @@ static void ptSyncPatchedRanges(Game& g){
                     if(memcmp(ram+r.addr,r.pt.data(),r.pt.size())!=0)continue;
                     if(ram[r.addr+r.pt.size()]!=0)continue;
                 }
+                auto eol=[](B x){return x==0x0a||x==0x0d||x==0x07;};
                 for(size_t pos=0;pos<r.pt.size();pos++){
                     if((B)r.pt[pos]!=c)continue;
                     size_t left=std::min<size_t>(pos,6);
                     size_t right=std::min<size_t>(r.pt.size()-pos-1,6);
                     if(left+right<2&&r.pt.size()>1)continue;
                     if(a<left||a+right>=0x200000)continue;
-                    if(memcmp(ram+a-left,r.pt.data()+pos-left,left+right+1)==0){matched=true;break;}
+                    bool same=true;
+                    for(size_t k=0;k<left+right+1;k++){
+                        B x=ram[a-left+k],y=(B)r.pt[pos-left+k];
+                        if(x!=y&&!(eol(x)&&eol(y))){same=false;break;}
+                    }
+                    if(same){matched=true;break;}
                 }
                 if(matched)break;
+            }
+            // Page records are copied into window/work buffers that keep no
+            // package header; validate the copy against the rebuilt record
+            // text and register the whole line so the parser and renderer
+            // treat its accent codes as glyphs.
+            if(!matched && !ptPkg.pageTexts.empty()){
+                for(const auto& t:ptPkg.pageTexts){
+                    const auto& raw=t.raw;
+                    for(size_t pos=0;pos<raw.size()&&!matched;pos++){
+                        if(raw[pos]!=c)continue;
+                        size_t ls=pos; while(ls>0&&raw[ls-1]!=0x0d&&raw[ls-1]!=0x0a)ls--;
+                        size_t le=pos; while(le+1<raw.size()&&raw[le+1]!=0x0d&&raw[le+1]!=0x0a)le++;
+                        size_t left=std::min<size_t>(pos,6),right=std::min<size_t>(raw.size()-pos-1,6);
+                        if(left+right<2&&raw.size()>1)continue;
+                        if(a<left||a+right>=0x200000)continue;
+                        auto eol=[](B x){return x==0x0a||x==0x0d||x==0x07;};
+                        bool same=true;
+                        for(size_t k=0;k<left+right+1;k++){
+                            B x=ram[a-left+k],y=raw[pos-left+k];
+                            if(x!=y&&!(eol(x)&&eol(y))){same=false;break;}
+                        }
+                        if(!same||a<pos-ls)continue;
+                        size_t lineLen=le-ls+1,start=a-(pos-ls);
+                        if(start+lineLen>0x200000)continue;
+                        bool lineSame=true;
+                        for(size_t k=0;k<lineLen;k++){
+                            B x=ram[start+k],y=raw[ls+k];
+                            if(x!=y&&!(eol(x)&&eol(y))){lineSame=false;break;}
+                        }
+                        if(!lineSame)continue;
+                        bool exists=false;
+                        for(const auto& r:ptPatchedRanges)if(r.addr==start){exists=true;break;}
+                        if(!exists)ptRegisterPatchedRange(start,lineLen,
+                            S((const char*)ram+start,lineLen),false,true);
+                        matched=true;
+                    }
+                    if(matched)break;
+                }
             }
             if(matched){
                 bool exists=false;
@@ -1417,12 +1607,28 @@ static void ptSyncPatchedRanges(Game& g){
         if(e.addr>=0x200000||ram[e.addr]!=e.byte){ptExtraAccents[i]=ptExtraAccents.back();ptExtraAccents.pop_back();}
         else i++;
     }
+    if(ptPageRegion.active){
+        bool pointerOk=true;
+        if(ptPageRegion.gp){
+            U cur=word(ram+ptPageRegion.gp+816);
+            pointerOk=((cur&0x1fffff)==ptPageRegion.addr&&(cur&0xffe00000u)==0x80000000u);
+        }
+        if(!pointerOk){ptPageRegion.active=false;}
+        else if(ptPageRegionHasText(ram)){ptPageRegion.seen=true;}
+        else if(ptPageRegion.seen){ptPageRegion.active=false;}
+        else if(ptPageRegion.grace>0){ptPageRegion.grace--;}
+        else ptPageRegion.active=false;
+    }
     size_t kept=0;
     for(size_t i=0;i<ptPatchedRanges.size();i++){
         auto& r=ptPatchedRanges[i];
         bool ok=r.addr>=10&&r.addr+r.size<=0x200000&&!r.pt.empty()&&r.pt.size()<=r.size;
         if(ok){
-            if(r.menu){
+            if(r.raw){
+                // Full rebuilt M/ page archive: kept while the patched bytes
+                // still live at the buffer address the loader copied them to.
+                ok=memcmp(ram+r.addr,r.pt.data(),r.pt.size())==0;
+            }else if(r.menu){
                 // Resident UI strings are not A2 records: keep the range only while
                 // the patched bytes (and their NUL) are still in place.
                 ok=memcmp(ram+r.addr,r.pt.data(),r.pt.size())==0&&ram[r.addr+r.pt.size()]==0;
@@ -1449,6 +1655,10 @@ static void ptSyncPatchedRanges(Game& g){
     for(const auto& e:ptExtraAccents){
         starts.push_back(e.addr&0x1fffff);
         lens.push_back(1);
+    }
+    if(ptPageRegion.active){
+        starts.push_back(U(ptPageRegion.addr&0x1fffff));
+        lens.push_back(U(ptPageRegion.size));
     }
     auto& mod=module(true);
     static Module* rangeModule=nullptr;
@@ -2206,6 +2416,7 @@ static void setup(){
     for(int i=0;i<4&&!fs::exists(local);i++)local=local.parent_path().parent_path()/local.filename();
     loadPortuguese();
     ptPatchedRanges.clear();
+    ptPageRegion=PtPageRegion{};
     ptExtraAccents.clear();
     auto choice=fs::exists(root/"game-language.txt")?readFile(root/"game-language.txt",16):S{};
     int count=0;
@@ -2284,6 +2495,31 @@ static void testMenuStrings(){
         ok++;
     }
     std::cout<<"pt-BR menu strings in English module: "<<ok<<"/"<<ptPkg.menus.size()<<"\n";
+}
+// Validate the rebuilt M/ page archives: every ":\DD" record in the patched
+// files must have a decoded body entry (newspaper, cases, items, notices,
+// dossiers, destinations) and the file headers/EOF markers stay intact.
+static void testPageArchive(){
+    if(ptPkg.pageFiles.empty())return;
+    size_t records=0;
+    for(const auto& pf:ptPkg.pageFiles){
+        require(pf.data.size()>=64&&pf.data.front()=='=',"Page archive header: "+pf.name);
+        for(size_t i=0;i+5<=pf.data.size();i++){
+            if((i==0||pf.data[i-1]=='\n')&&pf.data[i]==':'&&
+               pf.data[i+1]>='0'&&pf.data[i+1]<='9'&&
+               pf.data[i+2]>='0'&&pf.data[i+2]<='9'&&
+               pf.data[i+3]=='\r'&&pf.data[i+4]=='\n')records++;
+        }
+    }
+    require(records==ptPkg.pageTexts.size(),"Page archive record count");
+    size_t bytes=0;
+    for(const auto& t:ptPkg.pageTexts){
+        require(!t.raw.empty(),"Empty page text: "+t.id);
+        bytes+=t.raw.size();
+    }
+    require(bytes>0,"Empty page archive text");
+    std::cout<<"pt-BR page records: "<<records<<"/"<<ptPkg.pageTexts.size()
+             <<" ("<<ptPkg.pageFiles.size()<<" archive files)\n";
 }
 // Exercises the optional music library: real format classification, local
 // extraction, cache recovery, live synthesis and the dispatch ops the launcher
@@ -2614,7 +2850,7 @@ int main(int argc,char** argv){
         if(option=="--verify"){
 
 
-            testMenuStrings();testPortuguese();testMusic();testRun(false);testRun(true);return 0;
+            testMenuStrings();testPortuguese();testPageArchive();testMusic();testRun(false);testRun(true);return 0;
         }
         int result=launch(dispatch,direct?2:int(smoke));
         if(importing.valid())importing.get();

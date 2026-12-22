@@ -243,16 +243,37 @@ def package(root):
             en = bytes.fromhex(x.get('en_raw_hex') or x['en_raw_template_hex'])
             blocks[x['block_size'],en].add(x['ptbr'])
     menus = {x['off']: x for x in load(path/manifest['menus'])['entries']} if 'menus' in manifest else {}
+    # M/ archive page records (newspaper/case/item/notice/dossier/destination):
+    # keyed by the shared Japanese-text id; the rebuilt archive replaces the
+    # whole English file on disc reads, so matching the entry is enough.
+    pages = {}
+    if 'pages' in manifest:
+        for e in load(path/manifest['pages'])['entries']:
+            pages[e['id']] = e
     codec = manifest['codec']
     glyphs = {chr(int(g['codepoint'][2:],16)):g for g in load(path/codec['glyphs'])['glyphs']}
-    return load(path/'lines.json'), blocks, menus, load(path/codec['widths'])['widths'], glyphs
+    return load(path/'lines.json'), blocks, menus, load(path/codec['widths'])['widths'], glyphs, pages
 
 
 def status(db, key, pkg):
-    lines,blocks,menus,widths,glyphs = pkg
+    lines,blocks,menus,widths,glyphs,pages = pkg
     errors, texts, sizes = set(),set(),[]
     matched = 0
     variants = db.variants[key]
+    page_runtime = False
+    if not variants and key.startswith('page:'):
+        entry = pages.get(key)
+        if entry:
+            text = entry['ptbr']
+            en_tokens = b'\x0f' * text.count('{name}')
+            issues,px = audit(text.replace('{p}', 'xx'), en_tokens, 10**9, widths, glyphs)
+            errors.update(issues)
+            if px and max(px) > 240:
+                errors.add('width')
+            sizes.append(px)
+            texts.add(text)
+            matched = 1
+            page_runtime = not errors
     for n,en in sorted(variants):
         if key.startswith('exe:'):
             entry = menus.get(n)
@@ -290,9 +311,10 @@ def status(db, key, pkg):
         matched += 1
     if len(texts)>1:
         errors.add('variants')
-    if key in lines and texts and not any(re.sub(r'(?m)^\x0c[\x08 ]*','',t.replace('{name}','o menino')).strip()==lines[key].strip() for t in texts):
+    if key in lines and texts and not any(re.sub(r'(?m)^\x0c[\x08 ]*','',t.replace('{name}','o menino').replace('{p}','$').replace('{d}','0')).strip()==lines[key].strip() for t in texts):
         errors.add('subtitle-diff')
-    return dict(subtitle=bool(lines.get(key)), runtime=bool(variants and matched==len(variants)),
+    runtime=page_runtime if (key.startswith('page:') and not db.variants[key]) else bool(variants and matched==len(variants))
+    return dict(subtitle=bool(lines.get(key)), runtime=runtime,
                 matched=matched, variants=len(variants), warnings=sorted(errors), widths_px=sizes,
                 revision=sha(json.dumps(sorted(texts)).encode()) if texts else None)
 
@@ -348,7 +370,7 @@ def main():
     evidence = load(out/'reviews.json') if (out/'reviews.json').exists() else {}
     probe = play/'test-profile/visible.tsv'
     ram = dict(line.split('\t') for line in probe.read_text().splitlines()) if probe.exists() else {}
-    _,blocks,menus,_,_ = packages['play']
+    _,blocks,menus,_,_,_ = packages['play']
     for key,row in db.rows.items():
         stats = summary[row['category']]
         stats['ids'] += 1

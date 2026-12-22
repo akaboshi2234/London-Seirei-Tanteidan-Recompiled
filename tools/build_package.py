@@ -470,6 +470,12 @@ def main():
         stats["ok"] += 1
     print("package entries:", stats)
     append_script_ui(entries, lines, widths)
+    pages_doc, page_static, page_lines = {"files": []}, [], {}
+    if os.path.exists(os.path.join(ROOT, "tools", "pages.pt-BR.json")):
+        import build_pages
+        pages_doc, page_static, page_lines = build_pages.build(widths)
+    entries.extend(page_static)
+    lines.update(page_lines)
 
     os.makedirs(os.path.join(OUT, "codec"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "chapters"), exist_ok=True)
@@ -503,6 +509,9 @@ def main():
         manifest["skills"] = "skills.json"
         json.dump(skills, open(os.path.join(OUT, "skills.json"), "w"), ensure_ascii=False, separators=(",", ":"))
         print("skills:", len(skills["entries"]), "slot patches")
+    if pages_doc["files"]:
+        manifest["pages"] = "pages.json"
+        json.dump(pages_doc, open(os.path.join(OUT, "pages.json"), "w"), ensure_ascii=False, separators=(",", ":"))
     json.dump(manifest, open(os.path.join(OUT, "manifest.json"), "w"), ensure_ascii=False, indent=2)
     json.dump(lines, open(os.path.join(OUT, "lines.json"), "w"), ensure_ascii=False, indent=0, sort_keys=True)
     print("lines.json entries:", len(lines), "glyphs:", len(glyph_doc["glyphs"]),

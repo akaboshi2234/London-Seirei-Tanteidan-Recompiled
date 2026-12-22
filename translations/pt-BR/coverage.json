@@ -9,9 +9,9 @@
     },
     "menus-ui": {
       "ids": 728,
-      "translated_ids": 534,
+      "translated_ids": 665,
       "conflict_ids": 0,
-      "percent": 73.4
+      "percent": 91.3
     },
     "itens-habilidades": {
       "ids": 1166,
@@ -26,8 +26,8 @@
   },
   "overall_text": {
     "ids": 13916,
-    "translated_ids": 9730,
+    "translated_ids": 9861,
     "conflict_ids": 0,
-    "percent": 69.9
+    "percent": 70.9
   }
 }
