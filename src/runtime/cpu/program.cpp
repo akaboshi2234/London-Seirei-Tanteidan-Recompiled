@@ -247,15 +247,11 @@ struct Machine {
     U pad,handler,mdec,table[64];
     U spuDelay;
     uint8_t audioRam[524288];
-    U card; // HLE state
+    U card; // reserved (kept for the module ABI layout; card HLE lives in the host)
 #include "../gpu/mdec.inc"
 #include "../gte/transform.inc"
 #include "../spu/mixer.inc"
     bool service(){
-        if(pc==0xb0 && r[9]==0x4a){card=1;r[2]=1;}
-        else if(pc==0xb0 && r[9]==0x4b && card){card=2;r[2]=1;}
-        else if(pc==0xa0 && r[9]==0x70 && card){card=3;}
-        else
         if(pc==0xb0 && r[9]==7 && r[4]==eventId && r[5]==eventSpec){
             if(eventState==2)eventState=3;
             r[2]=1;

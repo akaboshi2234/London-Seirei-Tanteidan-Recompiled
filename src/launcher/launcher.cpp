@@ -98,6 +98,14 @@ static void SDLCALL selected(void*,const char* const* files,int){
     std::lock_guard guard(lockPath);
     if(files && *files) picked=*files;
 }
+// Card import/export dialogs share a callback but remember which card and
+// direction the player picked before opening the native dialog.
+static int cardPickAction=0, cardPickSlot=0;
+static Str cardPicked;
+static void SDLCALL cardSelected(void*,const char* const* files,int){
+    std::lock_guard guard(lockPath);
+    if(files && *files) cardPicked=*files;
+}
 
 struct App {
     Host host;
@@ -116,6 +124,13 @@ struct App {
     Str error, notice, page="home", language, localeId="en-US";
     int slot=0, capture=-1;
     bool playing=false, running=true, hasPreview=false;
+    // Memory card mode: the game writes to a raw 128 KiB card image in
+    // <profile>/memcards and the gameplay/autosave slots keep working.
+    bool memoryCard=true, memoryCard2=false;
+    Str memCardFile1="card1.mcd", memCardFile2="card2.mcd";
+    json cardInfo;
+    int cardSlot=0;
+    float pendingScroll=-1;
     // 14 game actions plus two launcher actions available while playing:
     // fast-forward (hold) and rewind (hold), both remappable per device.
     static constexpr int fastAction=14, rewindAction=15;
@@ -145,6 +160,15 @@ struct App {
         state=json::parse(output);
         if(!state["error"].get<Str>().empty()) error=state["error"];
         return true;
+    }
+    // Query a host operation whose reply is not the standard status object
+    // (currently cardInfo) without replacing the launcher state.
+    void refreshCards(){
+        if(host("cardInfo","0",0,rgb.data(),pcm.data(),output)<0)return;
+        try{
+            auto doc=json::parse(output);
+            if(doc.is_object() && doc.contains("cards")) cardInfo=std::move(doc);
+        }catch(const std::exception&){}
     }
     const char* tr(const Str& k){
         auto& t=lang.contains(k)?lang:english;
@@ -224,6 +248,8 @@ struct App {
              {"touchSize",touchSize},{"touchAlpha",touchAlpha},{"touchY",touchY},
              {"debugSurvival",debugSurvival},
              {"guide",guideState},
+             {"memoryCard",memoryCard},{"memoryCard2",memoryCard2},
+             {"memoryCardFile1",memCardFile1},{"memoryCardFile2",memCardFile2},
              {"musicVolume",musicVolume},{"musicRepeat",musicRepeat},{"musicShuffle",musicShuffle}};
         cfg.update(picture());
         command("settings",cfg.dump());
@@ -256,6 +282,11 @@ struct App {
         cfg=state["config"];
         guideLoadState(cfg);
         debugSurvival=cfg.contains("debugSurvival")&&cfg["debugSurvival"]==true;
+        memoryCard=cfg.value("memoryCard",true);
+        memoryCard2=cfg.value("memoryCard2",false);
+        if(cfg.contains("memoryCardFile1")&&cfg["memoryCardFile1"].is_string())memCardFile1=cfg["memoryCardFile1"].get<Str>();
+        if(cfg.contains("memoryCardFile2")&&cfg["memoryCardFile2"].is_string())memCardFile2=cfg["memoryCardFile2"].get<Str>();
+        refreshCards();
         readDisplay();
         if(viewMode!=Manual && (cfg.value("xpBonus",-1)!=xpBonus ||
                                cfg.value("encounterRate",-1)!=encounterRate)){
@@ -381,6 +412,70 @@ struct App {
         Str name=i==0?Str(tr("auto")):std::to_string(i);
         return name+"     "+(stamp.empty()?(i==0?Str("—"):Str(tr("savesEmpty"))):stamp);
     }
+    void memoryCardSection(){
+        PushStyleVar(ImGuiStyleVar_ItemSpacing,{GetStyle().ItemSpacing.x,5.f});
+        Separator();
+        TextColored({1,.77f,.44f,1},"%s",tr("memCardTitle"));
+        bool changed=Checkbox((Str(tr("memCardEnable"))+"##memCardEnable").c_str(),&memoryCard);
+        changed|=Checkbox((Str(tr("memCardSecond"))+"##memCardSecond").c_str(),&memoryCard2);
+        if(changed){
+            if(!memoryCard2&&cardSlot==1)cardSlot=0;
+            store();refreshCards();
+        }
+        TextWrapped("%s",tr("memCardHint"));
+        if(!memoryCard){PopStyleVar();return;}
+        if(memoryCard2){
+            if(RadioButton((trf("memCardSlot",1)+"##memCardSlot1").c_str(),cardSlot==0))cardSlot=0;
+            SameLine();
+            if(RadioButton((trf("memCardSlot",2)+"##memCardSlot2").c_str(),cardSlot==1))cardSlot=1;
+        }
+        const json* info=nullptr;
+        if(cardInfo.contains("cards")&&cardInfo["cards"].is_array()&&
+           cardSlot<int(cardInfo["cards"].size()))info=&cardInfo["cards"][cardSlot];
+        bool readyCard=info&&info->value("present",false)&&info->value("formatted",false);
+        if(readyCard){
+            int free=info->value("free",0);
+            Str status=trf("memCardSlot",cardSlot+1)+"  —  "+trf("memCardFree",free);
+            TextColored({1,.77f,.44f,1},"%s",status.c_str());
+            json files=info->contains("files")&&(*info)["files"].is_array()?(*info)["files"]:json::array();
+            if(files.empty()){
+                if(IsItemHovered())SetTooltip("%s",tr("memCardNoFiles"));
+            }else{
+                int shown=0;
+                for(auto& file:files){
+                    if(shown++>=6)break;
+                    Str label=file.value("title",Str{});
+                    if(label.empty())label=file.value("name",Str{});
+                    if(label.empty())label="?";
+                    Str blocks=trf("memCardBlocks",file.value("blocks",0));
+                    TextWrapped("%s  —  %s",label.c_str(),blocks.c_str());
+                }
+                if(int(files.size())>6)TextDisabled("+%d",int(files.size())-6);
+            }
+        }else{
+            Str status=trf("memCardSlot",cardSlot+1)+"  —  "+Str(tr("memCardNotReady"));
+            TextWrapped("%s",status.c_str());
+        }
+        const float gap=GetStyle().ItemSpacing.x;
+        const float col=(GetContentRegionAvail().x-gap)*0.5f;
+        if(Button((Str(tr("memCardCreate"))+"##memCardFormat").c_str(),{-1,28})){
+            if(command("cardFormat",std::to_string(cardSlot))){
+                notice=tr("memCardFormatted");notifyUntil=SDL_GetTicks()+2200;
+                refreshCards();
+            }
+        }
+        static const SDL_DialogFileFilter filter{"PlayStation memory card","mcr;mcd"};
+        if(Button((Str(tr("memCardImport"))+"##memCardImport").c_str(),{col,28})){
+            cardPickAction=1;cardPickSlot=cardSlot;
+            SDL_ShowOpenFileDialog(cardSelected,nullptr,win,&filter,1,nullptr,false);
+        }
+        SameLine();
+        if(Button((Str(tr("memCardExport"))+"##memCardExport").c_str(),{col,28})){
+            cardPickAction=2;cardPickSlot=cardSlot;
+            SDL_ShowSaveFileDialog(cardSelected,nullptr,win,&filter,1,nullptr);
+        }
+        PopStyleVar();
+    }
     void thumbnail(){
         hasPreview=host("preview",std::to_string(slot).c_str(),0,rgb.data(),pcm.data(),output)==0;
         if(hasPreview) SDL_UpdateTexture(preview,nullptr,rgb.data(),960);
@@ -498,8 +593,32 @@ struct App {
                 if(!error.empty())pause();
             }
         }
-        std::lock_guard guard(lockPath);
-        if(!picked.empty()){command("import",picked);picked.clear();}
+        Str importPath, cardPath;
+        int cardAction=0, cardTarget=0;
+        {
+            std::lock_guard guard(lockPath);
+            if(!picked.empty()){importPath=std::move(picked);picked.clear();}
+            if(!cardPicked.empty()){
+                cardPath=std::move(cardPicked);cardPicked.clear();
+                cardAction=cardPickAction;cardTarget=cardPickSlot;cardPickAction=0;
+            }
+        }
+        if(!importPath.empty())command("import",importPath);
+        if(!cardPath.empty() && cardAction){
+            if(cardAction==1){
+                if(command("cardImport",std::to_string(cardTarget)+"|"+cardPath)){
+                    notice=tr("memCardImported");notifyUntil=SDL_GetTicks()+2200;
+                }
+            }else if(cardAction==2){
+                Str lower=cardPath;
+                for(char& c:lower)c=char(std::tolower((unsigned char)c));
+                if(!lower.ends_with(".mcd")&&!lower.ends_with(".mcr"))cardPath+=".mcd";
+                if(command("cardExport",std::to_string(cardTarget)+"|"+cardPath)){
+                    notice=tr("memCardExported");notifyUntil=SDL_GetTicks()+2200;
+                }
+            }
+            refreshCards();
+        }
     }
 #include "artwork.inc"
 #include "music.inc"
@@ -701,6 +820,7 @@ struct App {
         if(lastPage!=shown || padFocus){
             const bool newPage=lastPage!=shown;
             if(newPage)SetScrollY(0);
+            if(pendingScroll>=0){SetScrollY(pendingScroll);pendingScroll=-1;}
             if(pad)SetNavCursorVisible(true);
             if(newPage || (!IsAnyItemActive() && !IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup)))
                 SetKeyboardFocusHere();
@@ -769,7 +889,7 @@ struct App {
 #ifdef LONDON_PORTABLE
                 if(std::string_view(name)=="import")continue;
 #endif
-                if(action(name)){page=name;notice.clear();if(page=="saves")thumbnail();}
+                if(action(name)){page=name;notice.clear();if(page=="saves"){refreshCards();thumbnail();}}
                 auto pos=GetItemRectMin();
                 homeButtons[row++]={pos.x+10,pos.y+10};
             }
@@ -866,6 +986,7 @@ struct App {
             BeginDisabled(!ready||busy||state["slots"][slot]=="");
             if(action("load"))start(true,slot);
             EndDisabled();
+            memoryCardSection();
         }else if(page=="chapters"){
             if(state.contains("chapters")){
                 int replaying=state.value("replay",-1);
@@ -1019,7 +1140,7 @@ struct App {
         use("pt-BR");
         if(chapterName(0)!="Prólogo" || chapterName(1)!="Capítulo 1" || chapterName(19)!="Capítulo 19" ||
            chapterEntry(0,false,false,false)!="Prólogo     bloqueado" ||
-           chapterEntry(1,true,false,false)!="Capítulo 1     snapshot ausente" ||
+           chapterEntry(1,true,false,false)!="Capítulo 1     sem ponto de partida" ||
            chapterEntry(19,true,true,true)!="Capítulo 19     rejogando" ||
            replayBanner(0)!="Rejogando o prólogo" || replayBanner(1)!="Rejogando capítulo 1")
             throw std::runtime_error("Chapter labels pt-BR");
@@ -1060,7 +1181,11 @@ struct App {
         const bool savedPreview=hasPreview;
         auto use=[&](const Str& code){language=code;lang=locales.at(code);localeId=code;};
         for(auto& [id,item]:locales)
-            for(auto key:{"savesAutoTitle","savesAutoHint","savesManualTitle","savesEmpty"}){
+            for(auto key:{"savesAutoTitle","savesAutoHint","savesManualTitle","savesEmpty",
+                          "memCardTitle","memCardEnable","memCardSecond","memCardHint",
+                          "memCardSlot","memCardFree","memCardNotReady","memCardNoFiles",
+                          "memCardBlocks","memCardCreate","memCardImport","memCardExport",
+                          "memCardFormatted","memCardImported","memCardExported"}){
                 if(!item.contains(key)||!item[key].is_string()||item[key].get_ref<const Str&>().empty())
                     throw std::runtime_error("Missing locale key "+Str(key)+" in "+id);
             }
@@ -1090,6 +1215,42 @@ struct App {
         save(0);
         if(error!=savedError||notice!=savedNotice)
             throw std::runtime_error("Automatic slot save reached the host");
+        // Memory card mode: labels and non-destructive card management through
+        // the real host (format/import/export live in the Saves page).
+        use("en-US");
+        if(Str(tr("memCardTitle"))!="Memory card (in-game saves)" ||
+           Str(tr("memCardEnable"))!="Save from the game menu to a memory card" ||
+           trf("memCardSlot",1)!="Memory card 1" || trf("memCardFree",13)!="13 of 15 blocks free")
+            throw std::runtime_error("Memory card labels en-US");
+        use("pt-BR");
+        if(Str(tr("memCardTitle"))!="Cartão de memória (salvos do jogo)" ||
+           Str(tr("memCardEnable"))!="Salvar pelo menu do jogo no cartão" ||
+           trf("memCardSlot",1)!="Cartão de memória 1" || trf("memCardFree",13)!="13 de 15 blocos livres")
+            throw std::runtime_error("Memory card labels pt-BR");
+        refreshCards();
+        if(!cardInfo.contains("cards")||!cardInfo["cards"].is_array()||
+           cardInfo["cards"].size()!=2||!cardInfo["cards"][0].value("formatted",false))
+            throw std::runtime_error("Host memory card info");
+        const fs::path roundtrip="generated/__memcard_roundtrip.mcd";
+        std::error_code ignore;
+        fs::remove(roundtrip,ignore);
+        if(!command("cardExport","0|generated/__memcard_roundtrip.mcd")||
+           !fs::exists(roundtrip)||fs::file_size(roundtrip)!=0x20000)
+            throw std::runtime_error("Memory card export: "+error);
+        if(!command("cardImport","0|generated/__memcard_roundtrip.mcd"))
+            throw std::runtime_error("Memory card import: "+error);
+        fs::remove(roundtrip,ignore);
+        refreshCards();
+        const bool savedCard=memoryCard, savedCard2=memoryCard2;
+        memoryCard=false;store();refreshCards();
+        if(state.value("config",json::object()).value("memoryCard",true)||
+           !cardInfo.contains("cards")||cardInfo["cards"][0].value("present",true))
+            throw std::runtime_error("Memory card disable");
+        memoryCard=savedCard;memoryCard2=savedCard2;store();refreshCards();
+        if(savedCard&&(!state.value("config",json::object()).value("memoryCard",false)||
+           !cardInfo.contains("cards")||!cardInfo["cards"][0].value("present",false)))
+            throw std::runtime_error("Memory card enable");
+        error=savedError;notice=savedNotice;
         if(capture){
             state["slots"]=json::array({"2026-12-21  18:40","2026-12-21  18:30","","2026-12-20  22:10","","",""});
             state["active"]=true;state["ready"]=true;state["busy"]=false;
@@ -1107,13 +1268,16 @@ struct App {
             shot("generated/ui-saves-pt-BR.bmp");
             slot=1;menu();
             shot("generated/ui-saves-manual-pt-BR.bmp");
+            pendingScroll=1000.f;lastPage.clear();menu();
+            pendingScroll=1000.f;lastPage.clear();menu();
+            shot("generated/ui-saves-memcard-pt-BR.bmp");
             use("en-US");
-            slot=0;lastPage.clear();menu();
+            pendingScroll=-1;slot=0;lastPage.clear();menu();
             shot("generated/ui-saves-en-US.bmp");
         }
         state=savedState;page=savedPage;slot=savedSlot;hasPreview=savedPreview;lastPage.clear();
         lang=savedLang;language=savedLanguage;localeId=savedLocaleId;
-        std::cout<<"PASS saves page: automatic slot read-only, manual slots 1-6\n";
+        std::cout<<"PASS saves page: automatic slot read-only, manual slots 1-6, memory card mode\n";
     }
     void verifyPad(bool returning=false){
         SDL_VirtualJoystickDesc desc;

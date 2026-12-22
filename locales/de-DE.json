@@ -122,5 +122,20 @@
   "replayChapter": "Kapitel %d wird wiedergegeben",
   "resumeCampaign": "Hauptkampagne fortsetzen",
   "campaignNote": "Deine Hauptkampagne bleibt in den automatischen und manuellen Speicherplätzen.",
-  "guide": "Leitfaden"
+  "guide": "Leitfaden",
+  "memCardTitle": "Speicherkarte (Spielstände im Spiel)",
+  "memCardEnable": "Speichern im Spiel auf Speicherkarte aktivieren",
+  "memCardSecond": "Zweite Karte (Steckplatz 2)",
+  "memCardHint": "Der Speichern-Befehl des Spiels schreibt auf die Karte; Plätze 1–6 und Autosave bleiben erhalten.",
+  "memCardSlot": "Speicherkarte %d",
+  "memCardFree": "%d von 15 Blöcken frei",
+  "memCardNotReady": "Diese Karte ist nicht bereit.",
+  "memCardNoFiles": "Noch keine Spielstände auf dieser Karte.",
+  "memCardBlocks": "%d Blöcke",
+  "memCardCreate": "Karte formatieren",
+  "memCardImport": ".mcr/.mcd importieren",
+  "memCardExport": ".mcr/.mcd exportieren",
+  "memCardFormatted": "Speicherkarte formatiert",
+  "memCardImported": "Speicherkarte importiert",
+  "memCardExported": "Speicherkarte exportiert"
 }

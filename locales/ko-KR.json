@@ -122,5 +122,20 @@
   "replayChapter": "챕터 %d 재생 중",
   "resumeCampaign": "메인 캠페인 계속하기",
   "campaignNote": "메인 캠페인은 자동 및 수동 저장 슬롯에 남아 있습니다.",
-  "guide": "가이드"
+  "guide": "가이드",
+  "memCardTitle": "메모리 카드 (게임 내 저장)",
+  "memCardEnable": "게임 메모리 카드 저장 사용",
+  "memCardSecond": "두 번째 카드 (슬롯 2)",
+  "memCardHint": "게임의 저장은 카드에 기록되며 슬롯 1–6과 자동 저장도 계속 사용할 수 있습니다.",
+  "memCardSlot": "메모리 카드 %d",
+  "memCardFree": "15블록 중 %d블록 남음",
+  "memCardNotReady": "이 카드는 준비되지 않았습니다.",
+  "memCardNoFiles": "이 카드에 아직 저장이 없습니다.",
+  "memCardBlocks": "%d블록",
+  "memCardCreate": "카드 포맷",
+  "memCardImport": ".mcr/.mcd 가져오기",
+  "memCardExport": ".mcr/.mcd 내보내기",
+  "memCardFormatted": "메모리 카드를 포맷했습니다",
+  "memCardImported": "메모리 카드를 가져왔습니다",
+  "memCardExported": "메모리 카드를 내보냈습니다"
 }

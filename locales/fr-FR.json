@@ -122,5 +122,20 @@
   "replayChapter": "Relecture du chapitre %d",
   "resumeCampaign": "Reprendre la campagne principale",
   "campaignNote": "Votre campagne principale reste dans les emplacements de sauvegarde automatique et manuelle.",
-  "guide": "Guide"
+  "guide": "Guide",
+  "memCardTitle": "Carte mémoire (sauvegardes du jeu)",
+  "memCardEnable": "Activer la sauvegarde sur carte mémoire",
+  "memCardSecond": "Deuxième carte (emplacement 2)",
+  "memCardHint": "La commande Sauvegarder du jeu écrit sur la carte ; les emplacements 1–6 et la sauvegarde auto restent disponibles.",
+  "memCardSlot": "Carte mémoire %d",
+  "memCardFree": "%d blocs libres sur 15",
+  "memCardNotReady": "Cette carte n'est pas prête.",
+  "memCardNoFiles": "Aucune sauvegarde sur cette carte pour l’instant.",
+  "memCardBlocks": "%d blocs",
+  "memCardCreate": "Formater la carte",
+  "memCardImport": "Importer .mcr/.mcd",
+  "memCardExport": "Exporter .mcr/.mcd",
+  "memCardFormatted": "Carte mémoire formatée",
+  "memCardImported": "Carte mémoire importée",
+  "memCardExported": "Carte mémoire exportée"
 }

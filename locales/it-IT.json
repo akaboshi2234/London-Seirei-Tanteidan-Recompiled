@@ -122,5 +122,20 @@
   "replayChapter": "Replay del capitolo %d",
   "resumeCampaign": "Riprendi campagna principale",
   "campaignNote": "La campagna principale resta negli slot di salvataggio automatico e manuale.",
-  "guide": "Guida"
+  "guide": "Guida",
+  "memCardTitle": "Memory card (salvataggi del gioco)",
+  "memCardEnable": "Attiva salvataggio su memory card",
+  "memCardSecond": "Seconda scheda (slot 2)",
+  "memCardHint": "Il comando Salva del gioco scrive sulla scheda; gli slot 1–6 e il salvataggio automatico continuano a funzionare.",
+  "memCardSlot": "Memory card %d",
+  "memCardFree": "%d blocchi liberi su 15",
+  "memCardNotReady": "Questa scheda non è pronta.",
+  "memCardNoFiles": "Ancora nessun salvataggio su questa scheda.",
+  "memCardBlocks": "%d blocchi",
+  "memCardCreate": "Formatta scheda",
+  "memCardImport": "Importa .mcr/.mcd",
+  "memCardExport": "Esporta .mcr/.mcd",
+  "memCardFormatted": "Memory card formattata",
+  "memCardImported": "Memory card importata",
+  "memCardExported": "Memory card esportata"
 }

@@ -122,5 +122,20 @@
   "replayChapter": "Reproduciendo el capítulo %d",
   "resumeCampaign": "Retomar campaña principal",
   "campaignNote": "Tu campaña principal sigue en las ranuras de guardado automático y manual.",
-  "guide": "Guía"
+  "guide": "Guía",
+  "memCardTitle": "Tarjeta de memoria (guardados del juego)",
+  "memCardEnable": "Activar guardado en tarjeta de memoria",
+  "memCardSecond": "Segunda tarjeta (ranura 2)",
+  "memCardHint": "El comando Guardar del juego escribe en la tarjeta; las ranuras 1–6 y el autoguardado siguen funcionando.",
+  "memCardSlot": "Tarjeta de memoria %d",
+  "memCardFree": "%d de 15 bloques libres",
+  "memCardNotReady": "Esta tarjeta no está lista.",
+  "memCardNoFiles": "Aún no hay partidas en esta tarjeta.",
+  "memCardBlocks": "%d bloques",
+  "memCardCreate": "Formatear tarjeta",
+  "memCardImport": "Importar .mcr/.mcd",
+  "memCardExport": "Exportar .mcr/.mcd",
+  "memCardFormatted": "Tarjeta de memoria formateada",
+  "memCardImported": "Tarjeta de memoria importada",
+  "memCardExported": "Tarjeta de memoria exportada"
 }

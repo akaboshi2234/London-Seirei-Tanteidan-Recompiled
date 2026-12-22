@@ -122,5 +122,20 @@
   "replayChapter": "チャプター %d を再生中",
   "resumeCampaign": "メインキャンペーンを再開",
   "campaignNote": "メインキャンペーンは自動・手動セーブスロットに残っています。",
-  "guide": "探偵ガイド"
+  "guide": "探偵ガイド",
+  "memCardTitle": "メモリーカード（ゲーム内セーブ）",
+  "memCardEnable": "ゲームのメモリーカード保存を有効にする",
+  "memCardSecond": "2枚目のカード（スロット2）",
+  "memCardHint": "ゲームのセーブはカードに書き込まれます。スロット1–6と自動セーブも使えます。",
+  "memCardSlot": "メモリーカード %d",
+  "memCardFree": "15ブロック中 %d ブロック空き",
+  "memCardNotReady": "このカードは準備できていません。",
+  "memCardNoFiles": "このカードにはまだセーブがありません。",
+  "memCardBlocks": "%d ブロック",
+  "memCardCreate": "カードをフォーマット",
+  "memCardImport": ".mcr/.mcd をインポート",
+  "memCardExport": ".mcr/.mcd をエクスポート",
+  "memCardFormatted": "メモリーカードをフォーマットしました",
+  "memCardImported": "メモリーカードをインポートしました",
+  "memCardExported": "メモリーカードをエクスポートしました"
 }

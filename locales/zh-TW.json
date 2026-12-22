@@ -122,5 +122,20 @@
   "replayChapter": "正在重玩第 %d 章",
   "resumeCampaign": "繼續主線戰役",
   "campaignNote": "主線戰役仍保存在自動與手動存檔槽中。",
-  "guide": "攻略指南"
+  "guide": "攻略指南",
+  "memCardTitle": "記憶卡（遊戲內存檔）",
+  "memCardEnable": "啟用遊戲內記憶卡存檔",
+  "memCardSecond": "第二張卡（插槽 2）",
+  "memCardHint": "遊戲本身的儲存會寫入記憶卡；插槽 1–6 與自動存檔仍可使用。",
+  "memCardSlot": "記憶卡 %d",
+  "memCardFree": "15 個區塊中剩餘 %d 個",
+  "memCardNotReady": "此記憶卡尚未就緒。",
+  "memCardNoFiles": "此記憶卡上還沒有存檔。",
+  "memCardBlocks": "%d 個區塊",
+  "memCardCreate": "格式化記憶卡",
+  "memCardImport": "匯入 .mcr/.mcd",
+  "memCardExport": "匯出 .mcr/.mcd",
+  "memCardFormatted": "記憶卡已格式化",
+  "memCardImported": "記憶卡已匯入",
+  "memCardExported": "記憶卡已匯出"
 }

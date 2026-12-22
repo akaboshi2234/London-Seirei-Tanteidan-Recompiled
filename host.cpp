@@ -104,6 +104,7 @@ struct Cpu{
 };
 static_assert(sizeof(Cpu)==3676196 && offsetof(Cpu,pad)==3148164 && offsetof(Cpu,hook)==2098368);
 static_assert(offsetof(Cpu,ram)==160 && alignof(Cpu)>=4 && alignof(U)==4);
+#include "src/runtime/memcard.hpp"
 static U xpOption=0,encounterOption=0,survivalOption=0;
 struct Module{
     void (*survival)(U)=nullptr;
@@ -1097,8 +1098,28 @@ struct Game{
         memcpy(m.at(word(exe.data()+24),size),exe.data()+2048,size);
         put((B*)&m+2098932,0x14802000);
         m.r[29]=0x801fff00;
+        memCards.installKernel(m);
     }
     int run(U budget,U stop=0xffffffff){return module(english).execute(&cpu,budget,stop);}
+    void deliverEvent(U dev,U spec){
+        std::vector<U> keys(enabled.begin(),enabled.end());
+        bool log=std::getenv("LONDON_LOG_CARD")!=nullptr;
+        if(log)fprintf(stderr,"CARD deliver dev=%x spec=%x enabled=%zu\n",dev,spec,keys.size());
+        for(U k:keys){
+            auto it=events.find(k);
+            if(it==events.end())continue;
+            auto [d,s,mode,handler]=it->second;
+            if(d!=dev||s!=spec)continue;
+            if(mode==0x1000){if(handler)interrupt(handler,true);}
+            else pending.insert(k);
+        }
+        if(log){
+            U base=0x800e8920;
+            fprintf(stderr,"CARD flags after:");
+            for(U i=0;i<8;i++)fprintf(stderr," %x",word(cpu.ram+((base+4*i)&0x1fffff)));
+            fprintf(stderr,"\n");
+        }
+    }
     bool service(){
         auto& m=cpu;
         U a=m.r[4],fn=m.r[9];
@@ -1116,31 +1137,31 @@ struct Game{
                 if(fn==9)events.erase(a);
             }
             m.resume(v);
-        }else if(m.pc==0xa0&&fn==0xab){
-            for(U k:enabled){
-                auto [dev,spec,mode,handler]=events.at(k);
-                if(dev==0xf4000001&&spec==0x100){
-                    if(mode==0x1000)interrupt(handler,true);
-                    else pending.insert(k);
-                }
-            }
-            m.resume(1);
+        }else if(memCards.service(m,[&](U dev,U spec){deliverEvent(dev,spec);})){
         }else return false;
         return true;
     }
     void interrupt(U handler,bool card=false){
         auto& m=cpu;
+        const bool ilog=std::getenv("LONDON_LOG_CARD")!=nullptr;
+        if(ilog)fprintf(stderr,"CARD interrupt handler=%08x card=%d pc=%08x ra=%08x\n",handler,int(card),m.pc,m.r[31]);
         if(!card&&!m.hook)return;
         U before[39];memcpy(before,&m,sizeof before);
         U old=m.enabled;
         m.pc=handler;m.next=handler+4;m.pending=0;m.r[31]=0xfffffff0;
         if(!card){m.r[29]=word(m.at(m.hook+4));m.enabled=0;}
         int rc=0;
-        for(int i=0;i<64;i++){
-            rc=run(card?128:300000,0xfffffff0);
-            if(card||rc!=1||!service())break;
+        for(int i=0;i<8192;i++){
+            rc=run(300000,0xfffffff0);
+            if(rc==8)break;
+            if(rc!=1){
+                if(ilog)fprintf(stderr,"CARD interrupt iter=%d rc=%d pc=%08x ra=%08x fn=%x\n",i,rc,m.pc,m.r[31],m.r[9]);
+                break;
+            }
+            if(!service())break;
         }
         m.enabled=old;
+        if(ilog&&rc!=8)fprintf(stderr,"CARD interrupt failed rc=%d pc=%08x ra=%08x enabled_old=%x\n",rc,m.pc,m.r[31],old);
         require(rc==8,"Interrupt failed");
         memcpy(&m,before,sizeof before);
     }
@@ -1255,6 +1276,7 @@ struct Game{
         lba=meta.at("lba").is_null()?-1:meta.at("lba").get<int>();
         events=std::move(ev);enabled=std::move(active);pending=std::move(queue);
         memcpy(&cpu,data.data()+data.size()-sizeof cpu,sizeof cpu);
+        memCards.installKernel(cpu);
         english=en;
         resetTracking();
     }
@@ -1336,6 +1358,7 @@ struct Game{
         if(m.pad)put(m.at(m.pad),~keys);
         U stop=0x8007070c;
         module(english).takeEvents();
+        memCards.flush(m,[&](U dev,U spec){deliverEvent(dev,spec);});
         unsigned events=0;
         for(int i=0;i<4096;i++){
             int rc=run(100000,stop);
@@ -2406,7 +2429,10 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             memcpy(out,reply.c_str(),reply.size()+1);
             return 0;
         }
-        if(op=="stop"||op=="new"||op=="load"||op=="edition"||op=="init")clearHistory();
+        if(op=="stop"||op=="new"||op=="load"||op=="edition"||op=="init"||op=="replay"||op=="resumeCampaign"){
+            clearHistory();
+            memCards.resetRuntime();
+        }
         if(op=="rewind"){
             int width=std::stoi(arg);
             require(game && width>=320 && width<=560,"Invalid rewind");
@@ -2473,6 +2499,7 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             auto settings=J::parse(arg);
             writeFile(root/"launcher.json",settings.dump());
             applyGameplayOptions(settings);
+            memCards.configure(root);
         }else if(op=="edition"){
             require(arg=="en"||arg=="ja"||arg=="pt-BR","Unsupported language");
             require(arg!="pt-BR"||!ptLines.empty(),"No pt-BR subtitles");
@@ -2488,7 +2515,27 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             modules[0].reset();
             imported=0;
             importing=std::async(std::launch::async,importImage,arg=="local"?local:fs::u8path(arg));
-        }else if(op=="stop"){game.reset();replayChapter=-1;}
+        }else if(op=="stop"){game.reset();replayChapter=-1;memCards.resetRuntime();}
+        else if(op=="cardInfo"){
+            S reply=memCards.info().dump();
+            require(reply.size()<65536,"Card info too large");
+            memcpy(out,reply.c_str(),reply.size()+1);
+            return 0;
+        }else if(op=="cardFormat"){
+            require(arg=="0"||arg=="1","Invalid card slot");
+            memCards.formatCard(std::stoi(arg));
+        }else if(op=="cardExport"||op=="cardImport"){
+            auto bar=arg.find('|');
+            require(bar!=S::npos,"Card path missing");
+            S slotText=arg.substr(0,bar);
+            require(slotText=="0"||slotText=="1","Invalid card slot");
+            int slot=std::stoi(slotText);
+            fs::path path=fs::u8path(arg.substr(bar+1));
+            S err;
+            bool ok=op=="cardExport"?memCards.exportCard(slot,path,err):
+                memCards.importCard(slot,path,err);
+            if(!ok)throw std::runtime_error(err);
+        }
         else if(op=="new"){
             replayChapter=-1;
             clearCampaignBackup();
@@ -2632,6 +2679,7 @@ static void setup(){
     if(!smoke)applyGameplayOptions(readJson(root/"launcher.json"));
     indexSlots();
     loadChapters();
+    memCards.configure(root);
     // Optional music library: reuse a verified cache or extract it from the
     // player's own disc. Failures stay on the music page and never block play.
     musicLibraryEnsure(false);
