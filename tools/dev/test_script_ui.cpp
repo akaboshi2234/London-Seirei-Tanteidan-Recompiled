@@ -37,8 +37,9 @@ int main(int argc,char** argv){
             size_t need=12+e.blockSize;
             if(at+need>0x1c0000)throw std::runtime_error("Static staging RAM full");
             B* h=ram2+at;
-            h[0]=0xa2; h[1]=0x02; // script-UI modes are 2/3/4
-            h[4]=B(e.blockSize&0xff); h[5]=B((e.blockSize>>8)&0xff);
+            h[0]=e.opcode; h[1]=e.opcode==0xa2?0x02:0; // script-UI modes are 2/3/4
+            if(e.opcode==0xa2)h[4]=B(e.blockSize&0xff),h[5]=B((e.blockSize>>8)&0xff);
+            else{B so=B(e.sizeOff); h[so]=B(e.blockSize&0xff); h[so+1]=B((e.blockSize>>8)&0xff);}
             memcpy(h+10,e.raw.data(),e.raw.size());
             h[10+e.blockSize]=0; h[11+e.blockSize]=0x0a;
             placed.emplace_back(at,&e); at+=need;
@@ -48,7 +49,7 @@ int main(int argc,char** argv){
         size_t ok=0;
         for(auto& [addr,e]:placed){
             B* h=ram2+addr;
-            bool good=h[0]==0xa2&&h[1]==0x02&&(word(h+4)&0xffff)==(U)e->blockSize
+            bool good=h[0]==e->opcode&&(e->opcode==0xcb?(word(h+6)&0xffff):(word(h+4)&0xffff))==(U)e->blockSize
                 &&!memcmp(h+10,e->pt.data(),e->pt.size())
                 &&h[10+e->pt.size()]==0
                 &&h[10+e->blockSize]==0&&h[11+e->blockSize]==0x0a;

@@ -313,6 +313,8 @@ struct PtStaticEntry {
     std::vector<B> raw;
     S pt;                 // encoded + compressed bytes (may contain 0x81..0xFF tokens)
     int blockSize=0;
+    B opcode=0xA2;        // 0xA2 dialogue/script UI, 0xCB document, 0xCE reward/retry prompt
+    int sizeOff=4;        // record size field: +4 (A2/CE) or +6 (CB)
 };
 // Rebuilt M/ page archive (newspaper/cases/items/notices/dossiers/destinations):
 // full file bytes overlaid on the English disc reads of that file.
@@ -818,6 +820,10 @@ static void loadPtPackage(const fs::path& dir){
             s.id=id; s.context=e.value("context",S{});
             s.ptUtf8=e.at("ptbr").get<S>();
             s.blockSize=e.at("block_size").get<int>();
+            s.opcode=e.value("opcode",0xA2);
+            s.sizeOff=e.value("size_off",4);
+            require(s.opcode==0xA2||s.opcode==0xCB||s.opcode==0xCE,"Static block opcode: "+id);
+            require(s.sizeOff==(s.opcode==0xCB?6:4),"Static block size offset: "+id);
             require(ptHexDecode(e.at("en_raw_hex").get<S>(),s.raw),"Bad en_raw_hex");
             require(!s.raw.empty()&&s.blockSize>=2,"Static block data");
             S enc;
@@ -1469,6 +1475,21 @@ static void packagesLoad(){
 // Match the existing JP-keyed subtitles to Cabal records without switching
 // the game's font, executable or resident menu data at a scene boundary.
 static bool ptRecord(const B* p){return p[0]==0xa2 && p[1]<=4;}
+// CB document blocks (size at +6) and CE prompt blocks (size at +4) carry the
+// same 10-byte header + text + 00 0a trailer layout as A2 dialogue.
+static bool ptBlockAt(const B* ram,size_t h,B opcode,int sizeOff,size_t size){
+    if(h+12+size>0x200000)return false;
+    if(ram[h]!=opcode)return false;
+    if(opcode==0xa2||opcode==0xce){if(ram[h+1]>4)return false;}
+    else if(ram[h+1]!=0)return false;
+    return size_t(word(ram+h+sizeOff)&0xffff)==size;
+}
+static bool ptRangeHeaderOk(const B* ram,size_t h,size_t size){
+    B op=ram[h];
+    if(op==0xa2||op==0xce)return ram[h+1]<=4&&size_t(word(ram+h+4)&0xffff)==size;
+    if(op==0xcb)return ram[h+1]==0&&size_t(word(ram+h+6)&0xffff)==size;
+    return false;
+}
 static const std::set<std::pair<S,S>>& englishCaptionKeys(){
     static const auto keys=[]{
         std::set<std::pair<S,S>> result;
@@ -1618,10 +1639,7 @@ static void ptSyncPatchedRanges(Game& g){
                     if(memcmp(ram+r.addr,r.pt.data(),r.pt.size())!=0)continue;
                     if(ram[r.addr+r.pt.size()]!=0)continue;
                 }else{
-                    size_t h=r.addr-10;
-                    if(ram[h]!=0xa2)continue;
-                    U size=word(ram+h+4)&0xffff;
-                    if(size!=r.size)continue;
+                    if(!ptRangeHeaderOk(ram,r.addr-10,r.size))continue;
                     if(memcmp(ram+r.addr,r.pt.data(),r.pt.size())!=0)continue;
                     if(ram[r.addr+r.pt.size()]!=0)continue;
                 }
@@ -1717,9 +1735,7 @@ static void ptSyncPatchedRanges(Game& g){
                 // the patched bytes (and their NUL) are still in place.
                 ok=memcmp(ram+r.addr,r.pt.data(),r.pt.size())==0&&ram[r.addr+r.pt.size()]==0;
             }else{
-                size_t h=r.addr-10;
-                ok=ram[h]==0xa2;
-                if(ok){U size=word(ram+h+4)&0xffff;ok=size==r.size;}
+                ok=ptRangeHeaderOk(ram,r.addr-10,r.size);
                 if(ok)ok=memcmp(ram+r.addr,r.pt.data(),r.pt.size())==0&&ram[r.addr+r.pt.size()]==0;
             }
         }
@@ -1844,8 +1860,8 @@ static bool ptScanEnglishBlocks(Game& g){
         if(at+plen>0x200000||memcmp(ram+at,pat.data(),plen)!=0)return false;
         if(at<10)return false;
         size_t h=at-10;
-        if(!ptRecord(ram+h))return false;
-        U size=word(ram+h+4)&0xffff;
+        if(!ptBlockAt(ram,h,e.opcode,e.sizeOff,e.blockSize))return false;
+        U size=word(ram+h+e.sizeOff)&0xffff;
         if(!(size>=plen&&size>=e.pt.size()+1&&size==(U)e.blockSize&&h+12+size<=0x200000))return false;
         for(size_t k=0;k<size-plen;k++)if(ram[at+plen+k]!=0)return false;
         memset(ram+at,0,size);

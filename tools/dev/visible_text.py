@@ -34,9 +34,9 @@ def audit(text, en, capacity, widths, glyphs):
         issues.append('encoding')
     elif len(raw) >= capacity:
         issues.append('capacity')
-    if tokens.count(b'\x0f') != text.count('{name}'):
+    if tokens.count(b'\x0f') != text.count('{name}') + text.count('\x0f'):
         issues.append('name')
-    if tokens.count(b'\x0e') != text.count('\x0e'):
+    if tokens.count(b'\x0e') != text.count('{d}') + text.count('\x0e'):
         issues.append('value')
     prefix = rb'(?m)^\x0c[\x08 ]*'
     if re.findall(prefix, tokens) != re.findall(prefix, raw or b''):
@@ -53,7 +53,8 @@ def audit(text, en, capacity, widths, glyphs):
                 or not any(g.get('rows', [])) or not g.get('base_width')):
             issues.append('glyph')
         return g.get('base_width', 0)
-    rows = text.replace('{name}', 'W'*8).replace('\x0e','99999').split('\n')
+    rows = (text.replace('{name}', 'W'*8).replace('\x0f','W'*8)
+                .replace('{d}','99999').replace('\x0e','99999').split('\n'))
     px = [sum(map(width, line)) for line in rows]
     if max(px)>280:
         issues.append('width')
@@ -134,8 +135,10 @@ def scripts(db, name, a, b):
             continue
         screen = 'documento' if document else 'continuar' if b'/s' in raw else 'recompensa'
         key = 'page:'+sha(raw.rstrip()) if document else 'ce:'+sha(raw)
+        en = b[i+10:j].rstrip(b'\0') if j<=len(b) else b''
         row = db.add(key,'documents' if document else 'reward-retry',f'{name}@{i:#x}',
-                     f'{name} {m[0].hex()} {screen}',unit='page' if document else 'prompt')
+                     f'{name} {m[0].hex()} {screen}', (size,en) if en else None,
+                     unit='page' if document else 'prompt')
         row['parameters'] = {'values':raw.count(b'/d'),'options':raw.count(b'/s')}
     for m in re.finditer(rb'\xa2[\x00-\x04]', a):
         i = m.start()
@@ -350,12 +353,14 @@ def status(db, key, pkg):
             text = next(iter(opts))
             issues,px = audit(text,en,n,widths,glyphs)
             errors.update(issues)
+            if (key.startswith('page:') or key.startswith('ce:')) and px and max(px)>240:
+                errors.add('width')
             sizes.append(px)
         texts.add(text)
         matched += 1
     if len(texts)>1:
         errors.add('variants')
-    if key in lines and texts and not any(re.sub(r'(?m)^\x0c[\x08 ]*','',t.replace('{name}','o menino').replace('{p}','$').replace('{d}','0')).strip()==lines[key].strip() for t in texts):
+    if key in lines and texts and not any(re.sub(r'(?m)^\x0c[\x08 ]*','',t.replace('\x0f','{name}').replace('\x0e','{d}').replace('{name}','o menino').replace('{p}','$').replace('{d}','0')).strip()==lines[key].strip() for t in texts):
         errors.add('subtitle-diff')
     runtime=page_runtime if (key.startswith('page:') and not db.variants[key]) else bool(variants and matched==len(variants))
     return dict(subtitle=bool(lines.get(key)), runtime=runtime,

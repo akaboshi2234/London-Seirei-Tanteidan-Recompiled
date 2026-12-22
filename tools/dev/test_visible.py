@@ -16,6 +16,21 @@ class Coverage(unittest.TestCase):
         scripts(db,'S/02.',b'\xce'+a[1:],b)
         self.assertEqual({x['category'] for x in db.rows.values()},{'documents','reward-retry','narration'})
 
+    def test_cbce_variants(self):
+        db = Series()
+        doc = b'\xcb\x00\x00\x00\x00\x00\x04\x00\x00\x00ABCD\x00\n'
+        en = b'\xcb\x00\x00\x00\x00\x00\x04\x00\x00\x00WXYZ\x00\n'
+        scripts(db,'S/01.',doc,en)
+        row = next(iter(db.rows.values()))
+        self.assertEqual((row['category'], row['unit']), ('documents', 'page'))
+        self.assertEqual(db.variants[row['id']], {(4, b'WXYZ')})
+        ce = b'\xce\x00\x00\x00\x03\x00\x00\x00\x00\x00\x0eE1\x00\n'
+        ce_en = b'\xce\x00\x00\x00\x03\x00\x00\x00\x00\x00$1\x00\n'
+        scripts(db,'S/00.',ce,ce_en)
+        row = next(r for r in db.rows.values() if r['category'] == 'reward-retry')
+        self.assertEqual(row['unit'], 'prompt')
+        self.assertEqual(db.variants[row['id']], {(3, b'$1')})
+
     def test_dictionary(self):
         self.assertEqual(controls(b'\x10\x0f\x15\n\x14\x0c\x0f'), b'???\x0f')
 
@@ -36,6 +51,11 @@ class Coverage(unittest.TestCase):
         self.assertIn('glyph', audit('Não', b'No', 20, widths, {})[0])
         self.assertIn('capacity', audit('Sim', b'Yes', 3, widths, {})[0])
         self.assertFalse(audit('Sim', b'\x10\x0f', 4, widths, {})[0])
+        # Static CB/CE package entries keep the game's control tokens as bytes.
+        self.assertFalse(audit('At\x0f', b'At\x0f', 40, widths, {})[0])
+        self.assertFalse(audit('Ganho: \x0e libras', b'Gain: \x0e', 40, widths, {})[0])
+        self.assertIn('value', audit('Ganho: \x0e', b'Gain', 40, widths, {})[0])
+        self.assertIn('name', audit('At\x0f', b'At', 40, widths, {})[0])
 
     def test_groups(self):
         self.assertEqual(group_of('dialogue'), 'dialogos')

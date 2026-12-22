@@ -94,7 +94,7 @@ def scan_blocks(name, jp, en):
                    opcode=0xCB if document else 0xCE, size_off=6 if document else 4)
 
 
-def _encode_chars(line, prompt=False):
+def _encode_chars(line, prompt=False, page=False):
     enc_line = bytearray()
     i = 0
     while i < len(line):
@@ -128,7 +128,7 @@ def _encode_chars(line, prompt=False):
             raise ValueError("%s in %r" % (why, line))
         enc_line += b
     for b in enc_line:
-        if b in FORBIDDEN:
+        if page and b in FORBIDDEN:
             raise ValueError("forbidden page byte %02x in %r" % (b, line))
         if b == 0:
             raise ValueError("NUL in text")
@@ -136,13 +136,18 @@ def _encode_chars(line, prompt=False):
 
 
 def _encode_lines(text, name_ok=True, prompt=False):
-    """Encode source pt text for script blocks (CB/CE): CRLF lines."""
+    """Encode source pt text for script blocks (CB/CE). The English fan
+    patch separates lines with a single LF (0x0a) and has no trailing break;
+    CRLF double-spaces the document/prompt window."""
     out = bytearray()
-    for line in text.split("\n"):
+    lines = text.split("\n")
+    for idx, line in enumerate(lines):
         if "{s}" in line:
             if not prompt or not line.startswith("{s}"):
                 raise ValueError("unexpected {s} in %r" % line)
-        out += _encode_chars(line, prompt) + b"\r\n"
+        out += _encode_chars(line, prompt)
+        if idx < len(lines) - 1:
+            out.append(0x0A)
     return bytes(out)
 
 
@@ -156,7 +161,7 @@ def _encode_page(name, text):
     out = bytearray()
     last = len(lines) - 1
     for idx, line in enumerate(lines):
-        out += _encode_chars(line)
+        out += _encode_chars(line, page=True)
         if name in ("M/NP.", "M/SS.", "M/KL."):
             if idx == 0:
                 out += b"\r\n"
@@ -177,7 +182,8 @@ def _encode_page(name, text):
 
 
 def _width_check(text, widths, limit, where):
-    rows = text.replace("{name}", "WWWWWWWW").replace("{p}", "xx").split("\n")
+    rows = (text.replace("{name}", "WWWWWWWW").replace("{p}", "xx")
+                .replace("{d}", "99999").replace("{s}", "").split("\n"))
     for row in rows:
         w = text_width(row, widths)
         if w > limit:
@@ -248,16 +254,20 @@ def build(widths):
                                      (key, len(body), blk["size"], text[:40]))
                 if b"\x00" in body:
                     raise ValueError("NUL in " + key)
-                lines[key] = text.replace("{name}", "o menino").replace("{d}", "0")
+                lines[key] = (text.replace("{name}", "o menino").replace("{d}", "0")
+                                  .replace("{s}", ""))
                 sig = (blk["size"], blk["en_raw"])
                 if sig in seen:
                     if seen[sig] != text:
                         raise ValueError("conflicting English block: " + key)
                     continue
                 seen[sig] = text
+                # Runtime static entries carry game control bytes (no placeholders).
+                ptbr_game = (text.replace("{s}", "\x0c\x08\x08")
+                                 .replace("{name}", "\x0f").replace("{d}", "\x0e"))
                 entries.append(dict(id=key, file=fname, num=0, block_size=blk["size"],
                                     en_raw_hex=blk["en_raw"].hex(), pt_raw_hex=body.hex(),
-                                    ptbr=text, context="%s %s" % (fname, blk["kind"]),
+                                    ptbr=ptbr_game, context="%s %s" % (fname, blk["kind"]),
                                     opcode=blk["opcode"], size_off=blk["size_off"]))
     static = [e for e in entries if e.get("opcode")]
     page_entries = [e for e in entries if not e.get("opcode")]

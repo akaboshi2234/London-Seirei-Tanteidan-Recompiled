@@ -115,7 +115,8 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 - `--verify` checks JP/EN pairing. `tools/dev/test_script_ui.cpp` additionally checks
   the English S/00 script in disposable RAM, including choices and player names,
   and stages every static package entry to confirm real in-place replacement
-  (807/807, zero padding + 00 0A trailer preserved).
+  (824/824: 807 script-UI + 14 CB documents + 3 CE prompts; zero padding + 00 0A
+  trailer preserved).
 - M/ page archives (`M/NP.` newspaper, `M/SS.` cases, `M/FG.` items, `M/MW.` notices,
   `M/KL.` dossiers, `M/SW.` destinations): 131 records (176 occurrences) are translated in
   `tools/pages.pt-BR.json` and built as the `pages` variant (schema `london-ptbr-page-v1`)
@@ -129,6 +130,21 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
   In-game 320x240 captures checked newspaper, items, cases, destinations and dossiers
   (accents, no clipping); notice window text is covered by the same work-buffer range and
   window dump.
+- CB documents (9 inventory IDs, 14 unique blocks including copies shared with M/ pages)
+  live in `tools/pages.pt-BR.json` keyed by `page:`; CE reward/continue prompts (3) live
+  in `tools/prompts.pt-BR.json` keyed by `ce:`. `build_pages.py` scans the S/ files for
+  0xCB (size at +6) and 0xCE (size at +4) blocks, encodes LF-separated lines as the
+  English patch does (0x0A breaks, `{s}` -> 0x0C 08 08, `{d}` -> 0x0E, `{name}` -> 0x0F),
+  checks <=240 px lines and block capacity, and emits static entries carrying
+  `opcode`/`size_off` plus the game control bytes. `host.cpp` keeps per-entry opcode/size
+  offset and matches 0xCB headers with byte[1]==0 and 0xCE/A2 with mode<=4.
+  `test_script_ui.cpp` stages all 824 static entries in disposable RAM (824/824);
+  `--verify` closes 830/830 records, 131/131 pages and the menu set. `visible_text.py`
+  now assigns English variants to CB/CE rows and validates raw control tokens in
+  `ptbr`, so documents (9/9) and reward-retry (3/3) count as runtime. Private in-game
+  320x240 captures checked every CB document and CE prompt (accents, line breaks, no
+  clipping/overlap); the `{name}` address line was also probed with an 8xW name and the
+  document window widened without clipping.
 - Build `tools/dev/probe_ui.cpp` like the script test. Use SDL dummy drivers and
   `LONDON_TEST_ROOT` pointing to a private test directory. For a disposable field
   save in `probe-slot`, run `PROBE_LOAD=1 ./probe_ui 240 30 stats '5:4:10,25:4:8000,45:4:20,130:4:20'`.
