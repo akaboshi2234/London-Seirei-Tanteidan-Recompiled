@@ -1,5 +1,5 @@
 import unittest
-from visible_text import controls, audit, Series, scripts, group_of, coverage
+from visible_text import controls, audit, Series, scripts, tables, group_of, coverage
 
 
 class Coverage(unittest.TestCase):
@@ -56,6 +56,22 @@ class Coverage(unittest.TestCase):
         self.assertFalse(audit('Ganho: \x0e libras', b'Gain: \x0e', 40, widths, {})[0])
         self.assertIn('value', audit('Ganho: \x0e', b'Gain', 40, widths, {})[0])
         self.assertIn('name', audit('At\x0f', b'At', 40, widths, {})[0])
+
+    def test_weapon_skill_tables(self):
+        db = Series()
+        stride = 210
+        def cell(text, width):
+            raw = text.encode('cp932') if isinstance(text, str) else text
+            return raw + b'\0' * (width - len(raw))
+        header = cell('名前', stride)
+        jp = header + cell('テスト', 20) + cell('説明', 64) + b'\0' * 126
+        en = header + cell('Test', 20) + cell('Desc', 64) + b'\0' * 126
+        self.assertTrue(tables(db, 'BTL/D/W_TEST.DAT', jp, en))
+        rows = list(db.rows.values())
+        self.assertEqual({r['category'] for r in rows}, {'skill-name', 'skill-help'})
+        self.assertTrue(all(group_of(r['category']) == 'itens-habilidades' for r in rows))
+        self.assertEqual({loc.split('@')[1] for r in rows for loc in r['locations']},
+                         {'0xd2', '0xe6'})
 
     def test_groups(self):
         self.assertEqual(group_of('dialogue'), 'dialogos')

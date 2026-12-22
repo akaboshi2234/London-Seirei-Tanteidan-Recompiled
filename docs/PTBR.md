@@ -182,3 +182,13 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
   reads the installed file at startup and reloads it with the locales; packaging scripts reject
   a pt-BR package with lines but without valid coverage data. `--smoke` checks the parser,
   missing-file fallback, locale keys, totals and captures the home/language pages in pt-BR.
+- Weapon/character skill menus (`t_343501d8`): the battle engine copies individual
+  210-byte records out of `BTL/D/W_*.DAT` into RAM (0xB0310..0xB46F8) and builds the
+  weapon-skill submenu from those copies, so patching only the whole table left the
+  options in English. `ptBuildItemTables()` now keeps the translated `W_*` records and
+  `ptScanSkillRecords()` replaces name/help in matching copies (exact 210-byte record,
+  or a unique name+help match) and registers their accent ranges. All 794 skill fields
+  and 357 record copies are staged by `tools/dev/test_skills.cpp` (0 failures); in-game
+  slingshot menu, status/equipment and battle result windows checked in pt-BR. Coverage
+  unchanged: itens/habilidades 1.166/1.166 (100%), 1.484 occurrences, `publish_coverage.py
+  --check` OK. Details in `docs/PTBR-COVERAGE.md`.

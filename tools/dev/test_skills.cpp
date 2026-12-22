@@ -48,6 +48,54 @@ int main(){
         memset(ram+base,0,data.size());
         g->ptDirty=true;
     }
+    // The battle engine copies individual 210-byte W_* records (without the
+    // table header) into its runtime skill area and builds the weapon-skill
+    // menu from those copies; patchEnglishDialogue must translate them even
+    // when no whole table and no dirty scan is involved.
+    {
+        int recordsChecked=0, recordsPatched=0;
+        constexpr U slot=0xB2000;
+        for(const char* name:{"BTL/D/W_AIB.DAT","BTL/D/W_HRN.DAT","BTL/D/W_MONS.DAT",
+                              "BTL/D/W_SHJ.DAT","BTL/D/W_SRT.DAT"}){
+            auto it=files.find(name);
+            if(it==files.end()){fprintf(stderr,"missing file %s\n",name);failures++;continue;}
+            auto& fd=*it;
+            U lba=fd.at(0).get<U>(), fileBytes=fd.at(1).get<U>();
+            auto data=module(true).read(lba,(fileBytes+2047)/2048);
+            for(size_t off=210;off+210<=fileBytes;off+=210){
+                bool hasEntry=false;
+                for(const auto& e:ptPkg.itemEntries)
+                    if(e.file==name&&e.off>=off&&e.off<off+210){hasEntry=true;break;}
+                if(!hasEntry)continue;
+                memset(ram+slot,0,210);
+                memcpy(ram+slot,data.data()+off,210);
+                g->ptDirty=false;
+                patchEnglishDialogue(*g);
+                bool ok=true;
+                for(const auto& e:ptPkg.itemEntries){
+                    if(e.file!=name||e.off<off||e.off>=off+210)continue;
+                    size_t local=e.off-off;
+                    if(memcmp(ram+slot+local,e.pt.data(),e.pt.size())!=0||
+                       ram[slot+local+e.pt.size()]!=0) ok=false;
+                }
+                for(size_t k=0;k<210;k++){
+                    bool field=false;
+                    for(const auto& e:ptPkg.itemEntries){
+                        if(e.file!=name||e.off<off||e.off>=off+210)continue;
+                        size_t local=e.off-off;
+                        if(k>=local&&k<local+size_t(e.width)){field=true;break;}
+                    }
+                    if(!field&&ram[slot+k]!=B(data[off+k])){ok=false;break;}
+                }
+                recordsChecked++;
+                if(ok)recordsPatched++;
+                else{fprintf(stderr,"record copy unpatched %s @%zu\n",name,off);failures++;}
+                memset(ram+slot,0,210);
+            }
+        }
+        fprintf(stderr,"record copies patched=%d/%d\n",recordsPatched,recordsChecked);
+        if(recordsChecked==0)failures++;
+    }
     auto expect=[&](const char* file,U off,const char* text){
         for(const auto& e:ptPkg.itemEntries){
             if(e.file!=file||e.off!=off)continue;

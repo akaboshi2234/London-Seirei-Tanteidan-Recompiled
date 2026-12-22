@@ -2253,6 +2253,24 @@ struct PtItemTable {
 static std::vector<PtItemTable> ptItemTables;
 static bool ptItemTablesBuilt=false;
 static std::vector<std::vector<size_t>> ptItemHeadCache;
+// The engine copies individual 210-byte records out of BTL/D/W_*.DAT into its
+// runtime skill area (0xB0310..0xB46F8) and builds the weapon-skill menu from
+// those copies, so the whole-table scan below never sees them. Keep the
+// translated record bytes ready and replace exact English copies in RAM.
+struct PtSkillRecordField {
+    uint16_t off=0;
+    uint8_t width=0;
+    std::vector<B> en;
+    S pt;
+};
+struct PtSkillRecord {
+    std::vector<B> en;
+    std::vector<B> pt;
+    std::vector<PtSkillRecordField> fields;
+};
+static std::vector<PtSkillRecord> ptSkillRecords;
+static std::vector<int> ptSkillRecordBucket(65536,-1);
+static std::vector<std::vector<size_t>> ptSkillRecordBucketItems;
 static size_t ptItemStride(const S& f){
     if(f.ends_with("/ITEM.DAT"))return 150;
     if(f.ends_with("/FLD_ITEM.DAT"))return 122;
@@ -2264,6 +2282,9 @@ static void ptBuildItemTables(){
     if(ptItemTablesBuilt)return;
     ptItemTablesBuilt=true;
     ptItemTables.clear();
+    ptSkillRecords.clear();
+    std::fill(ptSkillRecordBucket.begin(),ptSkillRecordBucket.end(),-1);
+    ptSkillRecordBucketItems.clear();
     if(ptPkg.itemEntries.empty())return;
     std::map<S,size_t> index;
     for(const auto& e:ptPkg.itemEntries){
@@ -2292,8 +2313,35 @@ static void ptBuildItemTables(){
             t.head.assign(data.begin(),data.begin()+stride);
             t.tailOff=extraStart;
             t.tail.assign(data.begin()+extraStart,data.begin()+extraStart+extraLen);
+            if(stride==210&&t.file.starts_with("BTL/D/W_")){
+                size_t records=std::min<size_t>(data.size(),size)/stride;
+                for(size_t idx=1;idx<records;idx++){
+                    size_t base=idx*stride;
+                    PtSkillRecord rec;
+                    rec.en.assign(data.begin()+base,data.begin()+base+stride);
+                    rec.pt=rec.en;
+                    for(const PtItemEntry* e:t.entries){
+                        if(e->off<base||e->off+size_t(e->width)>base+stride)continue;
+                        size_t local=e->off-base;
+                        if(memcmp(rec.en.data()+local,e->en.data(),e->en.size())!=0)continue;
+                        memset(rec.pt.data()+local,0,e->width);
+                        memcpy(rec.pt.data()+local,e->pt.data(),e->pt.size());
+                        rec.fields.push_back({uint16_t(local),uint8_t(e->width),e->en,e->pt});
+                    }
+                    if(!rec.fields.empty())ptSkillRecords.push_back(std::move(rec));
+                }
+            }
         }
-    }catch(...){ptItemTables.clear();ptItemTablesBuilt=false;}
+        for(size_t i=0;i<ptSkillRecords.size();i++){
+            const auto& rec=ptSkillRecords[i];
+            uint16_t key=uint16_t(rec.en[0])|(uint16_t(rec.en[1])<<8);
+            if(ptSkillRecordBucket[key]<0){
+                ptSkillRecordBucket[key]=int(ptSkillRecordBucketItems.size());
+                ptSkillRecordBucketItems.emplace_back();
+            }
+            ptSkillRecordBucketItems[size_t(ptSkillRecordBucket[key])].push_back(i);
+        }
+    }catch(...){ptItemTables.clear();ptSkillRecords.clear();ptSkillRecordBucketItems.clear();ptItemTablesBuilt=false;}
 }
 static bool ptScanItemTables(Game& g){
     PtPerfTimer _pt(ptPerfScanItemsMs,ptPerfScanItemsCalls);
@@ -2352,6 +2400,55 @@ static bool ptScanItemTables(Game& g){
     }
     return any;
 }
+static bool ptScanSkillRecords(Game& g){
+    if(ptSkillRecords.empty()){
+        ptBuildItemTables();
+        if(ptSkillRecords.empty())return false;
+    }
+    auto& ram=g.cpu.ram;
+    bool any=false;
+    constexpr size_t begin=0xB0000, end=0xB8000;
+    size_t p=begin;
+    while(p+210<=end){
+        uint16_t key=uint16_t(ram[p])|(uint16_t(ram[p+1])<<8);
+        int b=ptSkillRecordBucket[key];
+        bool hit=false;
+        if(b>=0){
+            const PtSkillRecord* chosen=nullptr;
+            for(size_t idx:ptSkillRecordBucketItems[size_t(b)]){
+                const auto& rec=ptSkillRecords[idx];
+                if(memcmp(ram+p,rec.en.data(),210)==0){chosen=&rec;break;}
+            }
+            if(!chosen){
+                // The engine copies whole records but may alter stats bytes.
+                // Fall back to the name+help area only when it identifies one
+                // record uniquely (duplicate English strings can differ in pt).
+                size_t found=0;int count=0;
+                for(size_t idx:ptSkillRecordBucketItems[size_t(b)]){
+                    const auto& rec=ptSkillRecords[idx];
+                    if(memcmp(ram+p,rec.en.data(),84)==0){found=idx;++count;}
+                }
+                if(count==1)chosen=&ptSkillRecords[found];
+            }
+            if(chosen){
+                hit=true;
+                for(const auto& f:chosen->fields){
+                    size_t addr=p+f.off;
+                    if(addr+f.width>0x200000)continue;
+                    if(memcmp(ram+addr,f.en.data(),f.en.size())==0&&ram[addr+f.en.size()]==0){
+                        memset(ram+addr,0,f.width);
+                        memcpy(ram+addr,f.pt.data(),f.pt.size());
+                        any=true;
+                    }
+                    if(memcmp(ram+addr,f.pt.data(),f.pt.size())==0&&ram[addr+f.pt.size()]==0)
+                        ptRegisterPatchedRange(addr,f.width,f.pt,true);
+                }
+            }
+        }
+        p+=hit?210:1;
+    }
+    return any;
+}
 // Hash of the active A2 dialogue block (player name is substituted into this
 // copy at activation time). A dynamic-name fallback only has to run when this
 // block actually changes instead of decoding it on every frame.
@@ -2381,6 +2478,7 @@ static bool patchEnglishDialogue(Game& g){
         ptCommitDirtyScan(g.cpu.ram);
         g.ptActiveSig=0;
     }
+    if(ptScanSkillRecords(g))any=true;
     // Fallback for a template that only becomes visible at activation time:
     // compose with the current typed name (never a concrete-name byte pattern).
     if(!ptPkg.dynamicEntries.empty()){
