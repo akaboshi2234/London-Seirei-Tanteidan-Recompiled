@@ -75,7 +75,6 @@
   "missingEn": "英語版のビルドが必要です。",
   "sharedSave": "セーブデータは共通です。次のエリアに移動すると言語が切り替わります。",
   "crtStrength": "CRT の強さ",
-  "subtitles": "字幕",
   "resetPicture": "画面設定をリセット",
   "touchSize": "ボタンサイズ",
   "touchAlpha": "ボタンの不透明度",
@@ -123,7 +122,6 @@
   "replayChapter": "チャプター %d を再生中",
   "resumeCampaign": "メインキャンペーンを再開",
   "campaignNote": "メインキャンペーンは自動・手動セーブスロットに残っています。",
-  "guide": "探偵ガイド",
   "memCardTitle": "メモリーカード（ゲーム内セーブ）",
   "memCardEnable": "ゲームのメモリーカード保存を有効にする",
   "memCardSecond": "2枚目のカード（スロット2）",
@@ -138,5 +136,11 @@
   "memCardExport": ".mcr/.mcd をエクスポート",
   "memCardFormatted": "メモリーカードをフォーマットしました",
   "memCardImported": "メモリーカードをインポートしました",
-  "memCardExported": "メモリーカードをエクスポートしました"
+  "memCardExported": "メモリーカードをエクスポートしました",
+  "ngplusButton": "ニューゲーム+",
+  "ngplusWarningTitle": "ニューゲーム+を開始しますか？",
+  "ngplusWarningBody": "ニューゲーム+は、プレイヤーの進行状況（レベル、EXP、HP/SP、能力値、特技、装備、アイテム、所持金）を引き継いだまま、プロローグ（チャプター0）から本編をやり直します。解放済みチャプター、各チャプターの開始スナップショット、リプレイ用オートセーブは削除されます。手動セーブはそのまま保持され、開始前にバックアップが作成されます。続行しますか？",
+  "ngplusCancel": "キャンセル",
+  "ngplusConfirm": "確認",
+  "ngplusStarted": "ニューゲーム+を開始しました。進行状況を引き継いでプロローグから再開します。"
 }

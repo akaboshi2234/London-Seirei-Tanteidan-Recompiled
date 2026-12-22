@@ -1,6 +1,6 @@
 name: Windows portable package
 
-# Builds London-Recompiled-v0.4.1-Windows-x64.zip with MSVC + Ninja on a Windows
+# Builds London-Recompiled-v0.4.3-Windows-x64.zip with MSVC + Ninja on a Windows
 # runner and publishes it as a workflow artifact. Pushing a v* tag additionally
 # attaches it to that GitHub release. No game files are needed or produced.
 on:
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       attach_tag:
-        description: "Attach the built ZIP to this release tag (for example v0.4.1). Leave empty for artifact only."
+        description: "Attach the built ZIP to this release tag (for example v0.4.3). Leave empty for artifact only."
         required: false
         default: ""
 
@@ -25,7 +25,7 @@ env:
   ZIG_VERSION: 0.13.0
   ZIG_ZIP_SHA256: d859994725ef9402381e557c60bb57497215682e355204d754ee3df75ee3c158
   ZIG_EXE_SHA256: 2e44af5bbf7a72ef8cbdae370284687c95d65a19affa469d2ad0364d905b8e84
-  PACKAGE_NAME: London-Recompiled-v0.4.1-Windows-x64.zip
+  PACKAGE_NAME: London-Recompiled-v0.4.3-Windows-x64.zip
 
 jobs:
   build:
@@ -79,6 +79,7 @@ jobs:
           foreach ($name in 'LondonRecompiled.exe', 'SDL3.dll', 'recomplauncher.json',
                            'MUSIC.md', 'CREDITS.md', 'translations/pt-BR/lines.json',
                            'translations/pt-BR/manifest.json', 'translations/pt-BR/coverage.json',
+                           'src/runtime/cpu/program.cpp', 'src/runtime/module_api.hpp',
                            'tools/zig/zig.exe') {
             if (!(Test-Path -LiteralPath (Join-Path $dir $name))) { throw "Missing from package: $name" }
           }
@@ -119,10 +120,31 @@ jobs:
           # fail the step.
           exit 0
 
+      - name: Runtime compatibility and migration tests
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'compat-pkg'
+          if (Test-Path -LiteralPath $dir) { Remove-Item -Recurse -Force -LiteralPath $dir }
+          python -m zipfile -e "build-portable/$env:PACKAGE_NAME" $dir
+          if ($LASTEXITCODE -ne 0) { throw "zip extraction failed ($LASTEXITCODE)" }
+          $exe = Join-Path $dir 'LondonRecompiled.exe'
+          python tests/test_runtime_compat.py --exe $exe --compiler cl
+          if ($LASTEXITCODE -ne 0) { throw "Runtime compatibility tests failed" }
+
+      - name: Compile runtime module from packaged sources
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'module-pkg'
+          if (Test-Path -LiteralPath $dir) { Remove-Item -Recurse -Force -LiteralPath $dir }
+          python -m zipfile -e "build-portable/$env:PACKAGE_NAME" $dir
+          if ($LASTEXITCODE -ne 0) { throw "zip extraction failed ($LASTEXITCODE)" }
+          python tests/test_module_compile.py --package $dir --zig (Join-Path $dir 'tools/zig/zig.exe') --target x86_64-windows-gnu
+          if ($LASTEXITCODE -ne 0) { throw "Runtime module compile from package failed" }
+
       - name: Upload ZIP artifact
         uses: actions/upload-artifact@v4
         with:
-          name: London-Recompiled-v0.4.1-Windows-x64
+          name: London-Recompiled-v0.4.3-Windows-x64
           path: build-portable/${{ env.PACKAGE_NAME }}
           if-no-files-found: error
           retention-days: 30

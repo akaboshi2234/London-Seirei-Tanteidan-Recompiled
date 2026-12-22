@@ -6,6 +6,7 @@
 #include "picosha2.h"
 #include "install.h"
 #include "src/music/music.hpp"
+#include "src/runtime/module_api.hpp"
 #include <array>
 #include <future>
 #include <atomic>
@@ -25,6 +26,7 @@
 #include <algorithm>
 #include <limits>
 #include <vector>
+#include <cstdlib>
 namespace fs=std::filesystem;
 using J=nlohmann::json;
 using S=std::string;
@@ -103,9 +105,12 @@ struct Cpu{
     void resume(U result){r[2]=result;pc=r[31];next=pc+4;}
 };
 static_assert(sizeof(Cpu)==3676196 && offsetof(Cpu,pad)==3148164 && offsetof(Cpu,hook)==2098368);
+static_assert(sizeof(Cpu)==LONDON_MODULE_LAYOUT_SIZE);
 static_assert(offsetof(Cpu,ram)==160 && alignof(Cpu)>=4 && alignof(U)==4);
 #include "src/runtime/memcard.hpp"
 static U xpOption=0,encounterOption=0,survivalOption=0;
+static bool legacyRuntime=false;
+static unsigned runtimeApi=1;
 struct Module{
     void (*survival)(U)=nullptr;
     void (*gameplayOptions)(U,U)=nullptr;
@@ -121,6 +126,8 @@ struct Module{
     void (*ptbrConfigureGlyphs)(const U*,const unsigned short*,int)=nullptr;
     int (*ptbrTakeMisses)(U*,B*,int)=nullptr;
     void (*ptbrConfigureTexts)(const B*,int)=nullptr;
+    unsigned apiVersion=1;
+    bool legacy=true;
     S exe;
     J files;
     std::ifstream disc;
@@ -153,13 +160,18 @@ struct Module{
 #endif
         obj=SDL_LoadObject(lib.c_str());
         if(!obj)throw std::runtime_error(SDL_GetError());
+        auto version=(unsigned(*)())SDL_LoadFunction(obj,"module_api_version");
+        apiVersion=version?version():1;
+        legacy=!version;
+        require(apiVersion>=1&&apiVersion<=LONDON_MODULE_API_VERSION,
+            "Incompatible game module API version; rebuild the game runtime from your original disc");
         auto size=(U(*)())SDL_LoadFunction(obj,"machine_size");
         require(size && size()==sizeof(Cpu),"Runtime layout mismatch");
         audio=(decltype(audio))SDL_LoadFunction(obj,"audio_frame");
         rgb=(decltype(rgb))SDL_LoadFunction(obj,"rgb");
         viewBegin=(decltype(viewBegin))SDL_LoadFunction(obj,"view_begin");
         viewRgb=(decltype(viewRgb))SDL_LoadFunction(obj,"view_rgb");
-        require(viewBegin&&viewRgb,"Rebuild both game modules for native aspect ratios");
+        if(!viewBegin||!viewRgb){viewBegin=nullptr;viewRgb=nullptr;}
         ptbrConfigureCodes=(decltype(ptbrConfigureCodes))SDL_LoadFunction(obj,"ptbr_configure_codes");
         ptbrConfigureRanges=(decltype(ptbrConfigureRanges))SDL_LoadFunction(obj,"ptbr_configure_ranges");
         ptbrConfigureGlyphs=(decltype(ptbrConfigureGlyphs))SDL_LoadFunction(obj,"ptbr_configure_glyphs");
@@ -167,14 +179,13 @@ struct Module{
         ptbrConfigureTexts=(decltype(ptbrConfigureTexts))SDL_LoadFunction(obj,"ptbr_configure_texts");
         execute=(decltype(execute))SDL_LoadFunction(obj,"execute");
         require(audio&&rgb&&execute,"Missing runtime exports");
+        // Optional capabilities added after the original module ABI. Older
+        // modules keep running with the feature disabled instead of failing.
         takeEvents=(decltype(takeEvents))SDL_LoadFunction(obj,"take_game_events");
-        require(takeEvents,"Rebuild both game modules for progress events");
         gameplayOptions=(decltype(gameplayOptions))SDL_LoadFunction(obj,"gameplay_options");
-        require(gameplayOptions,"Rebuild both game modules for gameplay settings");
         survival=(decltype(survival))SDL_LoadFunction(obj,"debug_survival");
-        require(survival,"Rebuild game modules for debugging controls");
-        survival(survivalOption);
-        gameplayOptions(xpOption,encounterOption);
+        if(survival)survival(survivalOption);
+        if(gameplayOptions)gameplayOptions(xpOption,encounterOption);
     }
     S read(U sector,U n){
         require(n<=1024 && uint64_t(sector)+n<=sectors,"CD range");
@@ -197,8 +208,8 @@ static void applyGameplayOptions(const J& settings){
     encounterOption=option("encounterRate",2);
     survivalOption=settings.contains("debugSurvival")&&settings["debugSurvival"]==true;
     for(auto& item:modules)if(item){
-        item->gameplayOptions(xpOption,encounterOption);
-        item->survival(survivalOption);
+        if(item->gameplayOptions)item->gameplayOptions(xpOption,encounterOption);
+        if(item->survival)item->survival(survivalOption);
     }
 }
 static Module& module(bool en){
@@ -208,6 +219,10 @@ static Module& module(bool en){
         modules[en]=std::move(item);
     }
     return *modules[en];
+}
+static unsigned takeGameEvents(bool en){
+    auto& source=module(en);
+    return source.takeEvents?source.takeEvents():0u;
 }
 
 struct Slot{
@@ -267,6 +282,119 @@ static void clearCampaignBackup(){
     std::error_code ec;
     auto slot=campaignSlot();
     fs::remove(slot.main(),ec);fs::remove(slot.previous(),ec);fs::remove(slot.dir/"profile.key",ec);
+}
+// ---------------------------------------------------------------------------
+// Hidden New Game+ (disabled for players by default).
+// The launcher only shows the option when the host reports it enabled. QA
+// enables it with LONDON_NGPLUS=1 or an ngplus-test.flag file in the profile;
+// a public release must not expose it until the QA task validates it.
+// ---------------------------------------------------------------------------
+static bool ngplusEnabled(){
+#ifdef LONDON_NGPLUS_ENABLED
+    return true;
+#else
+    if(const char* flag=std::getenv("LONDON_NGPLUS"))if(*flag && S(flag)!="0")return true;
+    std::error_code ec;
+    return fs::exists(root/"ngplus-test.flag",ec);
+#endif
+}
+// Persistent player progress lives in verified guest RAM regions:
+//  - four party records (0xC8 bytes each): level, EXP, HP/SP, stats, learned
+//    skills and equipment;
+//  - the class skill tables, so carried-over party members keep their
+//    techniques even before their class is loaded by the new game;
+//  - wallet, refund points and every item/equipment inventory array.
+static constexpr U kNgplusPartyRam=0xB5AC0;
+static constexpr size_t kNgplusPartySize=4*0xC8;
+static constexpr U kNgplusSkillsRam=0xB0310;
+static constexpr U kNgplusSkillsEnd=0xB46F8;
+static constexpr size_t kNgplusSkillsSize=kNgplusSkillsEnd-kNgplusSkillsRam;
+static constexpr U kNgplusDataRam=0xB83E8;
+static constexpr size_t kNgplusDataSize=0x168;
+struct NgplusSeed{
+    bool pending=false;
+    std::array<B,kNgplusPartySize> party{};
+    std::array<B,kNgplusSkillsSize> skills{};
+    std::array<B,kNgplusDataSize> data{};
+    void takeFrom(const B* ram){
+        memcpy(party.data(),ram+kNgplusPartyRam,kNgplusPartySize);
+        memcpy(skills.data(),ram+kNgplusSkillsRam,kNgplusSkillsSize);
+        memcpy(data.data(),ram+kNgplusDataRam,kNgplusDataSize);
+    }
+};
+static NgplusSeed ngplusSeed;
+static S ngplusStamp(){
+    auto now=std::chrono::system_clock::now();
+    auto t=std::chrono::system_clock::to_time_t(now);
+    std::tm tm{};
+#ifdef _WIN32
+    localtime_s(&tm,&t);
+#else
+    localtime_r(&t,&tm);
+#endif
+    char buf[32]{};std::strftime(buf,sizeof buf,"%Y%m%d-%H%M%S",&tm);
+    auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count()%1000;
+    char tail[8]{};std::snprintf(tail,sizeof tail,"-%03d",int(ms));
+    return S(buf)+tail;
+}
+static fs::path ngplusBackup(){
+    auto stamp=ngplusStamp();
+    auto dir=root/"ngplus-backup"/stamp;
+    std::error_code ec;
+    fs::create_directories(dir,ec);
+    require(!ec,"New Game+ backup directory");
+    auto copyTree=[&](const fs::path& src,const fs::path& dst){
+        if(!fs::exists(src,ec))return;
+        fs::create_directories(dst.parent_path(),ec);
+        fs::copy(src,dst,fs::copy_options::recursive|fs::copy_options::overwrite_existing,ec);
+        require(!ec,"New Game+ backup: "+utf(src));
+    };
+    copyTree(root/"chapters.json",dir/"chapters.json");
+    copyTree(root/"chapters",dir/"chapters");
+    copyTree(root/"replay-autosave",dir/"replay-autosave");
+    copyTree(root/"campaign",dir/"campaign");
+    copyTree(root/"autosave",dir/"autosave");
+    copyTree(root/"shared-slots.txt",dir/"shared-slots.txt");
+    for(size_t i=1;i<slots.size();++i){
+        auto slotDir=dir/"slots"/std::to_string(i);
+        fs::create_directories(slotDir,ec);
+        for(const auto& name:{"quick.lstr","previous.lstr","profile.key","preview.rgb"}){
+            auto src=slots[i].dir/name;
+            if(fs::exists(src,ec))fs::copy_file(src,slotDir/name,fs::copy_options::overwrite_existing,ec);
+            require(!ec,"New Game+ backup: "+utf(src));
+        }
+    }
+    writeFile(dir/"backup.json",J{{"schema","london-ngplus-backup-v1"},{"created",stamp},{"slots",int(slots.size())}}.dump(2));
+    return dir;
+}
+static void ngplusClearSelection(){
+    std::error_code ec;
+    unlockedChapters.clear();
+    fs::remove(root/"chapters.json",ec);
+    fs::remove_all(root/"chapters",ec);
+    fs::remove_all(root/"replay-autosave",ec);
+    fs::remove_all(root/"campaign",ec);
+}
+static void ngplusTakeSlot(const Slot& slot){
+    S data;
+    try{data=slot.verified(slot.main());}
+    catch(...){data=slot.verified(slot.previous());}
+    auto meta=J::parse(data.substr(magic.size(),data.size()-magic.size()-sizeof(Cpu)));
+    require(meta.at("size")==sizeof(Cpu)&&meta.at("abi")==abi&&!meta.at("boot").get<bool>(),"Incompatible snapshot");
+    auto ram=(const B*)data.data()+data.size()-sizeof(Cpu)+offsetof(Cpu,ram);
+    ngplusSeed.takeFrom(ram);
+}
+static const Slot* ngplusSourceSlot(){
+    if(slots.front().exists())return &slots.front();
+    const Slot* best=nullptr;
+    fs::file_time_type bestTime{};
+    for(size_t i=1;i<slots.size();++i){
+        if(!slots[i].exists())continue;
+        auto path=fs::exists(slots[i].main())?slots[i].main():slots[i].previous();
+        auto t=fs::last_write_time(path);
+        if(!best||t>bestTime){best=&slots[i];bestTime=t;}
+    }
+    return best;
 }
 static bool requested=false,portuguese=false;
 static bool englishAvailable(){
@@ -1304,6 +1432,16 @@ struct Game{
         if(replayChapter>=0&&slot.exists())return;
         save(slot);
     }
+    // New Game+ carries the player's progression into the freshly started
+    // campaign once the Prologue reaches its stable opening frame.
+    void applyNgplusSeed(){
+        if(!ngplusSeed.pending)return;
+        memcpy(cpu.ram+kNgplusPartyRam,ngplusSeed.party.data(),kNgplusPartySize);
+        memcpy(cpu.ram+kNgplusSkillsRam,ngplusSeed.skills.data(),kNgplusSkillsSize);
+        memcpy(cpu.ram+kNgplusDataRam,ngplusSeed.data.data(),kNgplusDataSize);
+        ngplusSeed.pending=false;
+        ptDirty=true;ptActiveSig=0;refreshView=true;
+    }
     void advanceProgress(unsigned events){
         const bool replaying=replayChapter>=0;
         int mode=modeValue();
@@ -1344,7 +1482,13 @@ struct Game{
         }
         if(stable&&pendingChapterStart>=0){
             int c=pendingChapterStart;pendingChapterStart=-1;
-            if(c==chapter)saveChapterStart(c);
+            if(c==chapter){
+                if(c==0&&ngplusSeed.pending){
+                    applyNgplusSeed();
+                    saveChapterStart(0);
+                    saveAutomatic();
+                }else saveChapterStart(c);
+            }
         }
         bool automatic=false;
         if(stable&&pendingArea){pendingArea=false;automatic=true;}
@@ -1357,12 +1501,12 @@ struct Game{
         auto& m=cpu;
         if(m.pad)put(m.at(m.pad),~keys);
         U stop=0x8007070c;
-        module(english).takeEvents();
+        (void)takeGameEvents(english);
         memCards.flush(m,[&](U dev,U spec){deliverEvent(dev,spec);});
         unsigned events=0;
         for(int i=0;i<4096;i++){
             int rc=run(100000,stop);
-            events|=module(english).takeEvents();
+            events|=takeGameEvents(english);
             if(rc==7){
                 if(m.enabled&&(m.mask&1)&&m.hook){
                     U handler=word(m.at(m.hook-0x34));
@@ -2194,11 +2338,12 @@ static S status(){
         if(chapter<kChapterCount)currentChapter=int(chapter);
     }
     bool available=englishAvailable();
-    return J{{"portuguese",portuguese},{"ptCount",ptLines.size()},{"ptSample",ptLines.empty()?S{}:ptLines.begin().value().get<S>()},{"english",requested},{"available",available},
+    return J{{"portuguese",portuguese},{"ptCount",ptLines.size()},{"english",requested},{"available",available},
         {"packages",packages},{"warnings",warnings},{"directory",utf(root/"mods")},{"local",fs::exists(local)},
         {"ready",requested?available:ready()},{"progress",double(imported.load())/sectors},{"busy",importing.valid()},{"error",failure},{"slots",stamps},
         {"chapters",chapterList},{"replay",replayChapter},{"hasCampaign",hasCampaignBackup()},{"chapter",currentChapter},
-        {"active",bool(game)},{"music",musicStatus()},{"config",readJson(root/"launcher.json")}}.dump();
+        {"active",bool(game)},{"ngplus",ngplusEnabled()},{"music",musicStatus()},{"config",readJson(root/"launcher.json")},
+        {"runtimeLegacy",legacyRuntime},{"runtimeApi",runtimeApi}}.dump();
 }
 static void importImage(fs::path src){
     if(src.extension()==".cue"||src.extension()==".CUE"){
@@ -2366,7 +2511,7 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             return rgb&&ready()&&campaignTexture(arg,(B*)rgb)?0:-1;
         if(op=="art")return rgb&&ready()&&launcherArt(arg=="title",rgb)?0:-1;
 #endif
-        if(importing.valid() && (op=="new"||op=="load"||op=="toggle"||op=="reload"))
+        if(importing.valid() && (op=="new"||op=="newGamePlus"||op=="load"||op=="toggle"||op=="reload"))
             throw std::runtime_error("Import in progress");
         if(op=="musicReload"){
             S failure;
@@ -2467,15 +2612,17 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             int width=arg.empty()?320:std::stoi(arg);
             require(width>=320&&width<=560,"Unsupported view width");
             auto& source=module(game->english);
-            if(game->refreshView){
-                source.viewBegin(nullptr,0);
-                game->refreshView=false;
+            if(source.viewBegin){
+                if(game->refreshView){
+                    source.viewBegin(nullptr,0);
+                    game->refreshView=false;
+                }
+                source.viewBegin(&game->cpu,width);
             }
-            source.viewBegin(&game->cpu,width);
             bool restored=game->tick(keys,(B*)rgb,(short*)samples);
             if(portuguese&&game->english)patchEnglishDialogue(*game);
-            if(game->refreshView||restored)source.viewBegin(nullptr,0);
-            bool expanded=width>320 &&
+            if(source.viewBegin&&(game->refreshView||restored))source.viewBegin(nullptr,0);
+            bool expanded=width>320 && source.viewRgb &&
                 source.viewRgb(&game->cpu,(B*)rgb,width);
             S caption=captionFor(*game);
             memcpy(out,caption.c_str(),caption.size()+1);
@@ -2516,7 +2663,26 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             imported=0;
             importing=std::async(std::launch::async,importImage,arg=="local"?local:fs::u8path(arg));
         }else if(op=="stop"){game.reset();replayChapter=-1;memCards.resetRuntime();}
-        else if(op=="cardInfo"){
+        else if(op=="newGamePlus"){
+            require(ngplusEnabled(),"New Game+ is not enabled");
+            ngplusSeed.pending=false;
+            // Capture the player's progression before touching any file.
+            if(game&&replayChapter>=0&&hasCampaignBackup()){
+                ngplusTakeSlot(campaignSlot());
+            }else if(game){
+                ngplusSeed.takeFrom(game->cpu.ram);
+            }else{
+                auto source=ngplusSourceSlot();
+                require(source!=nullptr,"No campaign save for New Game+");
+                ngplusTakeSlot(*source);
+            }
+            ngplusBackup();
+            ngplusClearSelection();
+            replayChapter=-1;
+            game=std::make_unique<Game>(requested);
+            game->fresh=true;
+            ngplusSeed.pending=true;
+        }else if(op=="cardInfo"){
             S reply=memCards.info().dump();
             require(reply.size()<65536,"Card info too large");
             memcpy(out,reply.c_str(),reply.size()+1);
@@ -3066,19 +3232,55 @@ int main(int argc,char** argv){
         InstallRequest request=parseInstallArgs(argc,argv,base);
         portableData=request.data;
         direct=request.direct;
+        if(request.runtimeCheck){
+            auto check=checkRuntime(request.data);
+            std::cout<<runtimeCheckJson(check)<<"\n";
+            return check.state==RuntimeState::Compatible||check.state==RuntimeState::Legacy?0:2;
+        }
+        if(request.migrateRuntime){
+            auto check=checkRuntime(request.data);
+            if(check.state==RuntimeState::Incompatible||check.state==RuntimeState::Incomplete){
+                S removeError;
+                if(!removeRuntime(request.data,&removeError)){
+                    std::cerr<<"Cannot remove old runtime: "<<removeError<<"\n";
+                    return 1;
+                }
+                std::cout<<"Runtime migration: removed "<<runtimeStateName(check.state)
+                    <<" runtime-v3 (profile and saves kept)\n";
+            }else{
+                std::cout<<"Runtime migration: nothing to do ("<<runtimeStateName(check.state)<<")\n";
+            }
+            return 0;
+        }
         const bool headless=request.headless||request.direct||smoke||option=="--prepare";
         if(headless){
             runtimeDir=runInstall(request,base,nullptr);
-        }else if(runtimeReady(request.data)&&request.game.empty()){
-            runtimeDir=request.data/"runtime-v3";
+            auto check=checkRuntime(request.data);
+            legacyRuntime=check.legacy;runtimeApi=check.apiVersion;
         }else{
-            if(request.game.empty()){
-                request.game=chooseGameFile();
-                if(request.game.empty())return 0;
+            auto check=checkRuntime(request.data);
+            if(check.state==RuntimeState::Incompatible||check.state==RuntimeState::Incomplete){
+                if(!confirmRuntimeMigration(check,request.data,base))return 0;
+                S removeError;
+                if(!removeRuntime(request.data,&removeError))
+                    throw std::runtime_error("Cannot remove old runtime: "+removeError);
+                request.game.clear(); // ask for the original BIN/CHD again
+                check=checkRuntime(request.data);
             }
-            InstallProgress progress;
-            runtimeDir=launchPreparation(request,base,progress);
-            if(runtimeDir.empty())return 0;
+            if((check.state==RuntimeState::Compatible||check.state==RuntimeState::Legacy)&&request.game.empty()){
+                runtimeDir=request.data/"runtime-v3";
+                legacyRuntime=check.legacy;runtimeApi=check.apiVersion;
+            }else{
+                if(request.game.empty()){
+                    request.game=chooseGameFile();
+                    if(request.game.empty())return 0;
+                }
+                InstallProgress progress;
+                runtimeDir=launchPreparation(request,base,progress);
+                if(runtimeDir.empty())return 0;
+                auto after=checkRuntime(request.data);
+                legacyRuntime=after.legacy;runtimeApi=after.apiVersion;
+            }
         }
         if(option=="--prepare"){
 #ifndef __ANDROID__

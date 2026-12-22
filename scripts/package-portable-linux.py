@@ -1,7 +1,11 @@
 """Package the Linux portable launcher. Run from the project root after
 cmake -S . -B build-portable -DLONDON_PORTABLE=ON && cmake --build build-portable.
 The package contains no game files: the player selects a clean Japanese BIN or CHD on
-first launch and both editions are built locally into recompdata/runtime-v3."""
+first launch and both editions are built locally into recompdata/runtime-v3.
+It also ships the complete launcher development source tree (CMakeLists.txt,
+prepare.cpp, host.cpp, install.cpp, src/, vendor/, scripts/) so the package can
+be rebuilt offline from what was downloaded, with scripts/build-launcher-linux.sh
+or the plain cmake command."""
 from hashlib import sha256
 from pathlib import Path
 import argparse
@@ -22,7 +26,7 @@ portable = build / "portable"
 exe = portable / "LondonRecompiled"
 if not exe.is_file():
     raise SystemExit(f"Missing {exe}. Build with -DLONDON_PORTABLE=ON first.")
-out_dir = build / "London-Recompiled-v0.4.1-Linux-x64"
+out_dir = build / "London-Recompiled-v0.4.3-Linux-x64"
 out_tar = out_dir.parent / (out_dir.name + ".tar.gz")
 if out_dir.exists():
     shutil.rmtree(out_dir)
@@ -56,18 +60,43 @@ if pt_lines:
     coverage = validate_package(json.loads(Path("translations/pt-BR/coverage.json").read_bytes()))
     print("pt-BR coverage:", coverage["overall_text"]["translated_ids"], "/",
           coverage["overall_text"]["ids"], f"({coverage['overall_text']['percent']}%)")
-for path in ["cpu/program.cpp", "cpu/state.hpp", "gpu/commands.inc", "gpu/mdec.inc",
-             "gpu/panorama.inc", "spu/mixer.inc", "gte/transform.inc"]:
+for path in ["cpu/program.cpp", "cpu/state.hpp", "module_api.hpp", "gpu/commands.inc",
+             "gpu/mdec.inc", "gpu/panorama.inc", "spu/mixer.inc", "gte/transform.inc"]:
     add("src/runtime/" + path)
 for name in ["CREDITS.md", "JSON-LICENSE.txt", "LICENSE"]:
     add(name)
 add("docs/LINUX.md", "README.md")
 add("docs/MUSIC.md", "MUSIC.md")
-add("docs/guide/guide.json")
-for lang in "pt-BR en-US es-ES fr-FR de-DE it-IT ja-JP ko-KR zh-CN zh-TW".split():
-    add("docs/guide/locales/" + lang + ".json")
 for folder in ["SDL3", "imgui"]:
     add(Path("vendor") / folder / "LICENSE.txt", "vendor/" + folder + "/LICENSE.txt")
+# Complete development sources so a downloaded package can rebuild the
+# launcher without cloning the repository. Windows-only SDL binaries are not
+# part of the Linux source tree and are skipped (the packaging guard rejects
+# *.dll/*.exe anywhere in the archive).
+for name in ["CMakeLists.txt", "prepare.cpp", "host.cpp", "install.cpp", "install.h",
+             "stage.cmake", "Build.cmd", "PORTABLE.md", "recomplauncher.json"]:
+    add(name)
+for folder in ["src", "vendor", "docs", "scripts", "tools", "tests"]:
+    for file in sorted(Path(folder).rglob("*")):
+        if not file.is_file() or "__pycache__" in file.parts:
+            continue
+        rel = file.as_posix()
+        if rel.startswith("vendor/SDL3/lib/"):
+            continue
+        if rel.startswith("docs/guide/"):
+            continue
+        if file.suffix.lower() in {".dll", ".lib", ".a", ".so", ".exe", ".pyc"}:
+            continue
+        if rel in files:
+            continue
+        add(file, rel)
+for required in ["CMakeLists.txt", "prepare.cpp", "host.cpp", "install.cpp", "install.h",
+                 "src/launcher/launcher.cpp", "src/runtime/cpu/program.cpp",
+                 "src/runtime/module_api.hpp", "vendor/imgui/imgui.cpp",
+                 "vendor/SDL3/include/SDL3/SDL.h", "scripts/build-launcher-linux.sh",
+                 "scripts/package-portable-linux.py", "tools/publish_coverage.py"]:
+    if required not in files:
+        raise SystemExit("Missing development source in Linux package: " + required)
 if args.zig:
     zig = args.zig
     for name in ["zig", "LICENSE", "README.md"]:

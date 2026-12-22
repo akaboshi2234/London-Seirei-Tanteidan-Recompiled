@@ -16,9 +16,12 @@
 #endif
 #include <memory>
 #include <cstdlib>
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_loadso.h>
 #include "prepare.cpp"
 #include "install.h"
 #include "src/music/music.hpp"
+#include "src/runtime/module_api.hpp"
 
 static InstallProgress* activeProgress=nullptr;
 static int hookPhase=0;
@@ -283,6 +286,101 @@ static bool complete(const fs::path& dir){
     return true;
 }
 
+static RuntimeCheck inspectRuntimeDir(const fs::path& dir){
+    RuntimeCheck result;
+    if(!fs::exists(dir))return result;
+    if(!complete(dir)){
+        result.state=RuntimeState::Incomplete;
+        result.reason="runtime directory is incomplete";
+        return result;
+    }
+    bool legacy=false;
+    unsigned api=0;
+    for(bool en:{false,true}){
+        fs::path lib=dir/moduleName(en);
+        auto handle=SDL_LoadObject(pathUtf8(lib).c_str());
+        if(!handle){
+            result.state=RuntimeState::Incompatible;
+            result.reason="cannot load "+pathUtf8(lib)+": "+SDL_GetError();
+            return result;
+        }
+        auto unload=[&](){SDL_UnloadObject(handle);};
+        auto version=(unsigned(*)())SDL_LoadFunction(handle,"module_api_version");
+        auto size=(U(*)())SDL_LoadFunction(handle,"machine_size");
+        auto execute=SDL_LoadFunction(handle,"execute");
+        auto rgb=SDL_LoadFunction(handle,"rgb");
+        auto audio=SDL_LoadFunction(handle,"audio_frame");
+        if(!size||!execute||!rgb||!audio){
+            unload();
+            result.state=RuntimeState::Incompatible;
+            result.reason=pathUtf8(lib.filename())+" is missing required runtime exports";
+            return result;
+        }
+        if(size()!=LONDON_MODULE_LAYOUT_SIZE){
+            unsigned found=size();
+            unload();
+            result.state=RuntimeState::Incompatible;
+            result.reason=pathUtf8(lib.filename())+" uses an incompatible machine layout ("+
+                to_string(found)+" instead of "+to_string(LONDON_MODULE_LAYOUT_SIZE)+")";
+            return result;
+        }
+        if(version){
+            unsigned found=version();
+            if(found<1||found>LONDON_MODULE_API_VERSION){
+                unload();
+                result.state=RuntimeState::Incompatible;
+                result.reason=pathUtf8(lib.filename())+" uses module API "+to_string(found)+
+                    " but this launcher supports up to "+to_string(LONDON_MODULE_API_VERSION);
+                return result;
+            }
+            if(found>api)api=found;
+        }else{
+            legacy=true;
+            if(api<1)api=1;
+        }
+        unload();
+    }
+    result.apiVersion=api;
+    result.legacy=legacy;
+    result.state=legacy?RuntimeState::Legacy:RuntimeState::Compatible;
+    return result;
+}
+
+RuntimeCheck checkRuntime(const fs::path& data){
+    return inspectRuntimeDir(data/"runtime-v3");
+}
+
+string runtimeStateName(RuntimeState state){
+    switch(state){
+    case RuntimeState::Missing:return "missing";
+    case RuntimeState::Incomplete:return "incomplete";
+    case RuntimeState::Compatible:return "compatible";
+    case RuntimeState::Legacy:return "legacy";
+    case RuntimeState::Incompatible:return "incompatible";
+    }
+    return "unknown";
+}
+
+string runtimeCheckJson(const RuntimeCheck& check){
+    J doc={{"state",runtimeStateName(check.state)},
+           {"usable",check.state==RuntimeState::Compatible||check.state==RuntimeState::Legacy},
+           {"legacy",check.legacy},
+           {"apiVersion",check.apiVersion},
+           {"supportedApi",unsigned(LONDON_MODULE_API_VERSION)},
+           {"reason",check.reason}};
+    return doc.dump();
+}
+
+bool removeRuntime(const fs::path& data,string* error){
+    error_code ec;
+    fs::remove_all(data/"runtime-v3",ec);
+    if(ec){
+        if(error)*error=ec.message();
+        return false;
+    }
+    return true;
+}
+
 InstallRequest parseInstallArgs(int argc,char** argv,const fs::path& base){
     InstallRequest request;
 #ifdef _WIN32
@@ -299,6 +397,8 @@ InstallRequest parseInstallArgs(int argc,char** argv,const fs::path& base){
         S arg=argv[i];
         if(arg=="--prepare")request.headless=true;
         else if(arg=="--play")request.direct=true;
+        else if(arg=="--runtime-check")request.runtimeCheck=true;
+        else if(arg=="--migrate-runtime")request.migrateRuntime=true;
         else if(arg=="--game"||arg=="--patch"||arg=="--data"){
             if(arg=="--patch")request.explicitPatch=true;
             check(++i<argc,"Missing path argument");
@@ -409,17 +509,38 @@ fs::path runInstall(InstallRequest& request,const fs::path& base,InstallProgress
     fs::path game=request.game,patch=request.patch;
     bool explicitPatch=request.explicitPatch;
     auto dir=data/"runtime-v3";
+    auto usable=[&](){
+        if(!complete(dir))return false;
+        auto check=checkRuntime(data);
+        return check.state==RuntimeState::Compatible||check.state==RuntimeState::Legacy;
+    };
     if(game.empty()){
-        if(complete(dir))return dir;
+        if(usable())return dir;
+        auto rc=checkRuntime(data);
+        if(rc.state==RuntimeState::Incompatible||rc.state==RuntimeState::Incomplete)
+            check(false,"Incompatible or incomplete game runtime ("+rc.reason+
+                "). Rebuild it with --prepare --game your-disc; profile and saves are preserved.");
         check(false,"Run setup with your Japanese BIN or CHD first.");
     }
     progress("0.02 Checking Japanese disc");
     auto ext=pathUtf8(game.extension());
     for(auto& c:ext)if(c>='A'&&c<='Z')c+='a'-'A';
     bool chd=ext==".chd";
-    if(chd&&complete(dir)){progress("1 Ready");return dir;}
+    if(chd&&usable()){progress("1 Ready");return dir;}
     auto bin=chd?readChd(game,base,data):readJapaneseBin(game);
-    if(complete(dir)){progress("1 Ready");return dir;}
+    if(usable()){progress("1 Ready");return dir;}
+    {
+        auto rc=checkRuntime(data);
+        if(rc.state==RuntimeState::Incompatible||rc.state==RuntimeState::Incomplete){
+            cout<<"Runtime migration: replacing "<<runtimeStateName(rc.state)
+                <<" runtime-v3 (profile and saves kept)";
+            if(!rc.reason.empty())cout<<": "<<rc.reason;
+            cout<<endl;
+            S removeError;
+            if(!removeRuntime(data,&removeError))
+                throw runtime_error("Cannot remove old runtime: "+removeError);
+        }
+    }
     const S sha="331a2f5686ad5cfce10dd5c5f2ad4ab718b9a0d3d9719a9e13e4e8af8f617b4d";
     const bool localPatch=explicitPatch||fs::exists(patch);
     if(localPatch)progress("0.10 Checking English patch (Cabal Translations)");

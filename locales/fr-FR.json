@@ -75,7 +75,6 @@
   "missingEn": "Compilez la version anglaise pour l’activer.",
   "sharedSave": "Vous gardez votre partie et vos sauvegardes. La langue change à la prochaine zone.",
   "crtStrength": "Intensité CRT",
-  "subtitles": "Sous-titres",
   "resetPicture": "Réinitialiser l’image",
   "touchSize": "Taille des touches",
   "touchAlpha": "Opacité des touches",
@@ -123,7 +122,6 @@
   "replayChapter": "Relecture du chapitre %d",
   "resumeCampaign": "Reprendre la campagne principale",
   "campaignNote": "Votre campagne principale reste dans les emplacements de sauvegarde automatique et manuelle.",
-  "guide": "Guide",
   "memCardTitle": "Carte mémoire (sauvegardes du jeu)",
   "memCardEnable": "Activer la sauvegarde sur carte mémoire",
   "memCardSecond": "Deuxième carte (emplacement 2)",
@@ -138,5 +136,11 @@
   "memCardExport": "Exporter .mcr/.mcd",
   "memCardFormatted": "Carte mémoire formatée",
   "memCardImported": "Carte mémoire importée",
-  "memCardExported": "Carte mémoire exportée"
+  "memCardExported": "Carte mémoire exportée",
+  "ngplusButton": "Nouvelle Partie+",
+  "ngplusWarningTitle": "Lancer Nouvelle Partie+ ?",
+  "ngplusWarningBody": "Nouvelle Partie+ recommence la campagne d'origine depuis le Prologue (chapitre 0) en conservant la progression du joueur : niveaux, EXP, PV/PS, attributs, compétences, équipement, objets et argent. Les chapitres débloqués, leurs snapshots de début de chapitre et l'autosauvegarde de rejeu seront effacés. Les sauvegardes manuelles restent intactes et une copie de sauvegarde est créée au préalable. Continuer ?",
+  "ngplusCancel": "Annuler",
+  "ngplusConfirm": "Confirmer",
+  "ngplusStarted": "Nouvelle Partie+ lancée : campagne relancée depuis le Prologue avec votre progression."
 }

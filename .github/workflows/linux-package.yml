@@ -28,7 +28,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            build-essential binutils ca-certificates git cmake ninja-build pkg-config python3 curl unzip \
+            build-essential binutils ca-certificates git cmake ninja-build pkg-config python3 curl unzip xz-utils \
             libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev \
             libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxkbcommon-dev libdrm-dev libgbm-dev \
             libgl1-mesa-dev libgles2-mesa-dev libegl1-mesa-dev libdbus-1-dev libudev-dev \
@@ -52,9 +52,8 @@ jobs:
 
       - name: Build and package the portable launcher
         run: |
-          cmake -S . -B build-portable -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DLONDON_PORTABLE=ON -DCMAKE_PREFIX_PATH="$PWD/sdl"
-          cmake --build build-portable --parallel 2
+          bash scripts/build-launcher-linux.sh --source . --build build-portable \
+            --sdl3-prefix "$PWD/sdl" --jobs 2
           python3 scripts/package-portable-linux.py --build build-portable
 
       - name: Check GLIBC and shared libraries in the archive
@@ -75,6 +74,37 @@ jobs:
           cat smoke.log
           test "$status" = 1
           grep -q '^wrong-input game ' smoke.log
+
+      - name: Run runtime compatibility and migration tests
+        run: |
+          exe=$(echo "$PWD"/unpacked/London-Recompiled-*-Linux-x64/LondonRecompiled)
+          python3 tests/test_runtime_compat.py --exe "$exe" --compiler g++
+
+      - name: Compile runtime module from packaged sources (Zig 0.13, Windows target)
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/zig-linux.tar.xz" \
+            https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz
+          echo 'd45312e61ebcc48032b77bc4cf7fd6915c11fa16e4aad116b66c9468211230ea  '"$RUNNER_TEMP/zig-linux.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/zig-linux.tar.xz" -C "$RUNNER_TEMP"
+          pkg=$(echo "$PWD"/unpacked/London-Recompiled-*-Linux-x64)
+          python3 tests/test_module_compile.py --package "$pkg" \
+            --zig "$RUNNER_TEMP/zig-linux-x86_64-0.13.0/zig" --target x86_64-windows-gnu
+
+      - name: Rebuild launcher from the development sources in the package
+        run: |
+          mkdir rebuilt-src
+          tar -xzf build-portable/London-Recompiled-*-Linux-x64.tar.gz -C rebuilt-src
+          pkg=$(echo rebuilt-src/London-Recompiled-*-Linux-x64)
+          for file in CMakeLists.txt prepare.cpp host.cpp install.cpp install.h \
+                      src/launcher/launcher.cpp src/runtime/cpu/program.cpp \
+                      src/runtime/module_api.hpp vendor/imgui/imgui.cpp \
+                      vendor/SDL3/include/SDL3/SDL.h scripts/build-launcher-linux.sh \
+                      scripts/package-portable-linux.py tools/publish_coverage.py; do
+            test -f "$pkg/$file" || { echo "Missing from package source: $file" >&2; exit 1; }
+          done
+          bash "$pkg/scripts/build-launcher-linux.sh" --source "$pkg" \
+            --build "$RUNNER_TEMP/source-build" --sdl3-prefix "$PWD/sdl" --jobs 2
+          test -x "$RUNNER_TEMP/source-build/portable/LondonRecompiled"
 
       - name: Upload checked release tarball
         uses: actions/upload-artifact@v7

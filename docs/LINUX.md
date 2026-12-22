@@ -29,9 +29,43 @@ file dialog, patcher download and compiler invocation have platform layers.
   precedence over the system compiler.
 - Internet access to download the Cabal Translations 1.2.2 patch with `curl`
   or `wget`, or put `english.xdelta` beside `LondonRecompiled` for offline use.
-- About 2 GB of free space for the prepared disc images and compiled modules.
+- About 1 GB of free space for the first setup: the prepared runtime and music take about 488 MB, and peak disk use during setup is about 541 MB.
+
+### Disk space
+
+Measured on a clean Linux setup:
+
+- **Download:** about 5.0 MB (the package includes the full launcher source).
+- **Installed after setup:** about 488 MB in `recompdata` — extracted disc image
+  (227 MB), generated code and data (241 MB), compiled modules (15 MB) and musical
+  library (4.4 MB). Profile and saves are under 1 MB; the extracted launcher folder
+  adds about 16 MB.
+- **Temporary peak during the first setup:** about 541 MB in total on disk. The
+  `setup-*` working folder grows to about 483 MB and is renamed to `runtime-v3` when
+  setup succeeds (it is not a second copy); the compiler adds about 58 MB of
+  temporary files and the English patch download about 38 MB. Allow about 1 GB free
+  for the first run.
+- Your original BIN (261 MB) or CHD (about 126 MB) stays in its own folder.
 
 ### Build and package
+
+The quickest way on any Linux distribution is the build script, from the
+repository root or from the root of the extracted Linux package:
+
+```sh
+scripts/build-launcher-linux.sh
+# or choose the build folder:
+scripts/build-launcher-linux.sh --build build-portable
+```
+
+The script checks CMake 3.22+, Ninja, a C++20 compiler (`g++` or `clang++`)
+and SDL3 3.2+. If SDL3 is not installed it downloads the verified SDL 3.2.28
+source and builds it locally (pass `--no-download` to only show installation
+instructions, or `--sdl3-prefix /path/to/SDL3` to use an existing install).
+Use `--help` for all options. It configures `LONDON_PORTABLE=ON` and Release
+mode, then builds `build-portable/portable/LondonRecompiled`.
+
+The equivalent manual commands are:
 
 ```sh
 cmake -S . -B build-portable -G Ninja -DCMAKE_BUILD_TYPE=Release -DLONDON_PORTABLE=ON
@@ -39,15 +73,32 @@ cmake --build build-portable
 python3 scripts/package-portable-linux.py --build build-portable
 ```
 
-The build creates `build-portable/portable/LondonRecompiled` with its assets.
-The packaging script stages `build-portable/London-Recompiled-v0.4.1-Linux-x64/`
-and `build-portable/London-Recompiled-v0.4.1-Linux-x64.tar.gz`. To bundle a Linux
+The packaging script stages `build-portable/London-Recompiled-v0.4.3-Linux-x64/`
+and `build-portable/London-Recompiled-v0.4.3-Linux-x64.tar.gz`. To bundle a Linux
 Zig directory in the package, add `--zig /path/to/zig-linux-x64`.
 
-The package contains only the launcher, UI locales, translations metadata,
-runtime C++ sources and licences. It never contains `original.iso`,
-`generated/`, `*.exe`, `program.inc`, `disc.json` or compiled `libprogram*.so`
-modules; the packaging script rejects them.
+The package contains the launcher, UI locales, translations metadata, runtime
+C++ sources, licences and the complete launcher development source tree
+(`CMakeLists.txt`, `prepare.cpp`, `host.cpp`, `install.cpp`, `src/`, `vendor/`,
+`scripts/`). This means a downloaded package can rebuild the launcher without
+cloning the repository:
+
+```sh
+tar -xzf London-Recompiled-v0.4.3-Linux-x64.tar.gz
+cd London-Recompiled-v0.4.3-Linux-x64
+scripts/build-launcher-linux.sh --build /tmp/london-build
+```
+
+Or manually from the extracted folder:
+
+```sh
+cmake -S . -B /tmp/london-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLONDON_PORTABLE=ON
+cmake --build /tmp/london-build --target LondonRecompiled
+```
+
+The package never contains `original.iso`, `generated/`, `*.exe`, `program.inc`,
+`disc.json` or compiled `libprogram*.so` modules; the packaging script rejects
+them. It also never contains Windows-only `vendor/SDL3/lib` binaries.
 
 ### Release packages (maintainers)
 
@@ -103,6 +154,8 @@ For headless or scripted setup, or to choose the file explicitly:
 ```sh
 ./LondonRecompiled --prepare --game "/path/Japan.chd" --data /path/to/data
 ./LondonRecompiled --play --data /path/to/data
+./LondonRecompiled --runtime-check --data /path/to/data
+./LondonRecompiled --migrate-runtime --data /path/to/data
 ```
 
 The data directory defaults to `recompdata` beside the executable and can be
@@ -113,6 +166,47 @@ settings, and `memcards/card1.mcd` for in-game memory card saves) and
 installation and keep all of `recompdata` private. If a build fails,
 a `setup-*` folder keeps `compile.log` for diagnosis; to force a rebuild, close
 the game and remove `runtime-v3` while keeping `profile`.
+
+### Upgrading and version compatibility
+
+**Your saves and settings are always kept.** Update by replacing the launcher
+and its assets (or extracting the new package into a new folder) and keeping
+your existing `recompdata/profile` directory. `recompdata/profile/launcher.json`
+is versioned (`schema`), and older layouts are migrated automatically; save
+files (`*.lstr`) keep their existing signed, versioned ABI and continue to load.
+
+The launcher and the compiled game modules use a versioned ABI:
+
+- Modules export `module_api_version()` (currently API **2**). The original v0.3
+  and v0.4 modules did not export it and are treated as legacy API **1**.
+- Functions added after the original ABI (`take_game_events`,
+  `view_begin`/`view_rgb`, `gameplay_options`, `debug_survival`, pt-BR hooks)
+  are optional capabilities: the launcher checks for each export and disables
+  only that feature when an older module does not provide it. A legacy module
+  still starts, with a small notice on the home page.
+- If both modules in `recompdata/runtime-v3` are truly incompatible (different
+  machine layout, missing core exports, or a newer module API than this launcher
+  supports), the launcher detects it **before opening** and shows a friendly
+  warning in Portuguese and English. It explains that saves, profile, settings
+  and controls are preserved and offers to rebuild only
+  `recompdata/runtime-v3` from the original Japanese BIN or CHD. Nothing else in
+  `recompdata` is deleted. If you quit instead, the old runtime is left
+  untouched.
+
+The same check is available to scripts and for support:
+
+```sh
+./LondonRecompiled --runtime-check --data /path/to/recompdata
+./LondonRecompiled --migrate-runtime --data /path/to/recompdata
+```
+
+`--runtime-check` prints a JSON result and exits 0 when the runtime is usable
+(`compatible` or `legacy`) or 2 when it needs rebuilding. `--migrate-runtime`
+removes only an incompatible/incomplete `runtime-v3` and keeps `profile` and
+saves; the next normal launch asks for the BIN/CHD again. `--prepare --game
+/path/Japan.bin` also migrates automatically. The CI compatibility test builds
+stub modules for the legacy, current and incompatible cases and verifies both
+`--runtime-check` and `--migrate-runtime` on every change.
 
 Rewind (hold F2 on the keyboard or L2 on a gamepad by default) and 2× speed
 (hold F3 or R2) work on Linux and Windows alike, using the same
@@ -127,9 +221,9 @@ layout work on both platforms.
 ### Headless checks
 
 ```sh
-scripts/test-portable.sh build-portable/London-Recompiled-v0.4.1-Linux-x64 \
+scripts/test-portable.sh build-portable/London-Recompiled-v0.4.3-Linux-x64 \
   "/path/Japan.bin" /tmp/london-portable-test
-scripts/test-portable.sh build-portable/London-Recompiled-v0.4.1-Linux-x64 \
+scripts/test-portable.sh build-portable/London-Recompiled-v0.4.3-Linux-x64 \
   "/path/Japan.chd"
 ```
 
@@ -158,7 +252,9 @@ run `export PATH="$HOME/tools/bin:$PATH"` in the build shell.
 
 ### Build
 
-From the repository root, choose one input and replace the example path. For a
+The recommended one-command build is the script above
+(`scripts/build-launcher-linux.sh --build build-linux`). To configure manually,
+from the repository root choose one input and replace the example path. For a
 raw BIN:
 
 ```sh
@@ -223,11 +319,7 @@ and manual/automatic slots stay independent of it. Smoke checks that split in
 en-US and pt-BR, that the host rejects a manual save into slot 0 and the card
 labels, card info and a non-destructive export/import round-trip, and writes
 `generated/ui-saves-pt-BR.bmp`, `generated/ui-saves-manual-pt-BR.bmp`,
-`generated/ui-saves-memcard-pt-BR.bmp` and `generated/ui-saves-en-US.bmp`. It
-also runs the Guide page in all ten languages (walkthrough, lost items and the
-vector London map), checks the guide data and its CJK glyphs and writes the
-captures to `generated/ui-guide-*.bmp`; the guide data lives in `docs/guide`
-next to the launcher (see [the guide docs](guide/README.md)). Verify checks
+`generated/ui-saves-memcard-pt-BR.bmp` and `generated/ui-saves-en-US.bmp`. Verify checks
 frame hashes, save restoration and deterministic replay in both editions, plus
 the rewind history cap, held-rewind restore, replay after rewind and saving
 after a rewind. Dummy drivers do not test physical displays, audio devices or

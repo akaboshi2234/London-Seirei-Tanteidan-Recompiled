@@ -143,7 +143,7 @@
             if(!err.empty())TextColored(ImVec4(1,.66f,.52f,1),"%s",err.c_str());
             Separator();
             BeginDisabled(state["busy"].get<bool>());
-            if(Button(tr("musicRetry"),{-1,40})){
+            if(Button((Str(tr("musicRetry"))+"##musicRetry").c_str(),{-1,40})){
                 if(command("musicReload","rebuild"))notice=tr("musicRetryDone");
             }
             EndDisabled();
@@ -200,11 +200,12 @@
             const float gap=GetStyle().ItemSpacing.x;
             const float bw=(GetContentRegionAvail().x-2*gap)/3.f;
             BeginDisabled(n==0);
-            if(Button(tr("musicPrev"),{bw,34}))musicPrevTrack();
+            if(Button((Str(tr("musicPrev"))+"##musicPrev").c_str(),{bw,34}))musicPrevTrack();
             SameLine();
-            if(Button(tr(musicPlaying&&!musicPaused?"musicPause":"musicPlay"),{bw,34}))musicToggle();
+            const char* playKey=musicPlaying&&!musicPaused?"musicPause":"musicPlay";
+            if(Button((Str(tr(playKey))+"##"+playKey).c_str(),{bw,34}))musicToggle();
             SameLine();
-            if(Button(tr("musicNext"),{bw,34}))musicNextTrack();
+            if(Button((Str(tr("musicNext"))+"##musicNext").c_str(),{bw,34}))musicNextTrack();
             EndDisabled();
         }
         {

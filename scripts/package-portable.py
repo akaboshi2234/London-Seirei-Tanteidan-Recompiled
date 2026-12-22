@@ -23,7 +23,7 @@ parser.add_argument("--allow-experimental-translation", action="store_true",
                     help="Bundle the unreviewed pt-BR translation files from translations/pt-BR as experimental")
 args = parser.parse_args()
 build, zig = args.build, args.zig
-out = build / "London-Recompiled-v0.4.1-Windows-x64.zip"
+out = build / "London-Recompiled-v0.4.3-Windows-x64.zip"
 tmp = out.with_suffix(".zip.partial")
 files = {}
 
@@ -48,9 +48,6 @@ add("PORTABLE.md", "README.md")
 for name in ["CREDITS.md", "JSON-LICENSE.txt"]:
     add(name)
 add("docs/MUSIC.md", "MUSIC.md")
-add("docs/guide/guide.json")
-for lang in "pt-BR en-US es-ES fr-FR de-DE it-IT ja-JP ko-KR zh-CN zh-TW".split():
-    add("docs/guide/locales/" + lang + ".json")
 add(Path("vendor/picosha2.h"), "vendor/picosha2.h")
 for folder, target in [("imgui", "imgui"), ("SDL3", "SDL3")]:
     add(Path("vendor") / folder / "LICENSE.txt", "vendor/" + target + "/LICENSE.txt")
@@ -85,8 +82,8 @@ for key in ("glyphs", "ligatures", "widths"):
     if rel not in files:
         raise ValueError("Missing pt-BR codec file: " + rel)
 
-for path in ["cpu/program.cpp", "cpu/state.hpp", "gpu/commands.inc", "gpu/mdec.inc",
-             "gpu/panorama.inc", "spu/mixer.inc", "gte/transform.inc"]:
+for path in ["cpu/program.cpp", "cpu/state.hpp", "module_api.hpp", "gpu/commands.inc",
+             "gpu/mdec.inc", "gpu/panorama.inc", "spu/mixer.inc", "gte/transform.inc"]:
     add("src/runtime/" + path)
 for name in ["zig.exe", "LICENSE", "README.md"]:
     add(zig / name, "tools/zig/" + name)

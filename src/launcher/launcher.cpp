@@ -1,5 +1,6 @@
 #include <SDL3/SDL.h>
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
 #include "json.hpp"
@@ -157,7 +158,7 @@ struct App {
     std::vector<unsigned char> widePixels;
     bool command(const char* op,Str arg="0"){
         if(host(op,arg.c_str(),0,rgb.data(),pcm.data(),output)<0){ error=output; return false; }
-        if(Str(op)=="save"||Str(op)=="stop"||Str(op)=="load"||Str(op)=="new"||Str(op)=="replay"||Str(op)=="resumeCampaign")refreshCampaign=true;
+        if(Str(op)=="save"||Str(op)=="stop"||Str(op)=="load"||Str(op)=="new"||Str(op)=="newGamePlus"||Str(op)=="replay"||Str(op)=="resumeCampaign")refreshCampaign=true;
         state=json::parse(output);
         if(!state["error"].get<Str>().empty()) error=state["error"];
         return true;
@@ -248,7 +249,6 @@ struct App {
              {"useTouchSize",useTouchSize},{"useTouchAlpha",useTouchAlpha},{"useTouchY",useTouchY},
              {"touchSize",touchSize},{"touchAlpha",touchAlpha},{"touchY",touchY},
              {"debugSurvival",debugSurvival},
-             {"guide",guideState},
              {"memoryCard",memoryCard},{"memoryCard2",memoryCard2},
              {"memoryCardFile1",memCardFile1},{"memoryCardFile2",memCardFile2},
              {"musicVolume",musicVolume},{"musicRepeat",musicRepeat},{"musicShuffle",musicShuffle}};
@@ -281,7 +281,6 @@ struct App {
     void init(bool smoke){
         if(!command("init")) throw std::runtime_error(error);
         cfg=state["config"];
-        guideLoadState(cfg);
         debugSurvival=cfg.contains("debugSurvival")&&cfg["debugSurvival"]==true;
         memoryCard=cfg.value("memoryCard",true);
         memoryCard2=cfg.value("memoryCard2",false);
@@ -312,7 +311,6 @@ struct App {
         loadControls(cfg);
         if(legacyControls)store(); // Persist the migrated schema 2 layout.
         languages();
-        guideLoad();
         win=SDL_CreateWindow("London Seirei Tanteidan Recompiled",1040,720,
             SDL_WINDOW_RESIZABLE|(smoke?SDL_WINDOW_HIDDEN:0));
         if(win)SDL_SetWindowMinimumSize(win,400,240);
@@ -328,6 +326,10 @@ struct App {
         auto& io=GetIO();
         io.IniFilename=nullptr;
         io.ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard|ImGuiConfigFlags_NavEnableGamepad;
+        // Keep the Dear ImGui duplicate-ID detector on: it catches widgets
+        // sharing a label/ID before they silently misbehave, and the smoke
+        // test hovers every launcher page with it enabled.
+        io.ConfigDebugHighlightIdConflicts=true;
         bool first=true;
         for(auto file:{"assets/fonts/ui.ttf","C:/Windows/Fonts/segoeui.ttf",
                        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/usr/share/fonts/TTF/DejaVuSans.ttf",
@@ -363,6 +365,7 @@ struct App {
             throw std::runtime_error("ImGui");
         ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual,nullptr,0);
         if(!state["ready"].get<bool>()) page="import";
+        if(state.value("runtimeLegacy",false) && notice.empty()) notice=tr("runtimeLegacyNotice");
     }
     void pause(){
         refreshCampaign=true;
@@ -392,11 +395,23 @@ struct App {
     bool resumeCampaign(){
         notifyUntil=0;
         musicStop(true);
-        if(!command("resumeCampaign")) return false;
+        if(!command("resumeCampaign"))return false;
         playing=true; error.clear(); notice.clear();
         if(sound) SDL_ClearAudioStream(sound);
         return true;
     }
+    // Hidden New Game+: only reachable after the confirmation dialog. Nothing
+    // is changed until the host op runs on Confirm.
+    bool startNewGamePlus(){
+        notifyUntil=0;
+        musicStop(true);
+        if(!command("newGamePlus"))return false;
+        playing=true; error.clear(); notice=tr("ngplusStarted");
+        if(sound) SDL_ClearAudioStream(sound);
+        return true;
+    }
+    bool ngplusDialog=false,ngplusWarningShown=false,ngplusButtonDrawn=false;
+    ImVec2 ngplusButtonPoint{},ngplusCancelPoint{},ngplusConfirmPoint{};
     Uint64 notifyUntil=0;
     void save(int i){
         if(!canSaveSlot(i))return;
@@ -623,17 +638,20 @@ struct App {
     }
 #include "artwork.inc"
 #include "music.inc"
-#include "guide.inc"
     void options(){
         quickSetup();
         if(BeginTabBar("adjustments")){
-            if(BeginTabItem(tr("display"))){
+            auto tab=[&](const char* key,int index){
+                const Str label=Str(tr(key))+"##tab-"+key;
+                return BeginTabItem(label.c_str(),nullptr,probeTab==index?ImGuiTabItemFlags_SetSelected:0);
+            };
+            if(tab("display",0)){
                 videoOptions();EndTabItem();
             }
-            if(BeginTabItem(tr("soundTab"))){
+            if(tab("soundTab",1)){
                 audioOptions();EndTabItem();
             }
-            if(BeginTabItem(tr("gameplayTab"))){
+            if(tab("gameplayTab",2)){
                 const char* rewards[]={"1x",tr("xp15"),"2x",tr("xp25")};
                 const char* rates[]={"100%","50%","0%"};
                 TextUnformatted(tr("xpReward"));
@@ -645,8 +663,8 @@ struct App {
                 TextWrapped("%s",tr("encounterHint"));
                 EndTabItem();
             }
-            if(BeginTabItem(tr("debugTab"))){
-                if(Checkbox(tr("debugSurvival"),&debugSurvival))store();
+            if(tab("debugTab",3)){
+                if(Checkbox((Str(tr("debugSurvival"))+"##debugSurvival").c_str(),&debugSurvival))store();
                 TextWrapped("%s",tr("debugHint"));
                 EndTabItem();
             }
@@ -661,14 +679,16 @@ struct App {
 #ifndef __ANDROID__
         const char* modes[]={tr("window"),tr("full"),tr("borderless")};
         const char* sizes[]={"1040 × 720","426 × 240","1280 × 720","1920 × 1080","2560 × 1440","3840 × 2160",tr("custom")};
-        changed|=Combo(tr("display"),&mode,modes,3);
+        const Str displayLabel=Str(tr("display"))+"##display";
+        changed|=Combo(displayLabel.c_str(),&mode,modes,3);
         BeginDisabled(mode==1);
-        changed|=Combo(tr("resolution"),&size,sizes,7);
+        const Str resolutionLabel=Str(tr("resolution"))+"##resolution";
+        changed|=Combo(resolutionLabel.c_str(),&size,sizes,7);
         if(size==6){
             InputInt2("##pixels",editSize.data());
             SameLine();
             BeginDisabled(editSize[0]<400||editSize[0]>7680||editSize[1]<240||editSize[1]>4320);
-            if(Button(tr("apply"))){custom=editSize;changed=true;}
+            if(Button((Str(tr("apply"))+"##apply").c_str())){custom=editSize;changed=true;}
             EndDisabled();
         }
         EndDisabled();
@@ -676,35 +696,40 @@ struct App {
         changed=false;
 #endif
         const char* ratios[]={"4:3","16:9","16:10","21:9",tr("adaptive")};
-        changed|=Combo(tr("aspect"),&aspect,ratios,5);
+        const Str aspectLabel=Str(tr("aspect"))+"##aspect";
+        changed|=Combo(aspectLabel.c_str(),&aspect,ratios,5);
         if(aspect)TextWrapped("%s",tr("aspectHint"));
         changed|=Checkbox("VSync",&vsync);
         changed|=Checkbox("CRT",&crt);
         if(crt)changed|=percent("crtStrength",crtStrength,0,100);
 
         if(changed)editPicture();
-        if(Checkbox(tr("eco"),&eco))store();
+        if(Checkbox((Str(tr("eco"))+"##eco").c_str(),&eco))store();
     }
     void audioOptions(){
-        if(SliderInt(tr("volume"),&volume,0,100,"%d%%")){
+        if(SliderInt((Str(tr("volume"))+"##volume").c_str(),&volume,0,100,"%d%%")){
             if(sound) SDL_SetAudioStreamGain(sound,volume/100.f);
             store();
         }
         const char* current=device==SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK?tr("auto"):SDL_GetAudioDeviceName(device);
-        if(BeginCombo(tr("audio"),current?current:tr("auto"))){
-            if(Selectable(tr("auto")))audio(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
+        const Str audioLabel=Str(tr("audio"))+"##audio";
+        if(BeginCombo(audioLabel.c_str(),current?current:tr("auto"))){
+            if(Selectable((Str(tr("auto"))+"##audio-auto").c_str()))audio(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
             int count=0;
             auto ids=SDL_GetAudioPlaybackDevices(&count);
             for(int i=0;i<count;i++){
                 auto name=SDL_GetAudioDeviceName(ids[i]);
-                if(name && Selectable(name)) audio(ids[i]);
+                if(name){
+                    const Str option=Str(name)+"##audio-"+std::to_string(i);
+                    if(Selectable(option.c_str())) audio(ids[i]);
+                }
             }
             SDL_free(ids);EndCombo();
         }
     }
     void controls(){
 #ifdef __ANDROID__
-        bool changed=Checkbox(tr("touchOn"),&touchOn);
+        bool changed=Checkbox((Str(tr("touchOn"))+"##touchOn").c_str(),&touchOn);
         BeginDisabled(!touchOn);
         changed|=optionalPercent("touchSize",useTouchSize,touchSize,65,105);
         changed|=optionalPercent("touchAlpha",useTouchAlpha,touchAlpha,20,100);
@@ -716,7 +741,7 @@ struct App {
         TextWrapped("%s",tr("deviceHint"));
         if(capture>=0)TextColored({1,.77f,.44f,1},"%s",trf("pressFor",deviceName()).c_str());
         else if(!detectedInput.empty())TextColored({1,.77f,.44f,1},"%s",detectedInput.c_str());
-        if(SliderInt(tr("dead"),&dead,0,90,"%d%%",ImGuiSliderFlags_AlwaysClamp))store();
+        if(SliderInt((Str(tr("dead"))+"##dead").c_str(),&dead,0,90,"%d%%",ImGuiSliderFlags_AlwaysClamp))store();
         static const char* actions[]={"○","×","△","□","↑","↓","←","→","Start","Select","L1","R1","L2","R2"};
         const float gap=GetStyle().ItemSpacing.x;
         const float column=std::max(120.f,(GetContentRegionAvail().x-gap)*0.5f);
@@ -780,6 +805,11 @@ struct App {
     }
     Str lastPage;
     bool goHome=false;
+    // Smoke-test hooks: synthetic mouse position/scroll and settings tab to
+    // let verifyWidgetIds() hover every launcher page for ID conflicts.
+    ImVec2 probeHover{-1,-1},childPos{},childSize{};
+    float probeScrollY=-1,childScrollMax=0;
+    int probeTab=-1;
     ImVec2 backCenter{},modeButtons[3]{},homeButtons[9]{};
     bool quitFocused=false;
     void menu(int click=-1){
@@ -794,11 +824,18 @@ struct App {
         // Keep held keys down across pages: holding A must not also press Back.
         const bool editing=IsAnyItemActive()||IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup);
         menuPad();
-        if(click>=0){
+        ngplusButtonDrawn=false;
+        if(click>=100){
+            int group=(click-100)/2;
+            auto point=group==0?ngplusButtonPoint:group==1?ngplusCancelPoint:ngplusConfirmPoint;
+            GetIO().AddMousePosEvent(point.x,point.y);
+            GetIO().AddMouseButtonEvent(0,(click-100)%2==1);
+        }else if(click>=0){
             auto point=click>=8?homeButtons[(click-8)/2]:click>=2?modeButtons[click/2-1]:backCenter;
             GetIO().AddMousePosEvent(point.x,point.y);
             GetIO().AddMouseButtonEvent(0,click%2==1);
         }
+        if(probeHover.x>=0)GetIO().AddMousePosEvent(probeHover.x,probeHover.y);
         NewFrame();
         if(!editing&&page!="home"&&IsKeyPressed(ImGuiKey_GamepadFaceRight,false))goHome=true;
         auto dim=GetIO().DisplaySize;
@@ -808,16 +845,16 @@ struct App {
         Begin("London",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoSavedSettings);
         loadArt();
         bool home=page=="home";
-        bool guideView=page=="guide";
-        float split=guideView?0.f:(dim.x>=(home?820:1010)&&dim.y>=540?dim.x-(home?std::clamp(dim.x*.43f,390.f,570.f):620.f):0);
+        float split=dim.x>=(home?820:1010)&&dim.y>=540?dim.x-(home?std::clamp(dim.x*.43f,390.f,570.f):620.f):0;
         backdrop(dim,split);
-        float w=guideView?std::min(std::max(360.f,dim.x-56.f),1280.f):std::min(home?460.f:555.f,dim.x-split-64);
-        float top=guideView?18.f:std::max(26.f,(dim.y-(home?(split?540:615):670))/2);
-        SetCursorPos({guideView?(dim.x-w)*.5f:split+(dim.x-split-w)/2,top});
+        float w=std::min(home?460.f:555.f,dim.x-split-64);
+        float top=std::max(26.f,(dim.y-(home?(split?540:615):670))/2);
+        SetCursorPos({split+(dim.x-split-w)/2,top});
         // Keep independent scrolling, but navigate buttons directly rather
         // than requiring activation of the child window first.
         const Str shown=page;
-        BeginChild(shown.c_str(),{w,dim.y-top-(guideView?18.f:26.f)},ImGuiChildFlags_NavFlattened);
+        BeginChild(shown.c_str(),{w,dim.y-top-26},ImGuiChildFlags_NavFlattened);
+        childPos=GetWindowPos();childSize=GetWindowSize();childScrollMax=GetScrollMaxY();
         if(lastPage!=shown || padFocus){
             const bool newPage=lastPage!=shown;
             if(newPage)SetScrollY(0);
@@ -828,6 +865,7 @@ struct App {
             lastPage=shown;
             padFocus=false;
         }
+        if(probeScrollY>=0)SetScrollY(probeScrollY);
         ImVec4 gold{1,.77f,.44f,1};
         if(home&&!split){
             const bool badge=dim.x>=480&&(chapterArt||cast[0]);
@@ -847,13 +885,14 @@ struct App {
         bool active=state["active"], ready=state["ready"], busy=state["busy"];
         if(!error.empty()){
             TextWrapped("%s",error.c_str());
-            if(Button("OK"))error.clear();
+            if(Button("OK##error-ok"))error.clear();
         }
         if(!notice.empty())TextColored(gold,"%s",notice.c_str());
         if(page!="home"){
-            const bool back=Button(tr("back"));
+            const Str backLabel=Str(tr("back"))+"##back";
+            const bool back=Button(backLabel.c_str());
             backCenter=GetItemRectMin();backCenter.x+=6;backCenter.y+=6;
-            if(!split&&!roster.empty()&&dim.x>=400&&!guideView){
+            if(!split&&!roster.empty()&&dim.x>=400){
                 auto end=GetWindowPos();
                 drawParty(GetWindowDrawList(),end.x+w-56,end.y+21,.24f);
             }
@@ -886,8 +925,19 @@ struct App {
                 EndDisabled();
             }
             EndDisabled();
+            if(state.value("ngplus",false)){
+                bool hasSave=active;
+                if(!hasSave&&state.contains("slots")&&state["slots"].is_array())
+                    for(const auto& stamp:state["slots"])
+                        if(stamp.is_string()&&!stamp.get_ref<const Str&>().empty()){hasSave=true;break;}
+                BeginDisabled(busy||!hasSave);
+                if(action("ngplusButton")){ngplusWarningShown=false;ngplusDialog=true;}
+                ngplusButtonDrawn=true;
+                ngplusButtonPoint=GetItemRectMin();ngplusButtonPoint.x+=10;ngplusButtonPoint.y+=10;
+                EndDisabled();
+            }
             int row=0;
-            for(auto name:{"import","settings","controls","music","language","chapters","guide","saves","about"}){
+            for(auto name:{"import","settings","controls","music","language","chapters","saves","about"}){
 #ifdef LONDON_PORTABLE
                 if(std::string_view(name)=="import")continue;
 #endif
@@ -916,14 +966,15 @@ struct App {
             TextColored(gold,"%s",tr("gameLanguage"));
             bool englishGame=state["english"];
             bool pt=state.value("portuguese",false);
-            if(RadioButton("日本語",!englishGame&&!pt))command("edition","ja");
+            if(RadioButton("日本語##game-ja",!englishGame&&!pt))command("edition","ja");
             SameLine();
             BeginDisabled(!state["available"].get<bool>());
-            if(RadioButton("English   /   Cabal Translations",englishGame&&!pt))command("edition","en");
+            if(RadioButton("English   /   Cabal Translations##game-en",englishGame&&!pt))command("edition","en");
             EndDisabled();
             if(state.value("ptCount",0)>0){
                 Str label=ptCoverageLabel();
-                if(RadioButton(label.c_str(),pt))command("edition","pt-BR");
+                Str option=label+"##game-pt";
+                if(RadioButton(option.c_str(),pt))command("edition","pt-BR");
                 if(state.value("portuguese",false)){
                     TextWrapped("%s",tr("ptDemoHint"));
                     PushStyleColor(ImGuiCol_Text,gold);
@@ -946,8 +997,6 @@ struct App {
                         TextUnformatted(scenes.c_str());
                         TextWrapped("%s",tr("ptCoverageHint"));
                     }
-                    TextColored(gold,"%s  (%d)",tr("subtitles"),state.value("ptCount",0));
-                    TextWrapped("%s",state.at("ptSample").get_ref<const Str&>().c_str());
                 }
             }
             TextWrapped("%s",tr("sharedSave"));
@@ -956,15 +1005,17 @@ struct App {
             TextUnformatted("aishsha  /  JP-EN         bigbanana23  /  Hacking & ASM");
             TextWrapped("Cash Ogawa, Ryusui, TheMajinZenki  /  Spot translations");
             TextWrapped("Pennywise  /  Editing & testing         vervalkon  /  Graphics");
-            if(SmallButton("GitHub  /  bigbanana23/london-seirei-tanteidan"))
+            if(SmallButton("GitHub  /  bigbanana23/london-seirei-tanteidan##github"))
                 SDL_OpenURL("https://github.com/bigbanana23/london-seirei-tanteidan");
             Separator();
             TextColored(gold,"%s",tr("uiLanguage"));
             if(action("auto")){language.clear();languages();store();}
             for(auto& [id,item]:locales){
+                PushID(id.c_str());
                 if(Selectable(item["name"].get_ref<const Str&>().c_str(),language==id,0,{0,30})){
                     language=id;lang=item;store();
                 }
+                PopID();
             }
             if(action("reload"))languages();
         }else if(page=="saves"){
@@ -999,7 +1050,7 @@ struct App {
                 if(replaying>=0){
                     TextColored(gold,"%s",replayBanner(replaying).c_str());
                     if(state.value("hasCampaign",false)){
-                        if(Button(tr("resumeCampaign"),{-1,34}))resumeCampaign();
+                        if(Button((Str(tr("resumeCampaign"))+"##resumeCampaign").c_str(),{-1,34}))resumeCampaign();
                     }else{
                         TextWrapped("%s",tr("campaignNote"));
                     }
@@ -1018,7 +1069,6 @@ struct App {
                 }
             }
         }else if(page=="music")musicPage();
-        else if(page=="guide")guidePage();
         else if(page=="about"){
             auto shortcut=[&](const Str& key,const char* label){
                 const float column=std::max(148.f,CalcTextSize(key.c_str()).x+24.f);
@@ -1037,7 +1087,41 @@ struct App {
                 PopStyleColor();
             }
         }
-        EndChild();End();Render();
+        EndChild();
+        if(ngplusDialog)OpenPopup("##ngplusConfirm");
+        ngplusWarningShown=false;
+        SetNextWindowSizeConstraints({440,0},{660,FLT_MAX});
+        if(BeginPopupModal("##ngplusConfirm",&ngplusDialog,ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoSavedSettings)){
+            ngplusWarningShown=true;
+            ImVec4 dialogGold{1,.77f,.44f,1};
+            TextColored(dialogGold,"%s",tr("ngplusWarningTitle"));
+            Separator();
+            TextWrapped("%s",tr("ngplusWarningBody"));
+            Separator();
+            PushStyleColor(ImGuiCol_Button,ImVec4(.88f,.70f,.39f,1));
+            PushStyleColor(ImGuiCol_ButtonHovered,ImVec4(1,.84f,.54f,1));
+            PushStyleColor(ImGuiCol_ButtonActive,ImVec4(.78f,.57f,.29f,1));
+            PushStyleColor(ImGuiCol_Text,ImVec4(.075f,.15f,.12f,1));
+            bool confirmPressed=Button((Str(tr("ngplusConfirm"))+"##ngplusConfirm").c_str(),{170,38});
+            PopStyleColor(4);
+            ngplusConfirmPoint=GetItemRectMin();ngplusConfirmPoint.x+=10;ngplusConfirmPoint.y+=10;
+            SameLine();
+            bool cancelPressed=Button((Str(tr("ngplusCancel"))+"##ngplusCancel").c_str(),{170,38});
+            ngplusCancelPoint=GetItemRectMin();ngplusCancelPoint.x+=10;ngplusCancelPoint.y+=10;
+            if(confirmPressed){
+                ngplusDialog=false;CloseCurrentPopup();startNewGamePlus();
+            }else if(cancelPressed){
+                ngplusDialog=false;CloseCurrentPopup();
+            }
+            EndPopup();
+        }
+        End();
+        if(probeHover.x>=0){
+            EndFrame();
+            if(goHome){page="home";goHome=false;detectedInput.clear();capture=-1;}
+            return;
+        }
+        Render();
         if(goHome){page="home";goHome=false;detectedInput.clear();capture=-1;}
         ImGui_ImplSDLRenderer3_RenderDrawData(GetDrawData(),renderer);
     }
@@ -1290,6 +1374,63 @@ struct App {
         lang=savedLang;language=savedLanguage;localeId=savedLocaleId;
         std::cout<<"PASS saves page: automatic slot read-only, manual slots 1-6, memory card mode\n";
     }
+    void verifyNgplus(){
+        for(auto& [id,item]:locales){
+            for(auto key:{"ngplusButton","ngplusWarningTitle","ngplusWarningBody","ngplusCancel","ngplusConfirm","ngplusStarted"}){
+                if(!item.contains(key)||!item[key].is_string()||item[key].get_ref<const Str&>().empty())
+                    throw std::runtime_error("Missing New Game+ locale key "+Str(key)+" in "+id);
+            }
+        }
+        const Str ptBody=locales.at("pt-BR")["ngplusWarningBody"].get<Str>();
+        if(ptBody.find("Prólogo")==Str::npos||ptBody.find("capítulos")==Str::npos||
+           ptBody.find("snapshots")==Str::npos||ptBody.find("progressão")==Str::npos||
+           ptBody.find("Cancelar")!=Str::npos)
+            throw std::runtime_error("pt-BR New Game+ warning text");
+        const Str enBody=locales.at("en-US")["ngplusWarningBody"].get<Str>();
+        if(enBody.find("Prologue")==Str::npos||enBody.find("chapters")==Str::npos||
+           enBody.find("progress")==Str::npos||enBody.find("backup")==Str::npos)
+            throw std::runtime_error("en-US New Game+ warning text");
+        if(locales.at("pt-BR")["ngplusCancel"]!="Cancelar"||locales.at("pt-BR")["ngplusConfirm"]!="Confirmar")
+            throw std::runtime_error("pt-BR New Game+ buttons");
+        const json savedState=state;
+        const Str savedPage=page,savedLanguage=language;
+        const json savedLang=lang;
+        state["ngplus"]=false;
+        page="home";lastPage.clear();notice.clear();error.clear();ngplusDialog=false;
+        menu();
+        if(ngplusButtonDrawn)throw std::runtime_error("New Game+ leaked without the hidden flag");
+        state["ngplus"]=true;
+        if(!state["slots"].is_array()||state["slots"].empty())state["slots"]=json::array({Str("2026-01-01  00:00")});
+        else if(state["slots"][0].get<Str>().empty())state["slots"][0]="2026-01-01  00:00";
+        menu();
+        if(!ngplusButtonDrawn)throw std::runtime_error("New Game+ button missing with the hidden flag");
+        if(ngplusDialog)throw std::runtime_error("New Game+ dialog opened without a click");
+        menu(100);menu(101);menu(100);
+        if(!ngplusDialog)throw std::runtime_error("New Game+ dialog did not open");
+        menu();
+        if(!ngplusWarningShown)throw std::runtime_error("New Game+ warning not shown");
+        const auto chaptersBefore=state["chapters"].dump();
+        const auto slotsBefore=state["slots"].dump();
+        const bool activeBefore=state["active"].get<bool>();
+        const bool campaignBefore=state["hasCampaign"].get<bool>();
+        menu(102);menu(103);menu(102);
+        if(ngplusDialog)throw std::runtime_error("New Game+ cancel did not close the dialog");
+        if(playing)throw std::runtime_error("New Game+ cancel started a session");
+        if(state["chapters"].dump()!=chaptersBefore||state["slots"].dump()!=slotsBefore||
+           state["active"].get<bool>()!=activeBefore||state["hasCampaign"].get<bool>()!=campaignBefore)
+            throw std::runtime_error("New Game+ cancel changed the campaign state");
+        language="pt-BR";lang=locales.at("pt-BR");
+        ngplusDialog=true;
+        menu();menu();
+        if(!ngplusWarningShown||Str(tr("ngplusWarningBody"))!=ptBody||
+           Str(tr("ngplusCancel"))!="Cancelar"||Str(tr("ngplusConfirm"))!="Confirmar")
+            throw std::runtime_error("New Game+ pt-BR warning not rendered");
+        ngplusDialog=false;
+        menu();menu();
+        state=savedState;page=savedPage;language=savedLanguage;lang=savedLang;
+        lastPage.clear();notice.clear();error.clear();
+        std::cout<<"PASS hidden New Game+ flag, localized warning and cancel without changes\n";
+    }
     void verifyPad(bool returning=false){
         SDL_VirtualJoystickDesc desc;
         SDL_INIT_INTERFACE(&desc);
@@ -1321,7 +1462,7 @@ struct App {
             return;
         }
         int steps=state["slots"][0]==""?1:2;
-        for(auto target:{"import","settings","controls","music","language","chapters","guide","saves","about"}){
+        for(auto target:{"import","settings","controls","music","language","chapters","saves","about"}){
 #ifdef LONDON_PORTABLE
             if(std::string_view(target)=="import")continue;
 #endif
@@ -1417,6 +1558,117 @@ struct App {
             std::cout<<"PASS pt-BR coverage parser, fallback label and locale keys\n";
         }
     }
+    void verifyWidgetIds(){
+        auto& io=GetIO();
+        const bool previousDebug=io.ConfigDebugHighlightIdConflicts;
+        io.ConfigDebugHighlightIdConflicts=true;
+        const Str savedPage=page,savedLanguage=language;
+        const json savedState=state,savedLang=lang;
+        const ImVec2 savedHover=probeHover,savedPos=childPos,savedSize=childSize;
+        const float savedScroll=probeScrollY,savedChildMax=childScrollMax;
+        const int savedTab=probeTab;
+        int probes=0,views=0;
+        auto check=[&](const Str& where,float x,float y,float scroll){
+            ImGuiContext* g=GetCurrentContext();
+            if(g->HoveredIdPreviousFrameItemCount<=1)return;
+            char msg[256];
+            std::snprintf(msg,sizeof msg,
+                "ImGui ID conflict on %s at (%.0f, %.0f) scroll %.0f: ID 0x%08X used by %d visible items",
+                where.c_str(),x,y,scroll,g->HoveredIdPreviousFrame,g->HoveredIdPreviousFrameItemCount);
+            throw std::runtime_error(msg);
+        };
+        try{
+            struct Pass{const char* page;int tab;};
+            std::vector<Pass> passes;
+            for(auto name:{"home","import","settings","controls","music","language","chapters","saves","about"}){
+#ifdef LONDON_PORTABLE
+                if(std::string_view(name)=="import")continue;
+#endif
+                if(std::string_view(name)=="settings"){
+                    for(int tab=0;tab<4;++tab)passes.push_back({name,tab});
+                }else passes.push_back({name,-1});
+            }
+            for(const auto& pass:passes){
+                const Str where=pass.tab>=0?Str(pass.page)+"/tab"+std::to_string(pass.tab):Str(pass.page);
+                page=pass.page;probeTab=pass.tab;
+                probeHover={1.f,1.f};probeScrollY=-1;
+                lastPage.clear();
+                menu();menu();
+                std::vector<float> offsets{0.f};
+                if(childScrollMax>1.f){
+                    const float view=std::max(80.f,childSize.y-40.f);
+                    offsets.push_back(childScrollMax);
+                    for(float s=view*0.55f;s<childScrollMax-1.f;s+=view*0.55f)offsets.push_back(s);
+                    std::sort(offsets.begin(),offsets.end());
+                    offsets.erase(std::unique(offsets.begin(),offsets.end()),offsets.end());
+                }
+                for(float scroll:offsets){
+                    probeHover={1.f,1.f};
+                    probeScrollY=scroll;
+                    menu();menu();
+                    const float x0=childPos.x+10.f,x1=childPos.x+childSize.x-18.f;
+                    const float y0=childPos.y+6.f,y1=childPos.y+childSize.y-8.f;
+                    if(x1<=x0||y1<=y0)continue;
+                    // The conflict counter for the ID hovered in frame N is
+                    // consumed by frame N+1, so one frame per sample is enough.
+                    const Str* pending=nullptr;
+                    float pendingX=0,pendingY=0,pendingScroll=0;
+                    auto sample=[&](float x,float y){
+                        probeHover={x,y};
+                        menu();
+                        if(pending)check(*pending,pendingX,pendingY,pendingScroll);
+                        pending=&where;pendingX=x;pendingY=y;pendingScroll=scroll;
+                        ++probes;
+                    };
+                    for(float f:{0.02f,0.16f,0.30f,0.44f,0.58f,0.72f,0.86f}){
+                        const float x=x0+(x1-x0)*f;
+                        for(float y=y0;y<=y1;y+=12.f)sample(x,y);
+                    }
+                    probeHover={1.f,1.f};
+                    menu();
+                    check(*pending,pendingX,pendingY,pendingScroll);
+                    pending=nullptr;
+                    ++views;
+                }
+                // Leave the page at the top for later checks.
+                probeHover={1.f,1.f};probeScrollY=0.f;lastPage.clear();
+                menu();menu();
+            }
+            // Evidence capture: Japanese UI with the locale list at the bottom
+            // and no hover, so the page can be inspected without a popup.
+            page="language";probeTab=-1;lastPage.clear();
+            language="ja-JP";lang=locales.at("ja-JP");
+            probeHover={1.f,1.f};probeScrollY=-1;
+            menu();menu();
+            probeScrollY=childScrollMax+1.f;
+            menu();
+            probeHover={-1,-1};
+            menu();
+            if(auto* surface=SDL_RenderReadPixels(renderer,nullptr)){
+                std::error_code ec;
+                fs::create_directories("generated",ec);
+                SDL_SaveBMP(surface,"generated/ui-language-ja-JP.bmp");
+                SDL_DestroySurface(surface);
+            }
+            probeHover={1.f,1.f};probeScrollY=0.f;lastPage.clear();
+            menu();menu();
+            page="settings";probeTab=0;probeHover={1.f,1.f};probeScrollY=0.f;lastPage.clear();
+            menu();menu();
+            if(GetCurrentContext()->DebugDrawIdConflictsId!=0)
+                throw std::runtime_error("ImGui ID conflict popup active after launcher sweep");
+        }catch(...){
+            probeHover={-1,-1};probeScrollY=-1;probeTab=-1;
+            page=savedPage;language=savedLanguage;lang=savedLang;state=savedState;
+            lastPage.clear();io.ConfigDebugHighlightIdConflicts=previousDebug;
+            throw;
+        }
+        probeHover=savedHover;probeScrollY=savedScroll;probeTab=savedTab;
+        childPos=savedPos;childSize=savedSize;childScrollMax=savedChildMax;
+        page=savedPage;language=savedLanguage;lang=savedLang;state=savedState;
+        lastPage.clear();io.ConfigDebugHighlightIdConflicts=previousDebug;
+        std::cout<<"PASS launcher widget IDs unique across "<<views
+                 <<" page views ("<<probes<<" hover probes, no conflict popup)\n";
+    }
     static bool heroColors(SDL_Surface* frame,const Str& party){
         // Check the rendered dial, not the source texture: a saved party can
         // replace the default protagonist with the roster in party order. The
@@ -1460,14 +1712,14 @@ struct App {
             verifyControls();
             verifyChapterUi(true);
             verifySaves(true);
-            verifyGuide(true);
+            verifyNgplus();
             verifyCoverage();
+            verifyWidgetIds();
             if(state.value("ptCount",0)>0){
                 Str previous=state.value("portuguese",false)?"pt-BR":state["english"].get<bool>()?"en":"ja";
                 if(!command("edition","pt-BR")||!state.value("portuguese",false)||!state["english"].get<bool>())
                     throw std::runtime_error("pt-BR selection");
                 std::cout<<"ptCount="<<state.value("ptCount",0)<<"\n";
-                if(state.value("ptSample",Str{}).empty())throw std::runtime_error("Missing pt-BR preview");
                 auto snapshot=[&](const char* name){
                     auto* surface=SDL_RenderReadPixels(renderer,nullptr);
                     if(!surface)throw std::runtime_error(SDL_GetError());
@@ -1512,7 +1764,7 @@ struct App {
             std::cout<<"PASS quick setup buttons and manual restore\n";
             page="home";menu();menu();
             int click=8;
-            for(auto target:{"import","settings","controls","music","language","chapters","guide","saves","about"}){
+            for(auto target:{"import","settings","controls","music","language","chapters","saves","about"}){
 #ifdef LONDON_PORTABLE
                 if(std::string_view(target)=="import")continue;
 #endif
@@ -1673,6 +1925,138 @@ static const char* prepDetailKey(const Str& detail){
     if(detail=="music")return "setupDetailMusic";
     return "";
 }
+// Friendly migration warning shown before the first-run disc dialog when
+// recompdata/runtime-v3 was generated by an incompatible version. The player
+// can accept rebuilding it (profile and saves are never touched) or quit.
+bool confirmRuntimeMigration(const RuntimeCheck& check,const fs::path& data,const fs::path& base){
+    json english,lang=prepLoadLocale(base,data,english);
+    auto T=[&](const char* key){return prepText(lang,english,key);};
+    SDL_Window* win=nullptr;
+    SDL_Renderer* renderer=nullptr;
+    auto cleanup=[&](){
+        if(GetCurrentContext()){
+            if(GetIO().BackendRendererUserData)ImGui_ImplSDLRenderer3_Shutdown();
+            if(GetIO().BackendPlatformUserData)ImGui_ImplSDL3_Shutdown();
+            DestroyContext();
+        }
+        if(renderer)SDL_DestroyRenderer(renderer);
+        if(win)SDL_DestroyWindow(win);
+        renderer=nullptr;win=nullptr;
+        SDL_Quit();
+    };
+    try{
+        if(!SDL_Init(SDL_INIT_VIDEO))throw std::runtime_error(SDL_GetError());
+        win=SDL_CreateWindow("London Seirei Tanteidan Recompiled",800,540,SDL_WINDOW_RESIZABLE);
+        if(!win)throw std::runtime_error(SDL_GetError());
+        SDL_SetWindowMinimumSize(win,560,400);
+        SDL_SetWindowPosition(win,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED);
+        renderer=SDL_CreateRenderer(win,nullptr);
+        if(!renderer)throw std::runtime_error(SDL_GetError());
+        SDL_SetRenderVSync(renderer,1);
+        CreateContext();
+        auto& io=GetIO();
+        io.IniFilename=nullptr;
+        io.ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard;
+        bool first=true;
+        std::vector<fs::path> fonts;
+        fonts.push_back(base/"assets/fonts/ui.ttf");
+        for(const char* name:{"C:/Windows/Fonts/segoeui.ttf",
+                               "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                               "/usr/share/fonts/TTF/DejaVuSans.ttf",
+                               "C:/Windows/Fonts/msyh.ttc","C:/Windows/Fonts/msgothic.ttc",
+                               "C:/Windows/Fonts/malgun.ttf","/system/fonts/Roboto-Regular.ttf",
+                               "/usr/share/fonts/NotoSansCJK-Regular.ttc",
+                               "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                               "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc"})fonts.emplace_back(name);
+        for(const auto& font:fonts){
+            std::error_code ec;
+            if(!fs::exists(font,ec))continue;
+            ImFontConfig fc;fc.MergeMode=!first;
+            auto name=font.u8string();
+            if(io.Fonts->AddFontFromFileTTF((const char*)name.c_str(),20,&fc))first=false;
+        }
+        auto& style=GetStyle();
+        style.FrameRounding=6;style.WindowRounding=0;style.FramePadding={12,8};style.ItemSpacing={10,9};
+        auto c=style.Colors;
+        c[ImGuiCol_WindowBg]=c[ImGuiCol_PopupBg]={.06f,.13f,.11f,1};
+        c[ImGuiCol_Text]={.98f,.93f,.81f,1};
+        c[ImGuiCol_TextDisabled]={.69f,.73f,.65f,1};
+        c[ImGuiCol_Button]=c[ImGuiCol_FrameBg]={.12f,.235f,.19f,1};
+        c[ImGuiCol_ButtonHovered]=c[ImGuiCol_FrameBgHovered]={.2f,.38f,.295f,1};
+        c[ImGuiCol_ButtonActive]=c[ImGuiCol_FrameBgActive]={.17f,.32f,.25f,1};
+        c[ImGuiCol_Separator]=c[ImGuiCol_Border]={.64f,.51f,.32f,.46f};
+        if(!ImGui_ImplSDL3_InitForSDLRenderer(win,renderer)||!ImGui_ImplSDLRenderer3_Init(renderer))
+            throw std::runtime_error("ImGui initialization failed");
+    }catch(...){
+        cleanup();
+        throw;
+    }
+    const char* capture=SDL_getenv("LONDON_MIGRATION_CAPTURE");
+    const char* acceptEnv=SDL_getenv("LONDON_MIGRATION_ACCEPT");
+    const bool autoAccept=acceptEnv&&*acceptEnv=='1';
+    bool running=true,accepted=false;
+    int frames=0;
+    Uint64 next=SDL_GetTicksNS();
+    while(running){
+        SDL_Event event;
+        while(SDL_PollEvent(&event)){
+            ImGui_ImplSDL3_ProcessEvent(&event);
+            if(event.type==SDL_EVENT_QUIT)running=false;
+            if(event.type==SDL_EVENT_KEY_DOWN&&!event.key.repeat&&event.key.key==SDLK_ESCAPE)running=false;
+        }
+        ImGui_ImplSDLRenderer3_NewFrame();ImGui_ImplSDL3_NewFrame();NewFrame();
+        auto dim=GetIO().DisplaySize;
+        SDL_SetRenderDrawColor(renderer,0,0,0,255);
+        SDL_RenderClear(renderer);
+        SetNextWindowPos({0,0});
+        SetNextWindowSize(dim);
+        Begin("##migration",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoMove);
+        const float width=std::min(640.f,std::max(360.f,dim.x-56.f));
+        SetCursorPos({(dim.x-width)/2.f,std::max(28.f,dim.y*0.09f)});
+        BeginChild("##migrationContent",{width,std::max(260.f,dim.y-56.f)});
+        const ImVec4 gold{1,.77f,.44f,1};
+        const ImVec4 red{1,.55f,.45f,1};
+        PushFont(nullptr,25);TextColored(gold,"London Seirei Tanteidan");PopFont();
+        TextDisabled("R E C O M P I L E D");
+        Separator();
+        PushFont(nullptr,22);TextColored(red,"%s",T("migrationTitle"));PopFont();
+        Spacing();
+        TextWrapped("%s",T("migrationBody"));
+        Spacing();
+        TextColored(gold,"%s",T("migrationKeepTitle"));
+        TextWrapped("%s",T("migrationKeep"));
+        if(!check.reason.empty()){
+            Spacing();
+            TextDisabled("%s",T("migrationReason"));
+            TextWrapped("%s",check.reason.c_str());
+        }
+        Spacing();Separator();Spacing();
+        if(Button(T("migrationAction"),{-1,38})){accepted=true;running=false;}
+        if(Button(T("migrationCancel"),{-1,34})){accepted=false;running=false;}
+        EndChild();End();Render();
+        ImGui_ImplSDLRenderer3_RenderDrawData(GetDrawData(),renderer);
+        SDL_RenderPresent(renderer);
+        ++frames;
+        if(capture&&*capture&&frames>=4){
+            if(auto* surface=SDL_RenderReadPixels(renderer,nullptr)){
+                Str file=Str(capture)+".bmp";
+                SDL_SaveBMP(surface,file.c_str());
+                SDL_DestroySurface(surface);
+            }
+            accepted=autoAccept;
+            running=false;
+        }else if(autoAccept&&frames>=4){
+            accepted=true;running=false;
+        }
+        next+=1000000000ull/60;
+        auto now=SDL_GetTicksNS();
+        if(next>now)SDL_DelayPrecise(next-now);
+        else if(now-next>33333334)next=now;
+    }
+    cleanup();
+    return accepted;
+}
+
 // Runs the first-run preparation while showing a responsive progress window.
 // Called from host.cpp before setup(); returns an empty path if the setup failed
 // (the error screen stays until the player closes it) or no game was chosen.

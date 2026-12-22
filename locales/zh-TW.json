@@ -75,7 +75,6 @@
   "missingEn": "請先編譯英文版。",
   "sharedSave": "進度與存檔不變。進入下一個區域時切換語言。",
   "crtStrength": "CRT 強度",
-  "subtitles": "字幕",
   "resetPicture": "重設畫面",
   "touchSize": "按鈕大小",
   "touchAlpha": "按鈕不透明度",
@@ -123,7 +122,6 @@
   "replayChapter": "正在重玩第 %d 章",
   "resumeCampaign": "繼續主線戰役",
   "campaignNote": "主線戰役仍保存在自動與手動存檔槽中。",
-  "guide": "攻略指南",
   "memCardTitle": "記憶卡（遊戲內存檔）",
   "memCardEnable": "啟用遊戲內記憶卡存檔",
   "memCardSecond": "第二張卡（插槽 2）",
@@ -138,5 +136,11 @@
   "memCardExport": "匯出 .mcr/.mcd",
   "memCardFormatted": "記憶卡已格式化",
   "memCardImported": "記憶卡已匯入",
-  "memCardExported": "記憶卡已匯出"
+  "memCardExported": "記憶卡已匯出",
+  "ngplusButton": "新遊戲+",
+  "ngplusWarningTitle": "開始新遊戲+？",
+  "ngplusWarningBody": "新遊戲+會從序章（第 0 章）重新開始原版戰役，並保留玩家的成長進度：等級、EXP、HP/SP、屬性、技能、裝備、道具和金錢。已解鎖的章節、各章節起始快照和重玩自動存檔將被清除。手動存檔保持不變，開始前會先建立備份。要繼續嗎？",
+  "ngplusCancel": "取消",
+  "ngplusConfirm": "確認",
+  "ngplusStarted": "新遊戲+已開始：戰役從序章重新開始，進度已保留。"
 }

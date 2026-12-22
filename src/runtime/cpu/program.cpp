@@ -1,4 +1,5 @@
 #include "state.hpp"
+#include "../module_api.hpp"
 #include <climits>
 #include <initializer_list>
 #include <cstdio>
@@ -12,6 +13,7 @@
 static unsigned xpBonus=0, encounterMode=0;
 static bool debugSurvival=false;
 static unsigned gameEvents=0;
+EXPORT unsigned module_api_version(){return LONDON_MODULE_API_VERSION;}
 EXPORT unsigned take_game_events(){unsigned e=gameEvents;gameEvents=0;return e;}
 EXPORT void debug_survival(unsigned enabled){debugSurvival=enabled!=0;}
 EXPORT void gameplay_options(unsigned xp,unsigned encounters){

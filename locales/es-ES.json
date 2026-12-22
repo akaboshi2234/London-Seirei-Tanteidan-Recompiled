@@ -75,7 +75,6 @@
   "missingEn": "Compila la edición inglesa para activarla.",
   "sharedSave": "Conservas la partida y los guardados. El idioma cambia al cargar la siguiente zona.",
   "crtStrength": "Intensidad CRT",
-  "subtitles": "Subtítulos",
   "resetPicture": "Restablecer imagen",
   "touchSize": "Tamaño de botones",
   "touchAlpha": "Opacidad de botones",
@@ -123,7 +122,6 @@
   "replayChapter": "Reproduciendo el capítulo %d",
   "resumeCampaign": "Retomar campaña principal",
   "campaignNote": "Tu campaña principal sigue en las ranuras de guardado automático y manual.",
-  "guide": "Guía",
   "memCardTitle": "Tarjeta de memoria (guardados del juego)",
   "memCardEnable": "Activar guardado en tarjeta de memoria",
   "memCardSecond": "Segunda tarjeta (ranura 2)",
@@ -138,5 +136,11 @@
   "memCardExport": "Exportar .mcr/.mcd",
   "memCardFormatted": "Tarjeta de memoria formateada",
   "memCardImported": "Tarjeta de memoria importada",
-  "memCardExported": "Tarjeta de memoria exportada"
+  "memCardExported": "Tarjeta de memoria exportada",
+  "ngplusButton": "Nuevo Juego+",
+  "ngplusWarningTitle": "¿Iniciar Nuevo Juego+?",
+  "ngplusWarningBody": "Nuevo Juego+ reinicia la campaña original desde el Prólogo (capítulo 0) manteniendo el progreso del jugador: niveles, EXP, HP/SP, atributos, habilidades, equipo, objetos y dinero. Se borrarán los capítulos desbloqueados, sus snapshots de inicio de capítulo y el autoguardado de repetición. Las partidas manuales quedan intactas y antes se crea una copia de seguridad. ¿Continuar?",
+  "ngplusCancel": "Cancelar",
+  "ngplusConfirm": "Confirmar",
+  "ngplusStarted": "Nuevo Juego+ iniciado: campaña reiniciada desde el Prólogo con tu progreso."
 }

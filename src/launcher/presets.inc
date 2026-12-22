@@ -56,7 +56,8 @@
                 PushStyleColor(ImGuiCol_Button,ImVec4(.22f,.35f,.24f,1));
                 PushStyleColor(ImGuiCol_ButtonHovered,ImVec4(.28f,.42f,.29f,1));
             }
-            if(Button(names[i],{width,38}))selectView(modes[i]);
+            const Str label=Str(names[i])+"##view-"+std::to_string(i);
+            if(Button(label.c_str(),{width,38}))selectView(modes[i]);
             modeButtons[i]=GetItemRectMin();modeButtons[i].x+=10;modeButtons[i].y+=10;
             if(selected){
                 auto a=GetItemRectMin(),b=GetItemRectMax();
@@ -69,7 +70,8 @@
         Spacing();
     }
     bool optionalPercent(const char* key,bool& enabled,int& value,int low,int high){
-        bool changed=Checkbox(tr(key),&enabled);
+        const Str label=Str(tr(key))+"##"+key;
+        bool changed=Checkbox(label.c_str(),&enabled);
         if(enabled){
             SetNextItemWidth(-1);
             Str id=Str("##")+key;

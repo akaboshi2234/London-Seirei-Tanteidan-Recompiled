@@ -75,7 +75,6 @@
   "missingEn": "Compila la versione inglese per attivarla.",
   "sharedSave": "Mantieni partita e salvataggi. La lingua cambia nella prossima area.",
   "crtStrength": "Intensità CRT",
-  "subtitles": "Sottotitoli",
   "resetPicture": "Ripristina immagine",
   "touchSize": "Dimensione tasti",
   "touchAlpha": "Opacità tasti",
@@ -123,7 +122,6 @@
   "replayChapter": "Replay del capitolo %d",
   "resumeCampaign": "Riprendi campagna principale",
   "campaignNote": "La campagna principale resta negli slot di salvataggio automatico e manuale.",
-  "guide": "Guida",
   "memCardTitle": "Memory card (salvataggi del gioco)",
   "memCardEnable": "Attiva salvataggio su memory card",
   "memCardSecond": "Seconda scheda (slot 2)",
@@ -138,5 +136,11 @@
   "memCardExport": "Esporta .mcr/.mcd",
   "memCardFormatted": "Memory card formattata",
   "memCardImported": "Memory card importata",
-  "memCardExported": "Memory card esportata"
+  "memCardExported": "Memory card esportata",
+  "ngplusButton": "Nuova Partita+",
+  "ngplusWarningTitle": "Avviare Nuova Partita+?",
+  "ngplusWarningBody": "Nuova Partita+ ricomincia la campagna originale dal Prologo (capitolo 0) mantenendo i progressi del giocatore: livelli, EXP, HP/SP, attributi, abilità, equipaggiamento, oggetti e denaro. I capitoli sbloccati, i relativi snapshot di inizio capitolo e l'autosalvataggio di replay verranno cancellati. I salvataggi manuali restano intatti e prima viene creata una copia di backup. Continuare?",
+  "ngplusCancel": "Annulla",
+  "ngplusConfirm": "Conferma",
+  "ngplusStarted": "Nuova Partita+ avviata: campagna ricominciata dal Prologo con i tuoi progressi."
 }
