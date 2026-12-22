@@ -3,13 +3,13 @@
   "groups": {
     "dialogos": {
       "ids": 12022,
-      "translated_ids": 8032,
+      "translated_ids": 8224,
       "conflict_ids": 0,
-      "percent": 66.8
+      "percent": 68.4
     },
     "menus-ui": {
-      "ids": 728,
-      "translated_ids": 677,
+      "ids": 727,
+      "translated_ids": 676,
       "conflict_ids": 0,
       "percent": 93.0
     },
@@ -25,9 +25,9 @@
     }
   },
   "overall_text": {
-    "ids": 13916,
-    "translated_ids": 9875,
+    "ids": 13915,
+    "translated_ids": 10066,
     "conflict_ids": 0,
-    "percent": 71.0
+    "percent": 72.3
   }
 }

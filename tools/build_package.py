@@ -443,8 +443,15 @@ def main():
             continue
         lines[rid] = pt
         if r["en_has_name"]:
+            # The reviewed dialogue batches translate these lines as fixed text
+            # (vocatives like "garoto" instead of the 0x0F player-name token).
+            # Emit them as static entries: the raw English template (including
+            # the 0x0F byte) is matched in RAM and replaced by the fixed pt-BR
+            # text, so no English line stays on screen. Entries whose pt text
+            # still carries {name} keep the token and use the static placeholder
+            # path below (no current batch needs it).
             stats["name"] += 1
-            continue
+            pt = pt.replace("{name}", "\x0f")
         en = bytes.fromhex(r["en_raw"])
         z = en.find(b"\x00")
         en = en if z < 0 else en[:z]

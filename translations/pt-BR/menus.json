@@ -290,12 +290,12 @@
 "range": false
 },
 {
-"id": "ca53259f7bfc721d",
-"off": 14694,
-"en_raw_hex": "5788840d",
+"id": "4653c2df484f19b8",
+"off": 14692,
+"en_raw_hex": "06885788840d",
 "pt_raw_hex": "2a6775610d",
 "ptbr": "Água\n",
-"slot": 10,
+"slot": 12,
 "range": true
 },
 {
@@ -331,6 +331,15 @@
 "en_raw_hex": "068845ea6c0d",
 "pt_raw_hex": "06885472657661730d",
 "ptbr": "Trevas\n",
+"slot": 12,
+"range": false
+},
+{
+"id": "461b1556004b73b0",
+"off": 14752,
+"en_raw_hex": "06950e0d",
+"pt_raw_hex": "06950e0d",
+"ptbr": "0\n",
 "slot": 12,
 "range": false
 },
@@ -737,6 +746,159 @@
 "pt_raw_hex": "53656d2075736f",
 "ptbr": "Sem uso",
 "slot": 8,
+"range": false
+},
+{
+"id": "a36b2fb0f3f78bc9",
+"off": 634404,
+"en_raw_hex": "45948120127a",
+"pt_raw_hex": "5465727261",
+"ptbr": "Terra",
+"slot": 8,
+"range": false
+},
+{
+"id": "781ecd608b2faa21",
+"off": 634412,
+"en_raw_hex": "57888420127a",
+"pt_raw_hex": "2a677561",
+"ptbr": "Água",
+"slot": 8,
+"range": true
+},
+{
+"id": "1b548bac7306d7a5",
+"off": 634420,
+"en_raw_hex": "46e1f0127a",
+"pt_raw_hex": "466f676f",
+"ptbr": "Fogo",
+"slot": 8,
+"range": false
+},
+{
+"id": "ff3152ec95dca038",
+"off": 634428,
+"en_raw_hex": "5783f3127a",
+"pt_raw_hex": "56656e746f",
+"ptbr": "Vento",
+"slot": 8,
+"range": false
+},
+{
+"id": "4b2efc2603124d21",
+"off": 634436,
+"en_raw_hex": "48d4f6127a",
+"pt_raw_hex": "4c757a",
+"ptbr": "Luz",
+"slot": 8,
+"range": false
+},
+{
+"id": "adb8178f0f585af4",
+"off": 634444,
+"en_raw_hex": "45ea6c20127a",
+"pt_raw_hex": "547265766173",
+"ptbr": "Trevas",
+"slot": 8,
+"range": false
+},
+{
+"id": "d93ae0ba1146aa5a",
+"off": 2672,
+"en_raw_hex": "53756ddb6e",
+"pt_raw_hex": "496e766f636172",
+"ptbr": "Invocar",
+"slot": 12,
+"range": false
+},
+{
+"id": "b209b6a71d05ee2d",
+"off": 2684,
+"en_raw_hex": "459481204d6167a6",
+"pt_raw_hex": "4d2e205465727261",
+"ptbr": "M. Terra",
+"slot": 12,
+"range": false
+},
+{
+"id": "a6eb844ce4c9917a",
+"off": 2696,
+"en_raw_hex": "578884204d6167a6",
+"pt_raw_hex": "4d2e202a677561",
+"ptbr": "M. Água",
+"slot": 12,
+"range": true
+},
+{
+"id": "4f9bbc44c1cf8727",
+"off": 2708,
+"en_raw_hex": "46e1f04d6167a6",
+"pt_raw_hex": "4d2e20466f676f",
+"ptbr": "M. Fogo",
+"slot": 12,
+"range": false
+},
+{
+"id": "bd3f46bf972212fe",
+"off": 2720,
+"en_raw_hex": "5783f34d6167a6",
+"pt_raw_hex": "4d2e2056656e746f",
+"ptbr": "M. Vento",
+"slot": 12,
+"range": false
+},
+{
+"id": "72d3d1cc2a911ce7",
+"off": 2732,
+"en_raw_hex": "48d4f64d6167a6",
+"pt_raw_hex": "4d2e204c757a",
+"ptbr": "M. Luz",
+"slot": 12,
+"range": false
+},
+{
+"id": "6462793a436ef84b",
+"off": 2744,
+"en_raw_hex": "45ea6c204d6167a6",
+"pt_raw_hex": "4d2e20547265766173",
+"ptbr": "M. Trevas",
+"slot": 12,
+"range": false
+},
+{
+"id": "bee8f7f0c5eaf556",
+"off": 3296,
+"en_raw_hex": "41a48c",
+"pt_raw_hex": "4172696573",
+"ptbr": "Aries",
+"slot": 12,
+"range": false
+},
+{
+"id": "331b05d7c2a0f8a0",
+"off": 3308,
+"en_raw_hex": "56e167c3",
+"pt_raw_hex": "56697267696c",
+"ptbr": "Virgil",
+"slot": 12,
+"range": false
+},
+{
+"id": "e7e9f560d55c0f90",
+"off": 531968,
+"en_raw_hex": "438527f28cb3bb21",
+"pt_raw_hex": "4e056f20706f646520667567697221",
+"ptbr": "Não pode fugir!",
+"slot": 16,
+"range": true
+},
+{
+"id": "f90f4a2c86e1269e",
+"off": 531984,
+"en_raw_hex": "52ccd998fa77617960",
+"pt_raw_hex": "467567696e646f2e2e2e",
+"ptbr": "Fugindo...",
+"slot": 26,
 "range": false
 }
 ]

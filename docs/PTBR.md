@@ -81,22 +81,29 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 
 ## Status
 
-- The local starter package has 157 regular translations, 159 supplemental script
-  keys (including choices and opening narration), 70 location/prompt records
-  from `tools/locations.pt-BR.json`, and 444 A2 mode 2/3 chapter event lines in
-  `tools/script_ui.pt-BR.json` (603 script UI keys total: 592 runtime blocks).
-  Shared English blocks reduce the runtime count; one translation is mandatory
-  per shared `(size, en_bytes)` group ("Pois é..." / "Hã?" cover both variants).
-  Keep the autonomous clone's dialogue batches separate. Three single-glyph
-  records (mode 2, JP payload shorter than 4 bytes: ☆/パ/ぷ) stay untranslated
-  because the extractor drops n<4, and S/09@0x3c35e / S/14@0x4a118 are second
-  English variants of ids whose JP lines are already in the table. Ending
-  credits (45 mode-4 records, 19 inventory ids) belong to the images/scenes task.
-- `tools/menus.pt-BR.json` supplies 82 resident UI strings, separate from dialogue.
+- Package integrado (t_b9147d3f) a partir do lote validado do clone
+  (`~/projetos/lst-ptbr/work/translations/batch_001.json`, 8.061 registros de
+  diálogo, incluindo `tools/locations.pt-BR.json` e `tools/script_ui.pt-BR.json`
+  com 603 chaves / 592 blocos de script UI): `lines.json` tem 8.796 chaves
+  (8.653 IDs de fala + 143 páginas/CB/CE) e `chapters/ch01.json` tem 8.670
+  entradas (8.061 diálogos + 592 script UI + 17 CB/CE). Os 192 registros com
+  token de nome do jogador (`0x0F`) agora viram entradas estáticas (texto fixo
+  ou `{name}` -> `0x0F`), em vez de ficar só em `lines.json`. `--verify` fecha
+  8.653/8.653 registros no disco e pareados ao inglês. **Lacuna conhecida**:
+  ~3.765 registros de diálogo ficam fora do índice do extrator (o
+  `en_plausible()` de `tools/extract_dialogue.py` rejeita os bytes de controle
+  usados como dados pelo dicionário do patch de fã, `0x10-0x15` + 2º byte) e
+  continuam em inglês em jogo; há ainda 7 IDs com segunda variante inglesa
+  (10 locais) e 3 blocos de script UI de 1 glifo (☆/パ/ぷ) fora do índice.
+  Créditos/final em S/19 e SSXBASE (45 blocos modo 4) ficam fora de escopo
+  (tarefa de imagens/cenas cancelada). Detalhes em `docs/PTBR-COVERAGE.md`.
+- `tools/menus.pt-BR.json` supplies 100 resident UI strings (including the 17
+  element/summon/flee battle labels), separate from dialogue.
   The menu builder compares Japanese slot bounds and English bytes. The runtime
   checks the source and terminator before writing. Bytes 05/06 plus a coordinate
-  must not be treated as accents: e.g. start the Água replacement two bytes into
-  the row, at 0x3966. The equipment list concatenates labels in a scratch buffer;
+  must not be treated as accents: the Água slot `exe@0x3964` is replaced from
+  its row start without the `06 xx` prefix (`exe@0x3966` was a duplicate inside
+  the same slot and was removed). The equipment list concatenates labels in a scratch buffer;
   use short ASCII labels there, not the parser-special bytes for ç or é.
 - `tools/items.pt-BR.json` + `tools/build_items.py` carry item/equipment names and
   helps: `BTL/D/ITEM.DAT` (item-name 99, item-help 94), `FLD_ITEM.DAT` (67/66) and
@@ -115,8 +122,8 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 - `--verify` checks JP/EN pairing. `tools/dev/test_script_ui.cpp` additionally checks
   the English S/00 script in disposable RAM, including choices and player names,
   and stages every static package entry to confirm real in-place replacement
-  (824/824: 807 script-UI + 14 CB documents + 3 CE prompts; zero padding + 00 0A
-  trailer preserved).
+  (8.666/8.666: all static dialogue + 592 script-UI blocks + 14 CB documents +
+  3 CE prompts; zero padding + 00 0A trailer preserved).
 - M/ page archives (`M/NP.` newspaper, `M/SS.` cases, `M/FG.` items, `M/MW.` notices,
   `M/KL.` dossiers, `M/SW.` destinations): 131 records (176 occurrences) are translated in
   `tools/pages.pt-BR.json` and built as the `pages` variant (schema `london-ptbr-page-v1`)
