@@ -7,6 +7,27 @@ int main(int argc,char** argv){
     setup();
     requested=portuguese=true;
     require(ptPkg.loaded,"pt-BR package not loaded");
+    {
+        // Unaccented menu strings start with 05/06 layout controls that share
+        // the accent codes; they must stay out of the runtime accent text blob
+        // or the guest parser draws those controls as glyphs over the title.
+        S blob;
+        blob.reserve(ptPkg.textBlob.size()+2);
+        blob.push_back('\0'); blob.append(ptPkg.textBlob); blob.push_back('\0');
+        size_t menusIn=0, menusOut=0;
+        for(const auto& me:ptPkg.menus){
+            S needle;
+            needle.reserve(me.pt.size()+2);
+            needle.push_back('\0'); needle.append(me.pt); needle.push_back('\0');
+            bool inBlob=blob.find(needle)!=S::npos;
+            if(inBlob)menusIn++; else menusOut++;
+            bool hasLayout=false;
+            for(B b:me.pt)if(b==5||b==6)hasLayout=true;
+            if(me.range)require(inBlob,"Accented menu missing from text blob: "+me.id);
+            else if(hasLayout)require(!inBlob,"Menu layout controls in accent text blob: "+me.id);
+        }
+        std::cout<<"PASS menu accent blob: "<<menusIn<<" menus kept, "<<menusOut<<" excluded\n";
+    }
     auto g=std::make_unique<Game>(true);
     auto& en=module(true);
     auto entry=en.files.at("S/00.");

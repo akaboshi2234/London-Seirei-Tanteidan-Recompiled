@@ -1117,17 +1117,28 @@ static void loadPtPackage(const fs::path& dir){
     // accent bytes on the first parse.
     pkg.textBlob.clear();
     {
-        auto addBlob=[&](const S& t){
-            if(t.empty())return;
+        std::array<bool,256> accentCode{};
+        for(const auto& gl:pkg.glyphs)if(gl.code<256)accentCode[gl.code]=true;
+        // Only strings carrying real accent codes help the renderer recognise
+        // copied accents. Unaccented menu strings hold layout control bytes
+        // 0x05/0x06, which share the ã/é accent codes: adding them here makes
+        // the guest parser draw those controls as glyphs (garbage before menu
+        // titles that start with 05/06 + position).
+        auto hasAccent=[&](const S& t){
+            for(unsigned char c:t)if(accentCode[c])return true;
+            return false;
+        };
+        auto addBlob=[&](const S& t,bool accented){
+            if(t.empty()||!accented)return;
             pkg.textBlob.append(t);
             pkg.textBlob.push_back('\0');
         };
-        for(const auto& s:pkg.staticEntries)addBlob(s.pt);
-        for(const auto& d:pkg.dynamicEntries)addBlob(d.ptTemplate);
-        for(const auto& me:pkg.menus)addBlob(me.pt);
-        for(const auto& it:pkg.itemEntries)addBlob(it.pt);
-        for(const auto& t:pkg.pageTexts)addBlob(S((const char*)t.raw.data(),t.raw.size()));
-        for(const auto& l:pkg.pageLines)addBlob(S((const char*)l.data(),l.size()));
+        for(const auto& s:pkg.staticEntries)addBlob(s.pt,hasAccent(s.pt));
+        for(const auto& d:pkg.dynamicEntries)addBlob(d.ptTemplate,hasAccent(d.ptTemplate));
+        for(const auto& me:pkg.menus)addBlob(me.pt,me.range);
+        for(const auto& it:pkg.itemEntries)addBlob(it.pt,hasAccent(it.pt));
+        for(const auto& p:pkg.pageTexts){S t((const char*)p.raw.data(),p.raw.size());addBlob(t,hasAccent(t));}
+        for(const auto& l:pkg.pageLines){S t((const char*)l.data(),l.size());addBlob(t,hasAccent(t));}
     }
     pkg.loaded=true;
     ptPkg=std::move(pkg);
