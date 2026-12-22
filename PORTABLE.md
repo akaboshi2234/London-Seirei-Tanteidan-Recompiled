@@ -33,15 +33,12 @@ runtime-v3 out of recompdata, keeping profile in place.
 Includes Zig 0.13.0 for local compilation. See tools/zig/LICENSE and the
 notices in tools/zig/lib.
 
-## What's new in v0.5
+## What's new in v0.5.1
 
-- **Brazilian Portuguese translation:** experimental, about 99% of the game text (menus, items, skills, battles, pages and dialogues), with a notice in the launcher that it was made with AI.
-- **Memory card saves:** the game's own Save/Load menu now writes to a PS1 memory card image in your profile (enable/disable, second card, format, import/export on the Saved games page).
-- **Saved games page:** the automatic slot is read-only and manual slots 1–6 are separate.
-- **Launcher:** hero and party art on the dial, per-device control layouts, rewind/fast-forward, music player and display presets.
-- **Compatibility:** modules from older versions keep working when possible; incompatible generated files are rebuilt automatically with a clear warning while saves and profile stay untouched.
+- **Menus in Portuguese:** fixed corrupted titles in pt-BR menus (stray glyphs over the title) and translated the remaining English weapon skill names and descriptions.
+- **Menu speed:** pt-BR menus (Equip, Items, Status) are much faster; the Equip menu frame time went from about 40 ms to about 3 ms.
 
-**Upgrading from v0.4.x** — Keep your `recompdata/profile` folder: saves, settings, controls and memory card are preserved. If the generated runtime needs to be rebuilt for this version, the launcher shows a clear warning in Portuguese and English and offers to rebuild only `recompdata/runtime-v3` (your original BIN or CHD is requested again). Game modules from older versions keep working when possible. See `docs/LINUX.md` in the repository for the full compatibility policy.
+**Upgrading from v0.5** — Keep your `recompdata/profile` folder: saves, settings, controls and memory card are preserved. If the generated runtime needs to be rebuilt for this version, the launcher shows a clear warning in Portuguese and English and offers to rebuild only `recompdata/runtime-v3` (your original BIN or CHD is requested again). Game modules from older versions keep working when possible. See `docs/LINUX.md` in the repository for the full compatibility policy.
 
 ## Disk space
 
@@ -55,4 +52,4 @@ Measured on a clean Linux setup; Windows prepares the same files.
 
 ## How this ZIP is built
 
-Windows packages are produced automatically by the **Windows portable package** GitHub Actions workflow (`.github/workflows/windows-package.yml`) on a `windows-latest` runner with MSVC and Ninja. Each run publishes `London-Recompiled-v0.5-Windows-x64.zip` as a workflow artifact and uploads it to the matching GitHub release on `v*` tags or when started manually with `attach_tag` set to the release tag. The package bundles the `translations/pt-BR` files as an experimental option; game files are never included.
+Windows packages are produced automatically by the **Windows portable package** GitHub Actions workflow (`.github/workflows/windows-package.yml`) on a `windows-latest` runner with MSVC and Ninja. Each run publishes `London-Recompiled-v0.5.1-Windows-x64.zip` as a workflow artifact and uploads it to the matching GitHub release on `v*` tags or when started manually with `attach_tag` set to the release tag. The package bundles the `translations/pt-BR` files as an experimental option; game files are never included.
