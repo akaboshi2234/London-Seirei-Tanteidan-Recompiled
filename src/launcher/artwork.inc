@@ -1,3 +1,4 @@
+#include "member-art.inc"
     SDL_Texture *cover{};
     ImFont* displayFont{};
     bool triedArt=false,refreshCampaign=true;
@@ -5,10 +6,50 @@
     int lastChapter=-1;
     std::array<SDL_Texture*,4> cast{};
     Str roster;
-    // Party display sprites from the original 4-bit atlases: PTY/T/SHJ.TIM
-    // palette row 0 is the protagonist (brown hat, mauve coat, yellow boots)
-    // exactly as the game draws him in the party members screen; cast[1..3]
-    // are HRN, AIB and SRT.
+    // Party display sprites from the original 4-bit atlases PTY/T/*.TIM, put
+    // together the way the game itself draws them: the protagonist (cast[0])
+    // is SHJ.TIM body (28,18,25x33) palette row 0 with the head (20,54,21x22)
+    // on palette row 2 -- slate-blue cap, orange fringe, purple coat over the
+    // blue shirt, yellow trousers, brown shoes and satchel, exactly as traced
+    // on the field. cast[1..3] are HRN, AIB and SRT. The generated header
+    // ships those pixels so the dial already shows the protagonist on the
+    // first opening, before the player's disc is prepared; once it is,
+    // campaignTexture() extracts the identical pixels from the disc.
+    static unsigned char nib(char c){return (unsigned char)(c<='9'?c-'0':c-'a'+10);}
+    void memberSprite(unsigned char* dst,int id){
+        const char* hex=id==0?memberHex0:id==1?memberHex1:id==2?memberHex2:memberHex3;
+        const unsigned short* colors=id==0?memberColor0:id==1?memberColor1:id==2?memberColor2:memberColor3;
+        for(int i=0;i<40*64;i++){
+            unsigned char idx=(unsigned char)(nib(hex[i*2])*16+nib(hex[i*2+1]));
+            unsigned char* p=dst+i*4;
+            if(!idx){p[3]=0;continue;}
+            unsigned c=colors[idx-1];
+            p[0]=(unsigned char)(((c&31)*255)/31);
+            p[1]=(unsigned char)((((c>>5)&31)*255)/31);
+            p[2]=(unsigned char)((((c>>10)&31)*255)/31);
+            p[3]=255;
+        }
+    }
+    static bool memberArtOk(){
+        // The committed fallback must carry the traced in-game protagonist
+        // palette: slate-blue cap, orange fringe, purple coat, yellow trousers.
+        static const bool ok=[]{
+            const char* hex=memberHex0;
+            int cap=0,capDark=0,fringe=0,coat=0,trousers=0;
+            for(int i=0;i<40*64;i++){
+                unsigned char idx=(unsigned char)(nib(hex[i*2])*16+nib(hex[i*2+1]));
+                if(!idx)continue;
+                unsigned c=memberColor0[idx-1];
+                if(c==0x460c)++cap;
+                else if(c==0x4567)++capDark;
+                else if(c==0x1519)++fringe;
+                else if(c==0x350f)++coat;
+                else if(c==0x3f9f)++trousers;
+            }
+            return cap==43&&capDark==43&&fringe==11&&coat==34&&trousers==25;
+        }();
+        return ok;
+    }
     void drawMember(ImDrawList* d,float cx,float y,float zoom,SDL_Texture* tex){
         float bottom=y+26*zoom;
         d->AddEllipseFilled({cx,bottom-3*zoom},{15*zoom,2.5f*zoom},IM_COL32(0,0,0,70));
@@ -23,11 +64,19 @@
     }
     void loadArt(){
 #ifndef __ANDROID__
-        if((triedArt&&!refreshCampaign)||!state.value("ready",false)||state.value("busy",false))return;
-        refreshCampaign=false;
+        if((triedArt&&!refreshCampaign&&cover)||state.value("busy",false))return;
+        const bool ready=state.value("ready",false);
         auto decode=[&](const char* key,int w,int h)->SDL_Texture*{
             std::vector<unsigned char> pixels(w*h*4);
-            if(host("art",key,0,pixels.data(),nullptr,output)!=0)return nullptr;
+            bool ok=host("art",key,0,pixels.data(),nullptr,output)==0;
+            // The committed sprite keeps the protagonist on the dial from the
+            // first opening: host art needs the prepared disc, which does not
+            // exist yet on a fresh install.
+            if(!ok&&w==40&&h==64&&std::string_view(key).starts_with("member")&&key[6]>='0'&&key[6]<='3'){
+                memberSprite(pixels.data(),key[6]-'0');
+                ok=true;
+            }
+            if(!ok)return nullptr;
             auto tex=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,w,h);
             if(!tex)return nullptr;
             if(!SDL_UpdateTexture(tex,nullptr,pixels.data(),w*4)){
@@ -39,9 +88,11 @@
         };
         if(!triedArt){
             triedArt=true;
-            cover=decode("title",320,240);
             for(int i=0;i<4;i++)cast[i]=decode(("member"+std::to_string(i)).c_str(),40,64);
         }
+        if(!ready)return;
+        if(!cover)cover=decode("title",320,240);
+        refreshCampaign=false;
         if(host("campaign","",0,nullptr,nullptr,output)!=0)return;
         Str data=output;
         int chapter=std::stoi(data);

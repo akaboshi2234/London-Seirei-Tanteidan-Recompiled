@@ -2267,7 +2267,11 @@ static bool campaignTexture(const S& key,B* dst){
         }
     };
     switch(id){
-    case 0:tile(27,19,26,31,7,31,0);tile(27,0,26,18,7,15,0);break;
+    // The protagonist is the field idle pose the game itself composes: body
+    // piece (28,18,25x33) on palette row 0, head piece (20,54,21x22) on row 2
+    // (traced GPU draws on the town map: slate-blue cap, orange fringe, purple
+    // coat, blue shirt, yellow trousers, brown shoes and satchel).
+    case 0:tile(28,18,25,33,7,30,0);tile(20,54,21,22,7,13,2);break;
     case 1:tile(0,24,32,34,1,28,0);tile(0,0,25,22,6,11,1);break;
     case 2:tile(0,0,24,38,8,24,1);break;
     case 3:tile(0,42,35,44,1,18,2);tile(0,0,21,20,9,1,2);break;
@@ -2913,23 +2917,26 @@ static void testRun(bool en){
             std::vector<B> image(320*240*4);
             for(int chapter=0;chapter<20;chapter++)
                 require(campaignTexture("chapter"+std::to_string(chapter),image.data()),"Chapter TIM");
-            // Party members come from the original 4-bit atlases. The hero
-            // (id 0) is PTY/T/SHJ.TIM palette row 0, as shown in the game's
-            // party display: brown hat, mauve coat, blue tunic, yellow boots.
+            // Party members come from the original 4-bit atlases, composed the
+            // way the game draws them. The hero (id 0) is the field idle pose:
+            // SHJ.TIM body (28,18,25x33) palette row 0 with the head
+            // (20,54,21x22) on row 2 -- slate-blue cap, orange fringe, purple
+            // coat, blue shirt, yellow trousers, brown shoes and satchel.
             for(int member=0;member<4;member++)
                 require(campaignTexture("member"+std::to_string(member),image.data()),"Member TIM");
             require(campaignTexture("member0",image.data()),"Hero TIM");
             const B* hero=image.data();
-            int brown=0,yellow=0,purple=0,mauve=0,blue=0,rose=0;
+            int brown=0,yellow=0,purple=0,mauve=0,blue=0,rose=0,cap=0,fringe=0;
             for(int i=0;i<40*64;i++){
                 const B* p=hero+i*4;
                 if(!p[3])continue;
                 auto is=[&](int r,int g,int b){return p[0]==r&&p[1]==g&&p[2]==b;};
                 brown+=is(115,65,8);yellow+=is(255,230,123);purple+=is(123,65,106);
                 mauve+=is(180,131,148);blue+=is(74,82,156);rose+=is(172,115,115);
+                cap+=is(98,131,139)+is(57,90,139);fringe+=is(205,65,41);
             }
-            require(brown==146&&yellow==29&&purple==34&&mauve==47&&blue==15&&rose==0,
-                "Hero palette row 0 mismatch");
+            require(brown==82&&yellow==25&&purple==34&&mauve==35&&blue==17&&rose==0&&
+                cap==86&&fringe==11,"Hero palette mismatch");
         }
         std::cout<<"PASS latest valid campaign, party order, chapter and member art "<<en<<"\n";
     }

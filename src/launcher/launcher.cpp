@@ -1239,24 +1239,41 @@ struct App {
             std::cout<<"PASS pt-BR coverage parser, fallback label and locale keys\n";
         }
     }
-    static bool heroColors(SDL_Surface* frame){
+    static bool heroColors(SDL_Surface* frame,const Str& party){
         // Check the rendered dial, not the source texture: a saved party can
-        // replace the default protagonist with the roster in party order.
-        int hat=0,coat=0,trousers=0;
+        // replace the default protagonist with the roster in party order. The
+        // protagonist shows the traced field palette: slate-blue cap, orange
+        // fringe, purple coat and yellow trousers; HRN and AIB keep their own
+        // palette so the party members are confirmed on the dial too.
+        int cap=0,fringe=0,coat=0,trousers=0,hrn=0,aib=0;
         for(int y=frame->h/4;y<frame->h*3/4;y++)for(int x=0;x<frame->w/3;x++){
             Uint8 r,g,b,a;
             if(!SDL_ReadSurfacePixel(frame,x,y,&r,&g,&b,&a))return false;
-            if(r==115 && g==65 && b==8)++hat;
-            if(r==123 && g==65 && b==106)++coat;
-            if(r==255 && g==230 && b==123)++trousers;
+            if((r==98&&g==131&&b==139)||(r==57&&g==90&&b==139))++cap;
+            if(r==205&&g==65&&b==41)++fringe;
+            if(r==123&&g==65&&b==106)++coat;
+            if(r==255&&g==230&&b==123)++trousers;
+            if(r==106&&g==57&&b==164)++hrn;
+            if(r==90&&g==41&&b==16)++aib;
         }
-        return hat>=8 && coat>=4 && trousers>=4;
+        return cap>=16 && fringe>=6 && coat>=10 && trousers>=10 &&
+            (party.find('1')==Str::npos||hrn>=16) && (party.find('2')==Str::npos||aib>=16);
     }
     void run(bool smoke){
         if(smoke){
 #ifndef __ANDROID__
             if(!cover||std::find(cast.begin(),cast.end(),nullptr)!=cast.end())throw std::runtime_error("Missing launcher artwork");
-            std::cout<<"PASS original TIM title and party art\n";
+            if(!memberArtOk())throw std::runtime_error("Embedded member art");
+            // The embedded fallback must be pixel-identical to what the disc
+            // extraction hands the dial once the runtime exists.
+            for(int id=0;id<4;id++){
+                std::vector<unsigned char> disc(40*64*4), embedded(40*64*4);
+                if(host("art",("member"+std::to_string(id)).c_str(),0,disc.data(),nullptr,output)!=0)
+                    throw std::runtime_error("Disc member art "+std::to_string(id));
+                memberSprite(embedded.data(),id);
+                if(disc!=embedded)throw std::runtime_error("Embedded member art differs from disc "+std::to_string(id));
+            }
+            std::cout<<"PASS original TIM title, party art and embedded protagonist\n";
 #endif
             if(viewWidth(4,1920,1080)!=427 || viewWidth(4,1920,1200)!=384 ||
                viewWidth(4,2520,1080)!=560 || viewWidth(4,400,900)!=320)
@@ -1376,11 +1393,11 @@ struct App {
                 SDL_SaveBMP(surf,("generated/ui-"+std::to_string(n)+".bmp").c_str());
 #ifndef __ANDROID__
                 bool check=n==1||n==3||n==6;
-                if(check&&!heroColors(surf)){
+                if(check&&!heroColors(surf,roster)){
                     SDL_DestroySurface(surf);
                     throw std::runtime_error("Wrong protagonist colors in launcher dial: "+roster);
                 }
-                if(check)std::cout<<"PASS rendered protagonist hat, coat and trousers: "<<roster<<"\n";
+                if(check)std::cout<<"PASS rendered protagonist hat, coat, trousers and party: "<<roster<<"\n";
 #endif
                 SDL_DestroySurface(surf);
             }
