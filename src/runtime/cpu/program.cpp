@@ -28,7 +28,7 @@ static thread_local const uint16_t* textureSource=nullptr;
 // width table and parser semantics. Glyph rows and widths come from the
 // external pack; no FNT/overlay memory is written.
 static constexpr int kPtbrMaxGlyphs=64;
-static constexpr int kPtbrMaxRanges=1024;
+static constexpr int kPtbrMaxRanges=4096;
 static uint8_t ptbrCodeGlyph[256]{}; // 1-based glyph index, 0 = not an accent
 static uint8_t ptbrCodeWidth[256]{};
 static bool ptbrHooksActive=false;
@@ -36,8 +36,8 @@ static uint32_t ptbrGlyphSlots[kPtbrMaxGlyphs]{};
 static uint16_t ptbrGlyphRows[kPtbrMaxGlyphs][12]{};
 static int ptbrGlyphCount=0;
 static int ptbrCurrentGlyph=-1;
-static uint32_t ptbrRangeStart[kPtbrMaxRanges]{};
-static uint32_t ptbrRangeLen[kPtbrMaxRanges]{};
+struct PtbrRange{uint32_t start,len;};
+static PtbrRange ptbrRanges[kPtbrMaxRanges]{};
 static int ptbrRangeCount=0;
 EXPORT void ptbr_configure_glyphs(const uint32_t* slots,const uint16_t* rows,int count){
     if(!slots||!rows||count<0||count>kPtbrMaxGlyphs){
@@ -58,8 +58,31 @@ EXPORT void ptbr_configure_codes(const uint8_t* glyphIndex,const uint8_t* width)
 EXPORT void ptbr_configure_ranges(const uint32_t* starts,const uint32_t* lens,int count){
     if(!starts||!lens||count<0)count=0;
     if(count>kPtbrMaxRanges)count=kPtbrMaxRanges;
-    for(int i=0;i<count;i++){ptbrRangeStart[i]=starts[i]&0x1fffffu;ptbrRangeLen[i]=lens[i];}
-    ptbrRangeCount=count;
+    int n=0;
+    for(int i=0;i<count;i++){
+        if(!lens[i])continue;
+        ptbrRanges[n++]={starts[i]&0x1fffffu,lens[i]};
+    }
+    std::sort(ptbrRanges,ptbrRanges+n,[](const PtbrRange& a,const PtbrRange& b){
+        return a.start==b.start?a.len>b.len:a.start<b.start;
+    });
+    // Merge overlapping/nested ranges so the binary lookup stays valid.
+    int merged=0;
+    for(int i=0;i<n;i++){
+        PtbrRange r=ptbrRanges[i];
+        if(merged>0){
+            PtbrRange& p=ptbrRanges[merged-1];
+            uint32_t pend=p.start+p.len;
+            if(r.start<=pend||pend<p.start){
+                uint32_t rend=r.start+r.len;
+                uint32_t e2=(rend<p.start)?0xffffffffu:std::max(pend,rend);
+                p.len=e2-p.start;
+                continue;
+            }
+        }
+        ptbrRanges[merged++]=r;
+    }
+    ptbrRangeCount=merged;
 }
 // Accent bytes seen outside a registered range: likely a guest copy of a
 // translated string in a window/sprite buffer. The native host validates the
@@ -93,25 +116,47 @@ static void translateBattleResult(uint8_t* ram,uint32_t addr){
     auto end=static_cast<char*>(std::memchr(text,0,capacity));
     if(!end)return;
     std::string msg(text,end);
-    // Accent bytes correspond to tools/build_package.py (ó, í).
-    if(msg=="V\xa6\x96ry!")msg="Vit\x1aria!";
-    else {
-        constexpr char earned[]="\xa8r\xa7\xf3";
-        constexpr char level[]=" \x11\x31\x90 \x11\x03 ";
-        constexpr char stronger[]="\" g\xc2\xfd\xc4\x87\xcer!\r";
+    bool done=false;
+    // Accent bytes correspond to tools/build_package.py (ó, í, ê...).
+    if(msg=="V\xa6\x96ry!"){msg="Vit\x1aria!";done=true;}
+    else if(msg=="Def\xa8\x8e" "d`"){msg="Derrota...";done=true;}          // Defeated...
+    else if(msg=="T\x9a\xf2w\x9b\xfe\xcd\x99."){msg="Essa foi por pouco.";done=true;} // That was close.
+    else if(msg=="Es\xb3\xbb" "d`"){msg="Escapou...";done=true;}          // Escaped...
+    if(!done){
+        constexpr char earned[]="\xa8r\xa7\xf3";             // "earned "
+        constexpr char party[]="\x13\xc3\x81\xf0\x11\x0a\x0d"; // " and the party\r"
+        constexpr char level[]=" \x11\x31\x90 \x11\x03 ";    // " reached level "
+        constexpr char stronger[]="\" g\xc2\xfd\xc4\x87\xce" "r!\r";
+        constexpr char learned[]="\" \x10\xf1\x90!\r";       // '" learned!\r'
+        constexpr char acquired[]="\xfa" "cqu\xe1\x90!";     // " acquired!"
         auto pos=msg.find(earned);
         if(pos!=std::string::npos){
-            if(pos>=2&&msg.compare(pos-2,2," \r")==0){pos-=2;msg.erase(pos,2);}
-            msg.replace(pos,sizeof(earned)-1," ganhou ");
+            auto pp=msg.find(party);
+            if(pp!=std::string::npos&&pp+(sizeof(party)-1)==pos){
+                msg.replace(pp,(sizeof(party)-1)+(sizeof(earned)-1)," e o grupo ganharam ");
+            }else{
+                if(pos>=2&&msg.compare(pos-2,2," \r")==0){pos-=2;msg.erase(pos,2);}
+                msg.replace(pos,sizeof(earned)-1," ganhou ");
+            }
+            done=true;
         }else if((pos=msg.find(level))!=std::string::npos){
             msg.replace(pos,sizeof(level)-1," chegou ao n\x19vel ");
             while((pos=msg.find(stronger,pos))!=std::string::npos)
                 msg.replace(pos,sizeof(stronger)-1,"\" ficou mais forte!\r");
+            while((pos=msg.find(learned,0))!=std::string::npos)
+                msg.replace(pos,sizeof(learned)-1,"\" aprendida!\r");
             // CR permits wrapping inside a skill name. Force a fresh line.
             for(size_t i=1;i<msg.size();++i)
-                if(msg[i-1]=='\r'&&msg[i]=='"')msg[i-1]='\n';
-        }else return;
+                if(msg[i-1]=='\r'&&msg[i]=='\"')msg[i-1]='\n';
+            done=true;
+        }else if(msg.size()>sizeof(acquired)-1&&
+                 msg.compare(msg.size()-(sizeof(acquired)-1),sizeof(acquired)-1,acquired)==0){
+            // "<item> acquired!" -> "Obteve: <item>!" (no gender agreement).
+            msg="Obteve: "+msg.substr(0,msg.size()-(sizeof(acquired)-1))+"!";
+            done=true;
+        }
     }
+    if(!done)return;
     if(msg.size()>=capacity)return;
     std::memcpy(text,msg.c_str(),msg.size()+1);
     battleStart=addr;battleLength=uint32_t(msg.size());
@@ -119,8 +164,14 @@ static void translateBattleResult(uint8_t* ram,uint32_t addr){
 static inline bool ptbrInRange(uint32_t addr){
     uint32_t a=addr&0x1fffffu;
     if(a-battleStart<battleLength)return true;
-    for(int i=0;i<ptbrRangeCount;i++)
-        if(a>=ptbrRangeStart[i] && a-ptbrRangeStart[i]<ptbrRangeLen[i])return true;
+    int lo=0,hi=ptbrRangeCount-1;
+    while(lo<=hi){
+        int mid=(lo+hi)>>1;
+        uint32_t s=ptbrRanges[mid].start;
+        if(a<s)hi=mid-1;
+        else if(a-s<ptbrRanges[mid].len)return true;
+        else lo=mid+1;
+    }
     return false;
 }
 static inline int ptbrAccentIndex(unsigned c){
@@ -362,7 +413,11 @@ struct Machine {
         r[0]=0;
         while(budget--){
             if(ptbrHooksActive){
-                if(pc==0x80021eb4u)translateBattleResult(ram,r[16]);
+                // Main battle result tail plus the three standalone result
+                // functions (defeated / escaped / close call) after their
+                // strcpy into the character result buffer.
+                if(pc==0x80021eb4u||pc==0x800220acu||pc==0x800221d0u||pc==0x800222f0u)
+                    translateBattleResult(ram,r[16]);
                 // The sprite pass measures the text again on subsequent frames.
                 if(pc==0x80039510u&&r[4]<20&&battleLength&&
                    (read(0xd7688+24*r[4],4)&0x1fffff)==battleStart)battleLength=0;

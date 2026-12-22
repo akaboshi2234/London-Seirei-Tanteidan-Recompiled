@@ -8,16 +8,16 @@
       "percent": 66.8
     },
     "menus-ui": {
-      "ids": 727,
-      "translated_ids": 515,
+      "ids": 728,
+      "translated_ids": 534,
       "conflict_ids": 0,
-      "percent": 70.8
+      "percent": 73.4
     },
     "itens-habilidades": {
       "ids": 1166,
-      "translated_ids": 0,
+      "translated_ids": 1166,
       "conflict_ids": 0,
-      "percent": 0.0
+      "percent": 100.0
     },
     "imagens-cenas": {
       "ids": 651,
@@ -25,9 +25,9 @@
     }
   },
   "overall_text": {
-    "ids": 13915,
-    "translated_ids": 8545,
+    "ids": 13916,
+    "translated_ids": 9730,
     "conflict_ids": 0,
-    "percent": 61.4
+    "percent": 69.9
   }
 }

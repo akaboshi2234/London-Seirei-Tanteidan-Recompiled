@@ -497,6 +497,12 @@ def main():
     if menus["entries"]:
         manifest["menus"] = "menus.json"
         json.dump(menus, open(os.path.join(OUT, "menus.json"), "w"), ensure_ascii=False, indent=0)
+    import build_skills
+    skills = build_skills.build(widths)
+    if skills["entries"]:
+        manifest["skills"] = "skills.json"
+        json.dump(skills, open(os.path.join(OUT, "skills.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+        print("skills:", len(skills["entries"]), "slot patches")
     json.dump(manifest, open(os.path.join(OUT, "manifest.json"), "w"), ensure_ascii=False, indent=2)
     json.dump(lines, open(os.path.join(OUT, "lines.json"), "w"), ensure_ascii=False, indent=0, sort_keys=True)
     print("lines.json entries:", len(lines), "glyphs:", len(glyph_doc["glyphs"]),

@@ -20,5 +20,6 @@
     "widths": "codec/widths_134f20.json",
     "max_line_width_px": 280
   },
-  "menus": "menus.json"
+  "menus": "menus.json",
+  "skills": "skills.json"
 }
