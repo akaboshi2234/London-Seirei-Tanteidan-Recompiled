@@ -3,15 +3,15 @@
   "groups": {
     "dialogos": {
       "ids": 12022,
-      "translated_ids": 8224,
+      "translated_ids": 11982,
       "conflict_ids": 0,
-      "percent": 68.4
+      "percent": 99.7
     },
     "menus-ui": {
       "ids": 727,
-      "translated_ids": 676,
+      "translated_ids": 678,
       "conflict_ids": 0,
-      "percent": 93.0
+      "percent": 93.3
     },
     "itens-habilidades": {
       "ids": 1166,
@@ -26,8 +26,8 @@
   },
   "overall_text": {
     "ids": 13915,
-    "translated_ids": 10066,
+    "translated_ids": 13826,
     "conflict_ids": 0,
-    "percent": 72.3
+    "percent": 99.4
   }
 }

@@ -51,12 +51,22 @@ Requires the build directories from `docs/LINUX.md` (`build-linux/private/genera
    dictionary tokens can contain control-like bytes. Edit `tools/script_ui.pt-BR.json`
    by JP hash, with one line per option after the prompt. The builder restores the
    original `0C` cursor/indent prefixes and rejects contradictory shared EN blocks.
+   `python3 tools/extract_dialogue_extra.py` – scans the same discs for the A2 mode 0/1 blocks
+   skipped by `en_plausible()` (fan-patch dictionary/ligature bytes used as data, e.g. a
+   control byte right after the `0x10-0x15` leads) and writes `work/dialogue_extra.jsonl`
+   (3.765 records; the EN payload is matched as opaque bytes, never parsed as controls) and
+   `work/dialogue_variants.jsonl` (extra EN block bytes of ids already indexed in
+   `dialogue.jsonl`/`script_ui.jsonl`). Neither main file is modified.
 2. Translate batches. Put `{ "<id or unique id prefix>": "<pt-BR text>" }` in a JSON file under
    `work/incoming/` and merge with
    `python3 tools/add_batch.py work/incoming/<file>.json [--replace]`.
-   Existing translations live in `work/translations/batch_001.json`.
+   Existing translations live in `work/translations/batch_001.json`; the out-of-index batch
+   lives in `work/translations/batch_002.json` (3.765 entries), keeping both index sets separate.
 3. `python3 tools/build_package.py` – normalises text, checks block size/width/encoding, and
    regenerates everything under `translations/pt-BR/` (glyphs, widths, chapter, manifest, lines).
+   It also appends `batch_002.json` as static entries matching every EN variant of each extra
+   record, and the extra variants from `work/dialogue_variants.jsonl`, reusing the record's
+   primary pt-BR text; shared English blocks with conflicting text abort the build.
    Glyph bitmaps are composed from the game's own 12-row FNT letter (decoded from
    `FONT/FNT.` + `FONT/CODE.TBL`) plus a short diacritic; 27 glyphs cover á à â ã é ê í ó ô õ ú ü ç
    and the uppercase forms plus ñ/Ü placeholders. Lowercase accents occupy rows 0-1 with row 2 as a
@@ -81,22 +91,28 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 
 ## Status
 
-- Package integrado (t_b9147d3f) a partir do lote validado do clone
-  (`~/projetos/lst-ptbr/work/translations/batch_001.json`, 8.061 registros de
-  diálogo, incluindo `tools/locations.pt-BR.json` e `tools/script_ui.pt-BR.json`
-  com 603 chaves / 592 blocos de script UI): `lines.json` tem 8.796 chaves
-  (8.653 IDs de fala + 143 páginas/CB/CE) e `chapters/ch01.json` tem 8.670
-  entradas (8.061 diálogos + 592 script UI + 17 CB/CE). Os 192 registros com
-  token de nome do jogador (`0x0F`) agora viram entradas estáticas (texto fixo
-  ou `{name}` -> `0x0F`), em vez de ficar só em `lines.json`. `--verify` fecha
-  8.653/8.653 registros no disco e pareados ao inglês. **Lacuna conhecida**:
-  ~3.765 registros de diálogo ficam fora do índice do extrator (o
-  `en_plausible()` de `tools/extract_dialogue.py` rejeita os bytes de controle
-  usados como dados pelo dicionário do patch de fã, `0x10-0x15` + 2º byte) e
-  continuam em inglês em jogo; há ainda 7 IDs com segunda variante inglesa
-  (10 locais) e 3 blocos de script UI de 1 glifo (☆/パ/ぷ) fora do índice.
-  Créditos/final em S/19 e SSXBASE (45 blocos modo 4) ficam fora de escopo
-  (tarefa de imagens/cenas cancelada). Detalhes em `docs/PTBR-COVERAGE.md`.
+- Package integrado (t_3cf088e1) com os 3.765 diálogos fora do índice do
+  extrator, revisados em 3 lotes (`batch_002_fixes_{1,2,3}.json`) e mesclados
+  em `work/translations/batch_002.json`: `lines.json` tem 12.561 chaves
+  (12.418 IDs de fala + 143 de páginas/CB/CE) e `chapters/ch01.json` tem
+  12.402 entradas (12.398 estáticas: 8.061 diálogos + 592 blocos de script UI,
+  4 deles templates de nome dinâmicos + 17 CB/CE + 3.721 blocos dos 3.764
+  registros extras com EN válido + 11 variantes EN de ids já indexados).
+  `--verify` fecha 12.418/12.418 registros no disco e pareados ao inglês.
+  O 3.765º registro extra (`0710db49`, `S/02.@0x5efc2`) tem bloco EN todo
+  zerado no patch de fã: fica em `lines.json`, sem bloco inglês para trocar.
+  Conflitos de bloco EN compartilhado resolvidos na integração: `aa3ee0bb`
+  (documento CB/página) unificado ao texto revisado; `393231` ("921") entre
+  JP ９１２ e JP ９２１ e `4912dd60` ("I'm sorry...") entre ごめんなさい e
+  かなしぃある ficam com o texto do EN/JP majoritário; `8c9ac298` (`Ugh` ->
+  `Argh`) deixou de colidir com o bloco EN de `21b8daf1`. As 11 ocorrências
+  de "Espectro" em `tools/pages.pt-BR.json` viraram "Specter" (glossário).
+  **Fora de escopo/skipados**: 16 blocos de 1 glifo com payload de 2 bytes
+  (13 modo 0/1: ‥ う ！ 港 あ む ？ ★ 左 上 下 右 次; e 3 de script UI:
+  ☆ パ ぷ), créditos/final em S/19 e SSXBASE (26 blocos modo 4) e as ilhas de
+  depuração do EXE. `test_script_ui` estagia 12.398/12.398 entradas estáticas
+  em RAM; cobertura publicada 13.826/13.915 (99,4%; diálogos 99,7%,
+  menus/UI 93,3%, itens/habilidades 100%). Detalhes em `docs/PTBR-COVERAGE.md`.
 - `tools/menus.pt-BR.json` supplies 100 resident UI strings (including the 17
   element/summon/flee battle labels), separate from dialogue.
   The menu builder compares Japanese slot bounds and English bytes. The runtime
@@ -122,8 +138,9 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 - `--verify` checks JP/EN pairing. `tools/dev/test_script_ui.cpp` additionally checks
   the English S/00 script in disposable RAM, including choices and player names,
   and stages every static package entry to confirm real in-place replacement
-  (8.666/8.666: all static dialogue + 592 script-UI blocks + 14 CB documents +
-  3 CE prompts; zero padding + 00 0A trailer preserved).
+  (12.398/12.398: 8.061 dialogue + 3.721 extra dialogue blocks + 11 EN variants
+  + 588 static script-UI blocks + 14 CB documents + 3 CE prompts; zero padding
+  + 00 0A trailer preserved).
 - M/ page archives (`M/NP.` newspaper, `M/SS.` cases, `M/FG.` items, `M/MW.` notices,
   `M/KL.` dossiers, `M/SW.` destinations): 131 records (176 occurrences) are translated in
   `tools/pages.pt-BR.json` and built as the `pages` variant (schema `london-ptbr-page-v1`)
