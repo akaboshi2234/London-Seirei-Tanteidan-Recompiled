@@ -47,8 +47,8 @@ notices in tools/zig/lib.
 
 Measured on a clean Linux setup; Windows prepares the same files.
 
-- **Download:** about 89 MB (Windows ZIP, includes the Zig compiler).
-- **Extracted launcher folder:** about 300 MB, mostly the bundled Zig compiler and standard library.
+- **Download:** about 90 MB (Windows ZIP, includes the Zig compiler).
+- **Extracted launcher folder:** about 345 MB, mostly the bundled Zig compiler and standard library.
 - **Installed after the game is recompiled:** about 488 MB in `recompdata` — extracted disc image (227 MB), generated code and data (241 MB), compiled modules (15 MB) and music library (4.4 MB). Profile and saves stay under 1 MB.
 - **Temporary peak during the first setup:** about 541 MB in total on disk. The `setup-*` working folder grows to about 483 MB and is renamed to `runtime-v3` when setup succeeds (not a second copy); the compiler adds about 58 MB of temporary files and the English patch download about 38 MB. Add the extracted launcher folder and allow about 1 GB free for the first run.
 - Your original BIN (261 MB) or CHD (about 126 MB) stays where you keep it.

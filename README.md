@@ -30,8 +30,8 @@ No game files are bundled. Your disc you keep; everything generated stays in the
 
 Measured on a clean Linux setup; Windows prepares the same game files. `recompdata/runtime-v3` holds the extracted disc image (original.iso), the generated code and data (generated/) and the compiled modules; `recompdata/music-v1` holds the music library; `recompdata/profile` holds settings and saves (a few KB before your first save). Your original BIN or CHD stays where you keep it, outside the game folder (the BIN is 261 MB; a CHD is about 126 MB).
 
-- **Download:** about **5.1 MB** (Linux, includes the full launcher source) / **83 MB** (Windows ZIP, includes the Zig compiler)
-- **Installed after the game is recompiled:** about **488 MB** in `recompdata` — extracted disc image (**227 MB**), generated code and data (**241 MB**), compiled modules (**15 MB**) and the music library (**4.4 MB**); profile and saves stay under 1 MB. The extracted launcher folder is about 16 MB on Linux and about 300 MB on Windows (mostly the bundled Zig compiler and standard library).
+- **Download:** about **6.4 MB** (Linux, includes the full launcher source) / **90 MB** (Windows ZIP, includes the Zig compiler)
+- **Installed after the game is recompiled:** about **488 MB** in `recompdata` — extracted disc image (**227 MB**), generated code and data (**241 MB**), compiled modules (**15 MB**) and the music library (**4.4 MB**); profile and saves stay under 1 MB. The extracted launcher folder is about 19 MB on Linux and about 345 MB on Windows (mostly the bundled Zig compiler and standard library).
 - **Temporary peak during the first setup:** about **541 MB** in total on disk. The `setup-*` working folder grows to about **483 MB** and is then renamed to `runtime-v3` (it is not kept as a second copy); the C++ compiler adds about **58 MB** of temporary files and the English patch download about **38 MB** while setup runs. Add the extracted launcher folder and allow about **1 GB** free so the first run has room.
 
 ## Features
