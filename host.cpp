@@ -1181,6 +1181,17 @@ static void indexSlots(){
 }
 static std::map<U,S> overrides;
 static unsigned debugReadCalls=0;
+// pt-BR runtime patching timers (enabled with LONDON_PT_PERF=1). Used by
+// tools/dev/bench_menus.cpp to profile the host-side menu cost per frame.
+static const bool ptPerfEnabled=[](){const char* e=SDL_getenv("LONDON_PT_PERF");return e&&*e;}();
+static double ptPerfPatchMenuMs=0,ptPerfScanBlocksMs=0,ptPerfScanItemsMs=0,ptPerfSyncMs=0;
+static unsigned long ptPerfPatchMenuCalls=0,ptPerfScanBlocksCalls=0,ptPerfScanItemsCalls=0,ptPerfSyncCalls=0;
+static inline double ptPerfMs(){return std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();}
+struct PtPerfTimer{
+    double& acc;unsigned long& calls;double t0;bool on;
+    PtPerfTimer(double& a,unsigned long& c):acc(a),calls(c),t0(ptPerfEnabled?ptPerfMs():0.0),on(ptPerfEnabled){if(on)calls++;}
+    ~PtPerfTimer(){if(on)acc+=ptPerfMs()-t0;}
+};
 // Overlay the rebuilt pt-BR M/ page archive on English disc reads. The page
 // handlers load the whole file into their own work buffer via the CD read
 // HLE, so replacing the sectors is enough for every page screen to parse the
@@ -1212,6 +1223,7 @@ static S ptOverlayPageRead(U sector,S data){
     }
     return data;
 }
+static void ptInvalidateScanSnapshot();
 struct Game{
     Cpu cpu{};
     bool english;
@@ -1228,6 +1240,7 @@ struct Game{
     std::map<U,std::array<U,4>> events;
     std::set<U> enabled,pending;
     Game(bool en):english(en){
+        ptInvalidateScanSnapshot();
         auto& exe=module(en).exe;
         auto& m=cpu;
         m.pc=word(exe.data()+16);m.next=m.pc+4;
@@ -1420,6 +1433,7 @@ struct Game{
         resetTracking();
     }
     void resetTracking(){
+        ptInvalidateScanSnapshot();
         fresh=false;lastChapter=-1;pendingChapterStart=-1;lastMapId=-1;
         armed=false;inBattle=false;pendingArea=false;pendingBattle=false;
         ptMenusPatched=false;
@@ -1794,6 +1808,7 @@ static bool ptPageRegionHasText(const B* ram){
     return false;
 }
 static void ptSyncPatchedRanges(Game& g){
+    PtPerfTimer _pt(ptPerfSyncMs,ptPerfSyncCalls);
     if(!g.english)return;
     auto& ram=g.cpu.ram;
     // Resolve accent bytes the renderer saw outside any registered range:
@@ -1986,6 +2001,7 @@ static bool ptBuildDynamicActiveBlock(Game& g){
     return true;
 }
 static void patchMenuStrings(Game& g){
+    PtPerfTimer _pt(ptPerfPatchMenuMs,ptPerfPatchMenuCalls);
     // Resident UI strings (menus, save/load prompts, shop confirmations, help
     // labels) live in the loaded SEIRE.EXE image at a fixed file offset. The
     // package records the exact offset and English bytes; the original Japanese
@@ -2008,29 +2024,131 @@ static void patchMenuStrings(Game& g){
         if(e.range)ptRegisterPatchedRange(ramAt,e.slot,e.pt,true);
     }
 }
-// Scan the whole RAM for untranslated English script blocks. Only needed when
-// a disc read, load or rewind may have brought new script data in; running it
-// every frame made pt-BR mode scan ~297 x 2 MB of guest RAM per tick. The
-// static table is searched in one pass over RAM using a 2-byte prefix index
-// instead of one memchr pass per entry.
-static bool ptScanEnglishBlocks(Game& g){
-    auto& ram=g.cpu.ram;
-    bool any=false;
-    std::vector<int> bucketOf(65536,-1), entryBucket(ptPkg.staticEntries.size(),-1);
+// Scan RAM for untranslated English script blocks after a disc read, load or
+// rewind. The static table is indexed once by its 2-byte prefix; each scan
+// only walks the RAM chunks whose bytes actually changed since the previous
+// scan (a disc read typically rewrites a fraction of the 2 MB), widened by the
+// largest block record so a changed header/padding in the next chunk still
+// revisits the text. A full scan runs on the first call and after a machine
+// snapshot is restored.
+static constexpr size_t kPtScanChunk=4096;
+static constexpr size_t kPtScanChunks=0x200000/kPtScanChunk;
+static constexpr size_t kPtScanBack=2064;
+static constexpr size_t kPtScanAhead=16;
+struct PtBlockScanCache {
+    bool indexBuilt=false;
+    std::vector<int> bucketOf;
+    std::vector<int> entryBucket;
     std::vector<std::vector<size_t>> bucketEntries;
+    std::vector<std::array<uint64_t,4>> bucketThird; // allowed 3rd bytes per bucket
+    std::vector<B> bucketAnyThird;
+    std::vector<size_t> memchrEntries;
+    std::vector<size_t> usedBuckets;
+    std::vector<std::vector<U>> positions;
+    std::vector<B> snapshot;
+    bool snapshotValid=false;
+    std::vector<std::pair<size_t,size_t>> intervals;
+};
+static PtBlockScanCache ptBlockScan;
+static void ptInvalidateScanSnapshot(){ptBlockScan.snapshotValid=false;}
+static void ptBuildBlockScanIndex(){
+    if(ptBlockScan.indexBuilt)return;
+    ptBlockScan.indexBuilt=true;
+    auto& C=ptBlockScan;
+    C.bucketOf.assign(65536,-1);
+    C.entryBucket.assign(ptPkg.staticEntries.size(),-1);
+    C.bucketEntries.clear();C.bucketThird.clear();C.bucketAnyThird.clear();
+    C.memchrEntries.clear();C.usedBuckets.clear();C.positions.clear();
     for(size_t i=0;i<ptPkg.staticEntries.size();i++){
         const auto& e=ptPkg.staticEntries[i];
-        if(e.raw.empty()||e.pt.empty()||int(e.pt.size())+1>e.blockSize||e.raw.size()<2)continue;
+        if(e.raw.empty()||e.pt.empty()||int(e.pt.size())+1>e.blockSize)continue;
+        if(e.raw.size()<2){C.memchrEntries.push_back(i);continue;}
         uint16_t key=uint16_t(e.raw[0])|(uint16_t(e.raw[1])<<8);
-        if(bucketOf[key]<0){bucketOf[key]=int(bucketEntries.size());bucketEntries.emplace_back();}
-        entryBucket[i]=bucketOf[key];
-        bucketEntries[size_t(bucketOf[key])].push_back(i);
+        int b=C.bucketOf[key];
+        if(b<0){
+            b=int(C.bucketEntries.size());
+            C.bucketOf[key]=b;
+            C.bucketEntries.emplace_back();
+            C.bucketThird.push_back({});
+            C.bucketAnyThird.push_back(0);
+            C.usedBuckets.push_back(size_t(b));
+            C.positions.emplace_back();
+        }
+        C.entryBucket[i]=b;
+        C.bucketEntries[size_t(b)].push_back(i);
+        if(e.raw.size()<3)C.bucketAnyThird[size_t(b)]=1;
+        else{
+            B c3=e.raw[2];
+            C.bucketThird[size_t(b)][c3>>6]|=uint64_t(1)<<(c3&63);
+        }
     }
-    std::vector<std::vector<U>> bucketPositions(bucketEntries.size());
-    for(size_t i=0;i+2<=0x200000;i++){
-        uint16_t key=uint16_t(ram[i])|(uint16_t(ram[i+1])<<8);
-        int b=bucketOf[key];
-        if(b>=0)bucketPositions[size_t(b)].push_back(U(i));
+}
+static void ptBeginDirtyScan(const B* ram){
+    auto& C=ptBlockScan;
+    C.intervals.clear();
+    if(!C.snapshotValid||C.snapshot.size()!=0x200000){
+        C.intervals.emplace_back(0,size_t(0x200000));
+        return;
+    }
+    std::vector<B> dirty(kPtScanChunks,0);
+    for(size_t c=0;c<kPtScanChunks;c++){
+        size_t off=c*kPtScanChunk;
+        if(memcmp(ram+off,C.snapshot.data()+off,kPtScanChunk)!=0)dirty[c]=1;
+    }
+    for(size_t c=0;c<kPtScanChunks;c++){
+        if(!dirty[c])continue;
+        size_t lo=c*kPtScanChunk;
+        lo=lo>kPtScanBack?lo-kPtScanBack:0;
+        size_t hi=(c+1)*kPtScanChunk+kPtScanAhead;
+        if(hi>0x200000)hi=0x200000;
+        if(!C.intervals.empty()&&lo<=C.intervals.back().second){
+            if(hi>C.intervals.back().second)C.intervals.back().second=hi;
+        }else C.intervals.emplace_back(lo,hi);
+    }
+}
+static void ptCommitDirtyScan(const B* ram){
+    auto& C=ptBlockScan;
+    if(C.snapshot.size()!=0x200000)C.snapshot.resize(0x200000);
+    memcpy(C.snapshot.data(),ram,0x200000);
+    C.snapshotValid=true;
+}
+// Find the first occurrence of pat[0] at or after `p` whose start lies inside
+// the dirty interval [iv.first,iv.second). The full pattern may extend past
+// the interval (unchanged bytes) and is validated by the caller in RAM.
+static inline const B* ptIntervalMemchr(const B* ram,size_t p,size_t ivHi,B first,size_t plen){
+    if(p+plen>0x200000||p>=ivHi)return nullptr;
+    size_t lim=std::min<size_t>(ivHi,0x200000-plen+1);
+    if(lim<=p)return nullptr;
+    return (const B*)memchr(ram+p,first,lim-p);
+}
+static bool ptScanEnglishBlocks(Game& g){
+    PtPerfTimer _pt(ptPerfScanBlocksMs,ptPerfScanBlocksCalls);
+    auto& ram=g.cpu.ram;
+    bool any=false;
+    ptBuildBlockScanIndex();
+    auto& C=ptBlockScan;
+    const auto& intervals=C.intervals;
+    if(intervals.empty())return false;
+    for(size_t b:C.usedBuckets)C.positions[b].clear();
+    for(const auto& iv:intervals){
+        size_t lo=iv.first,hi=std::min<size_t>(iv.second,0x200000);
+        if(lo>=hi)continue;
+        size_t end=std::min<size_t>(hi,0x1fffff);
+        for(size_t i=lo;i<end;i++){
+            uint16_t key=uint16_t(ram[i])|(uint16_t(ram[i+1])<<8);
+            int b=C.bucketOf[key];
+            if(b<0)continue;
+            size_t ub=size_t(b);
+            // Cheap third-byte filter: buckets whose entries share a small set
+            // of third bytes reject most prefix hits before any entry pattern
+            // is compared, so untouched entries are never dereferenced.
+            if(i+2>0x1fffff||C.bucketAnyThird[ub]){
+                C.positions[ub].push_back(U(i));
+                continue;
+            }
+            B c3=ram[i+2];
+            if(C.bucketThird[ub][c3>>6]&(uint64_t(1)<<(c3&63)))C.positions[ub].push_back(U(i));
+        }
     }
     auto tryPatch=[&](const PtStaticEntry& e,size_t at)->bool{
         const auto& pat=e.raw;
@@ -2047,30 +2165,38 @@ static bool ptScanEnglishBlocks(Game& g){
         ptRegisterPatchedRange(at,size,e.pt);
         return true;
     };
-    for(size_t idx=0;idx<ptPkg.staticEntries.size();idx++){
+    // Walk only the prefix buckets that actually collected candidates; every
+    // other entry stays untouched (their pattern bytes live in separate heap
+    // strings, so scanning all 12k entries per read costs cache misses).
+    for(size_t b:C.usedBuckets){
+        const auto& pos=C.positions[b];
+        if(pos.empty())continue;
+        for(size_t idx:C.bucketEntries[b]){
+            const auto& e=ptPkg.staticEntries[idx];
+            size_t skipUntil=0;
+            for(U at:pos){
+                if(at<skipUntil)continue;
+                if(tryPatch(e,at)){
+                    any=true;
+                    skipUntil=size_t(at)+e.pt.size();
+                    if(skipUntil<=at)skipUntil=size_t(at)+1;
+                }
+            }
+        }
+    }
+    // One-byte patterns keep the generic memchr path.
+    for(size_t idx:C.memchrEntries){
         const auto& e=ptPkg.staticEntries[idx];
         const auto& pat=e.raw;
-        if(pat.empty()||e.pt.empty()||int(e.pt.size())+1>e.blockSize)continue;
-        if(entryBucket[idx]<0){
-            // One-byte patterns keep the generic memchr path.
-            size_t plen=pat.size();
-            for(size_t p=0;p+plen<=0x200000;){
-                const void* f=memchr(ram+p,pat[0],0x200000-p-plen+1);
+        size_t plen=pat.size();
+        for(const auto& iv:intervals){
+            size_t p=iv.first,hi=std::min<size_t>(iv.second,0x200000);
+            while(p+plen<=0x200000&&p<hi){
+                const B* f=ptIntervalMemchr(ram,p,hi,pat[0],plen);
                 if(!f)break;
-                size_t at=(const B*)f-ram;
+                size_t at=size_t(f-ram);
                 if(tryPatch(e,at)){any=true;p=at+e.pt.size();continue;}
                 p=at+1;
-            }
-            continue;
-        }
-        const auto& pos=bucketPositions[size_t(entryBucket[idx])];
-        size_t skipUntil=0;
-        for(U at:pos){
-            if(at<skipUntil)continue;
-            if(tryPatch(e,at)){
-                any=true;
-                skipUntil=size_t(at)+e.pt.size();
-                if(skipUntil<=at)skipUntil=size_t(at)+1;
             }
         }
     }
@@ -2083,28 +2209,31 @@ static bool ptScanEnglishBlocks(Game& g){
         const auto& pat=e.rawTemplate;
         if(pat.empty()||e.ptTemplate.empty()||int(e.ptTemplate.size())+1>e.blockSize)continue;
         size_t plen=pat.size();
-        for(size_t p=0;p+plen<=0x200000;){
-            const void* f=memchr(ram+p,pat[0],0x200000-p-plen+1);
-            if(!f)break;
-            size_t at=(const B*)f-ram;
-            if(memcmp(ram+at,pat.data(),plen)!=0){p=at+1;continue;}
-            if(at>=10){
-                size_t h=at-10;
-                if(ptRecord(ram+h)){
-                    U size=word(ram+h+4)&0xffff;
-                    if(size>=plen&&size>=e.ptTemplate.size()+1&&size==(U)e.blockSize&&h+12+size<=0x200000){
-                        bool pad=true;
-                        for(size_t k=0;k<size-plen;k++)if(ram[at+plen+k]!=0){pad=false;break;}
-                        if(pad){
-                            memset(ram+at,0,size);
-                            memcpy(ram+at,e.ptTemplate.data(),e.ptTemplate.size());
-                            ptRegisterPatchedRange(at,size,e.ptTemplate);
-                            any=true;p=at+e.ptTemplate.size();continue;
+        for(const auto& iv:intervals){
+            size_t p=iv.first,hi=std::min<size_t>(iv.second,0x200000);
+            while(p+plen<=0x200000&&p<hi){
+                const B* f=ptIntervalMemchr(ram,p,hi,pat[0],plen);
+                if(!f)break;
+                size_t at=size_t(f-ram);
+                if(memcmp(ram+at,pat.data(),plen)!=0){p=at+1;continue;}
+                if(at>=10){
+                    size_t h=at-10;
+                    if(ptRecord(ram+h)){
+                        U size=word(ram+h+4)&0xffff;
+                        if(size>=plen&&size>=e.ptTemplate.size()+1&&size==(U)e.blockSize&&h+12+size<=0x200000){
+                            bool pad=true;
+                            for(size_t k=0;k<size-plen;k++)if(ram[at+plen+k]!=0){pad=false;break;}
+                            if(pad){
+                                memset(ram+at,0,size);
+                                memcpy(ram+at,e.ptTemplate.data(),e.ptTemplate.size());
+                                ptRegisterPatchedRange(at,size,e.ptTemplate);
+                                any=true;p=at+e.ptTemplate.size();continue;
+                            }
                         }
                     }
                 }
+                p=at+1;
             }
-            p=at+1;
         }
     }
     return any;
@@ -2123,6 +2252,7 @@ struct PtItemTable {
 };
 static std::vector<PtItemTable> ptItemTables;
 static bool ptItemTablesBuilt=false;
+static std::vector<std::vector<size_t>> ptItemHeadCache;
 static size_t ptItemStride(const S& f){
     if(f.ends_with("/ITEM.DAT"))return 150;
     if(f.ends_with("/FLD_ITEM.DAT"))return 122;
@@ -2166,34 +2296,59 @@ static void ptBuildItemTables(){
     }catch(...){ptItemTables.clear();ptItemTablesBuilt=false;}
 }
 static bool ptScanItemTables(Game& g){
+    PtPerfTimer _pt(ptPerfScanItemsMs,ptPerfScanItemsCalls);
     ptBuildItemTables();
     if(ptItemTables.empty())return false;
     auto& ram=g.cpu.ram;
     bool any=false;
-    for(const auto& t:ptItemTables){
+    if(ptItemHeadCache.size()!=ptItemTables.size())ptItemHeadCache.assign(ptItemTables.size(),{});
+    const auto& intervals=ptBlockScan.intervals;
+    if(intervals.empty())return false;
+    auto process=[&](const PtItemTable& t,size_t at){
+        for(const PtItemEntry* e:t.entries){
+            size_t addr=at+e->off;
+            if(addr+e->width>0x200000)continue;
+            if(memcmp(ram+addr,e->en.data(),e->en.size())==0&&ram[addr+e->en.size()]==0){
+                memset(ram+addr,0,e->width);
+                memcpy(ram+addr,e->pt.data(),e->pt.size());
+                any=true;
+            }
+            if(memcmp(ram+addr,e->pt.data(),e->pt.size())==0&&ram[addr+e->pt.size()]==0)
+                ptRegisterPatchedRange(addr,e->width,e->pt,true);
+        }
+    };
+    for(size_t ti=0;ti<ptItemTables.size();ti++){
+        const auto& t=ptItemTables[ti];
         if(t.head.size()<64||t.tail.empty())continue;
         const B* pat=t.head.data(); size_t plen=t.head.size();
-        for(size_t p=0;p+plen<=0x200000;){
-            const void* f=memchr(ram+p,pat[0],0x200000-p-plen+1);
-            if(!f)break;
-            size_t at=(const B*)f-ram;
-            if(memcmp(ram+at,pat,plen)!=0){p=at+1;continue;}
+        auto& cache=ptItemHeadCache[ti];
+        std::vector<size_t> cand;
+        cand.reserve(cache.size()+8);
+        for(size_t at:cache)
+            if(at+plen<=0x200000&&memcmp(ram+at,pat,plen)==0)cand.push_back(at);
+        auto tailOk=[&](size_t at){
             size_t tailAt=at+t.tailOff;
-            if(tailAt+t.tail.size()>0x200000||
-               memcmp(ram+tailAt,t.tail.data(),t.tail.size())!=0){p=at+1;continue;}
-            for(const PtItemEntry* e:t.entries){
-                size_t addr=at+e->off;
-                if(addr+e->width>0x200000)continue;
-                if(memcmp(ram+addr,e->en.data(),e->en.size())==0&&ram[addr+e->en.size()]==0){
-                    memset(ram+addr,0,e->width);
-                    memcpy(ram+addr,e->pt.data(),e->pt.size());
-                    any=true;
-                }
-                if(memcmp(ram+addr,e->pt.data(),e->pt.size())==0&&ram[addr+e->pt.size()]==0)
-                    ptRegisterPatchedRange(addr,e->width,e->pt,true);
+            return tailAt+t.tail.size()<=0x200000&&
+                   memcmp(ram+tailAt,t.tail.data(),t.tail.size())==0;
+        };
+        // The cached copies stay checked every time; the changed RAM intervals
+        // only need to be searched for tables copied to a new address.
+        for(const auto& iv:intervals){
+            size_t p=iv.first,hi=std::min<size_t>(iv.second,0x200000);
+            while(p+plen<=0x200000&&p<hi){
+                const B* f=ptIntervalMemchr(ram,p,hi,pat[0],plen);
+                if(!f)break;
+                size_t at=size_t(f-ram);
+                if(memcmp(ram+at,pat,plen)!=0){p=at+1;continue;}
+                if(!tailOk(at)){p=at+1;continue;}
+                if(std::find(cand.begin(),cand.end(),at)==cand.end())cand.push_back(at);
+                p=at+plen;
             }
-            p=at+plen;
         }
+        std::sort(cand.begin(),cand.end());
+        cand.erase(std::unique(cand.begin(),cand.end()),cand.end());
+        cache=cand;
+        for(size_t at:cand)if(tailOk(at))process(t,at);
     }
     return any;
 }
@@ -2220,8 +2375,10 @@ static bool patchEnglishDialogue(Game& g){
     }
     if(g.ptDirty){
         g.ptDirty=false;
+        ptBeginDirtyScan(g.cpu.ram);
         if(ptScanEnglishBlocks(g))any=true;
         if(ptScanItemTables(g))any=true;
+        ptCommitDirtyScan(g.cpu.ram);
         g.ptActiveSig=0;
     }
     // Fallback for a template that only becomes visible at activation time:
@@ -2603,6 +2760,7 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
                 *game=history.back().machine;
                 // Snapshots keep patched RAM, but reload the active dialogue
                 // check so reused buffers are re-validated after a rewind.
+                ptInvalidateScanSnapshot();
                 game->ptDirty=true;
                 game->ptActiveSig=0;
                 game->refreshView=true;

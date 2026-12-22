@@ -113,6 +113,75 @@ must be compiled from within the source tree (`tools/dev/` -> repo root) with
   mapped to English; music library, rewind/replay, saves, native restore).
 * Benchmark hashes above match the v0.4 baseline byte for byte.
 
+## v0.5.1: pt-BR menu frame time
+
+The v0.5 report "menus slow in pt-BR, e.g. the Equip menu" was not the host
+patch cost from v0.4 (that is ~0.01 ms/frame now). Profiling with the menu
+driver (`tools/dev/bench_menus.cpp`) showed the remaining cost in the runtime
+accent hooks: every accent byte the renderer probes called `ptbrKnownAccent`,
+which scanned the whole accent string blob (~340 KB, `memchr` per byte value)
+to validate the surrounding characters. Menu screens redraw many accented
+item names/help lines every frame, so this dominated the frame in pt-BR while
+English never enters the hook.
+
+Changes:
+
+* **`src/runtime/cpu/program.cpp`** – `ptbrKnownAccent` builds a lazy index of
+  each accent code's positions in the text blob (`ptbrTextPos`, rebuilt when
+  `ptbr_configure_texts`/`ptbr_configure_codes` change the blob). A lookup only
+  visits positions of that byte and applies the same surrounding-character
+  check. The hook dispatch is otherwise unchanged (hoisting the hook mask or
+  switching on PC regressed EN/interpreter code layout ~7%, so it was dropped).
+* **`host.cpp`** – the post-read RAM scan is now incremental: a snapshot of the
+  2 MB RAM is kept after each scan, only 4 KB chunks whose bytes changed since
+  then are rescanned (left-padded by 2064 bytes = largest block record, +16
+  ahead), and the static-entry pass uses a third-byte bitmask per prefix bucket
+  and only walks buckets that collected candidates. Item tables cache their
+  found head addresses and search only the dirty intervals for new copies.
+  The snapshot is invalidated by a new `Game`, `resetTracking()` and snapshot
+  restore (which set `ptDirty` again).
+* **`tools/dev/bench_menus.cpp`** – deterministic menu benchmark driving
+  `dispatch("playTick")` from a private test profile (equip/items/status, boot,
+  replay chapter 1; `--breakdown` splits tick/patch/view/caption; `-LONDON_PT_PERF=1`
+  prints scan/host timers; `--out` writes PPMs).
+
+Measured on the same machine (Linux x86_64, Release `-O3`, `taskset -c 3`, SDL
+dummy drivers, 680 measured frames per menu, full pt-BR package):
+
+| scenario (pt-BR) | v0.5 mean ms | fixed mean ms | speedup |
+|------------------|-------------:|--------------:|--------:|
+| equipar          | 40.31        | 3.17          | 12.7x   |
+| itens            | 12.91        | 3.49          | 3.7x    |
+| status           | 46.90        | 4.00          | 11.7x   |
+| equipar (ch1)    | 2.78         | 2.64          | 1.05x   |
+| itens (ch1)      | 2.73         | 2.60          | 1.05x   |
+| status (ch1)     | 2.74         | 2.63          | 1.04x   |
+| boot             | 2.49         | 2.39          | 1.04x   |
+
+English frames are unchanged or slightly faster (equip 2.86 → 2.76 ms, boot
+2.14 → 2.05 ms). Host scan cost per read dropped from 5.5 → 4.7 ms (first/full
+scan) and from 31.3 → 7.2 ms (`scanBlocks`) + 4.4 → 2.1 ms (`scanItems`) over
+the six rescans of a chapter-replay session. With `LONDON_PTBR_NO_HOOKS=1` the
+pt-BR equip frame matches English (2.86 ms), confirming the residual ~0.4 ms
+is hook/parse work for translated text, not RAM patching.
+
+Correctness: all 14 scenarios (en/pt × equip/items/status × save/ch1 + boot)
+produce identical `ram_sha`, `frame_sha`, `caption_sha` and patched-range
+counts before/after; Japanese `ja equip` hashes match too. `--smoke`,
+`--verify` (12418/12418 records), `test_script_ui`, `test_skills`,
+`test_results` and `test_visible.py` pass.
+
+Reproduce:
+
+```sh
+c++ -O3 -DNDEBUG -std=gnu++20 -I vendor tools/dev/bench_menus.cpp \
+    -o build-linux/play/bench_menus -lSDL3
+cd build-linux/play
+export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
+LONDON_PT_PERF=1 LONDON_TEST_ROOT=/path/to/private/profile \
+    taskset -c 3 ./bench_menus pt equip --breakdown
+```
+
 ## Trade-offs and invalidation
 
 * The RAM scan is now event-driven. Any future path that brings script blocks

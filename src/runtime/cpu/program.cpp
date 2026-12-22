@@ -34,6 +34,7 @@ static constexpr int kPtbrMaxRanges=4096;
 static uint8_t ptbrCodeGlyph[256]{}; // 1-based glyph index, 0 = not an accent
 static uint8_t ptbrCodeWidth[256]{};
 static bool ptbrHooksActive=false;
+static bool ptbrTextIndexReady=false;
 static uint32_t ptbrGlyphSlots[kPtbrMaxGlyphs]{};
 static uint16_t ptbrGlyphRows[kPtbrMaxGlyphs][12]{};
 static int ptbrGlyphCount=0;
@@ -56,6 +57,7 @@ EXPORT void ptbr_configure_codes(const uint8_t* glyphIndex,const uint8_t* width)
     if(width)std::memcpy(ptbrCodeWidth,width,256);else std::memset(ptbrCodeWidth,0,256);
     ptbrHooksActive=false;
     for(int i=0;i<256;i++)if(ptbrCodeGlyph[i]){ptbrHooksActive=true;break;}
+    ptbrTextIndexReady=false;
 }
 EXPORT void ptbr_configure_ranges(const uint32_t* starts,const uint32_t* lens,int count){
     if(!starts||!lens||count<0)count=0;
@@ -113,23 +115,33 @@ EXPORT int ptbr_take_misses(uint32_t* addrs,uint8_t* bytes,int cap){
 // the start.
 static const uint8_t* ptbrTexts=nullptr;
 static size_t ptbrTextsLen=0;
+static std::vector<uint32_t> ptbrTextPos[256];
+static void ptbrEnsureTextIndex(){
+    if(ptbrTextIndexReady)return;
+    ptbrTextIndexReady=true;
+    for(auto& v:ptbrTextPos)v.clear();
+    if(!ptbrTexts||!ptbrTextsLen)return;
+    for(size_t i=0;i<ptbrTextsLen;i++){
+        uint8_t c=ptbrTexts[i];
+        if(ptbrCodeGlyph[c])ptbrTextPos[c].push_back(uint32_t(i));
+    }
+}
 EXPORT void ptbr_configure_texts(const uint8_t* data,int len){
-    if(!data||len<=0){ptbrTexts=nullptr;ptbrTextsLen=0;return;}
-    ptbrTexts=data;ptbrTextsLen=size_t(len);
+    if(!data||len<=0){ptbrTexts=nullptr;ptbrTextsLen=0;ptbrTextIndexReady=false;return;}
+    ptbrTexts=data;ptbrTextsLen=size_t(len);ptbrTextIndexReady=false;
 }
 static bool ptbrKnownAccent(const uint8_t* ram,uint32_t addr,unsigned c){
-    if(!ptbrTexts||!ptbrTextsLen||c>255u)return false;
+    if(!ptbrTexts||!ptbrTextsLen||c>255u||!ptbrCodeGlyph[c])return false;
+    ptbrEnsureTextIndex();
+    const auto& positions=ptbrTextPos[c];
+    if(positions.empty())return false;
     uint32_t a=addr&0x1fffffu;
     if(a<1||a+1>=0x200000)return false;
     size_t availL=std::min<size_t>(6,a);
     size_t availR=std::min<size_t>(6,size_t(0x200000-a-1));
     auto eol=[](uint8_t x){return x==0x0a||x==0x0d||x==0x07;};
-    const uint8_t* end=ptbrTexts+ptbrTextsLen;
-    for(const uint8_t* p=ptbrTexts;p<end;){
-        const void* f=std::memchr(p,c,size_t(end-p));
-        if(!f)break;
-        size_t pos=size_t((const uint8_t*)f-ptbrTexts);
-        p=(const uint8_t*)f+1;
+    for(uint32_t p:positions){
+        size_t pos=p;
         // Stay within this NUL-terminated string in the blob.
         size_t ls=pos; while(ls>0&&ptbrTexts[ls-1]!=0)ls--;
         size_t le=pos+1; while(le<ptbrTextsLen&&ptbrTexts[le]!=0)le++;
