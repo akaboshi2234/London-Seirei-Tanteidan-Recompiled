@@ -503,6 +503,12 @@ def main():
     if menus["entries"]:
         manifest["menus"] = "menus.json"
         json.dump(menus, open(os.path.join(OUT, "menus.json"), "w"), ensure_ascii=False, indent=0)
+    import build_items
+    items = build_items.build(widths)
+    if items["entries"]:
+        manifest["items"] = "items.json"
+        json.dump(items, open(os.path.join(OUT, "items.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+        print("items:", len(items["entries"]), "slot patches")
     import build_skills
     skills = build_skills.build(widths)
     if skills["entries"]:

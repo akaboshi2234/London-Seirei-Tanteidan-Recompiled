@@ -21,6 +21,7 @@
     "max_line_width_px": 280
   },
   "menus": "menus.json",
+  "items": "items.json",
   "skills": "skills.json",
   "pages": "pages.json"
 }

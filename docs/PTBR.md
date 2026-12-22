@@ -98,6 +98,20 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
   must not be treated as accents: e.g. start the Água replacement two bytes into
   the row, at 0x3966. The equipment list concatenates labels in a scratch buffer;
   use short ASCII labels there, not the parser-special bytes for ç or é.
+- `tools/items.pt-BR.json` + `tools/build_items.py` carry item/equipment names and
+  helps: `BTL/D/ITEM.DAT` (item-name 99, item-help 94), `FLD_ITEM.DAT` (67/66) and
+  `SOUBI.DAT` (soubi-name 174, soubi-help 165), keyed by SHA-256 of the Japanese
+  field. `build_items.py` emits 690 per-slot patches (`items` variant, schema
+  `london-ptbr-item-v1`) and `host.cpp` finds each table in RAM by its
+  untranslated header plus the stats tail of the first entry, replacing the fields
+  in place. Limits: name <=18 encoded bytes (the guest copies the 20-byte name
+  with a 19-byte strncpy; a 19-byte name is not NUL-terminated and crashes with
+  `Interrupt failed`), help <=58 bytes and <=229 px per line; Japanese tables top
+  out at 16 and 58 bytes. Window formatters copy translated names into scratch
+  buffers and wrap on first parse, before the per-frame accent-miss registration;
+  `ptbr_configure_texts()` passes the package strings to the module so the
+  parser/width/glyph hooks recognise copied accents on that first parse (status
+  screen list used to break at the first accented name).
 - `--verify` checks JP/EN pairing. `tools/dev/test_script_ui.cpp` additionally checks
   the English S/00 script in disposable RAM, including choices and player names,
   and stages every static package entry to confirm real in-place replacement

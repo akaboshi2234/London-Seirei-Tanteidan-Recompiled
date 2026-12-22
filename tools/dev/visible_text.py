@@ -178,7 +178,9 @@ def tables(db, name, a, b):
             if not jp.strip():
                 continue
             category = ('skill' if stem.startswith('W_') else stem.lower())+'-'+role
-            db.add('dat:'+sha(jp),category,f'{name}@{i:#x}',f'{stem} #{base//stride} {role}',unit='field')
+            en = b[i:base+end].split(b'\0')[0]
+            db.add('dat:'+sha(jp),category,f'{name}@{i:#x}',f'{stem} #{base//stride} {role}',
+                   (f'{name}@{i:#x}',en),unit='field')
     return True
 
 
@@ -243,6 +245,13 @@ def package(root):
             en = bytes.fromhex(x.get('en_raw_hex') or x['en_raw_template_hex'])
             blocks[x['block_size'],en].add(x['ptbr'])
     menus = {x['off']: x for x in load(path/manifest['menus'])['entries']} if 'menus' in manifest else {}
+    # DAT field variants (items/equipment and skill/monster tables): keyed by
+    # (file, absolute field offset) with the English source bytes.
+    dat = {}
+    for key in ('items', 'skills'):
+        if key in manifest:
+            for e in load(path/manifest[key])['entries']:
+                dat[(e['file'],e['off'])] = e
     # M/ archive page records (newspaper/case/item/notice/dossier/destination):
     # keyed by the shared Japanese-text id; the rebuilt archive replaces the
     # whole English file on disc reads, so matching the entry is enough.
@@ -252,11 +261,30 @@ def package(root):
             pages[e['id']] = e
     codec = manifest['codec']
     glyphs = {chr(int(g['codepoint'][2:],16)):g for g in load(path/codec['glyphs'])['glyphs']}
-    return load(path/'lines.json'), blocks, menus, load(path/codec['widths'])['widths'], glyphs, pages
+    return load(path/'lines.json'), blocks, menus, load(path/codec['widths'])['widths'], glyphs, dat, pages
+
+
+ACCENT_REV = {code: ch for ch, code in ACCENTS.items()}
+# DAT fields are stored as game-code bytes: accents use the package codes and
+# 0x0d is the line break. Return UTF-8 text or None for unexpected bytes.
+def decode_dat(raw):
+    out = []
+    for b in raw:
+        if b == 0:
+            return None
+        if b in (0x0d, 0x0a):
+            out.append('\n')
+        elif b in ACCENT_REV:
+            out.append(ACCENT_REV[b])
+        elif b < 0x20 or b >= 0x7f:
+            return None
+        else:
+            out.append(chr(b))
+    return ''.join(out)
 
 
 def status(db, key, pkg):
-    lines,blocks,menus,widths,glyphs,pages = pkg
+    lines,blocks,menus,widths,glyphs,dat,pages = pkg
     errors, texts, sizes = set(),set(),[]
     matched = 0
     variants = db.variants[key]
@@ -275,7 +303,23 @@ def status(db, key, pkg):
             matched = 1
             page_runtime = not errors
     for n,en in sorted(variants):
-        if key.startswith('exe:'):
+        if key.startswith('dat:'):
+            file, _, off = n.rpartition('@')
+            entry = dat.get((file, int(off, 16)))
+            if not entry or bytes.fromhex(entry['en_raw_hex']) != en:
+                continue
+            text = decode_dat(bytes.fromhex(entry['pt_raw_hex']))
+            if text is None:
+                errors.add('encoding')
+                continue
+            issues,px = audit(text, b'', entry['width'], widths, glyphs)
+            errors.update(issues)
+            # Real field limits: 20-byte name column, 64-byte two-line help.
+            limit = 100 if entry['width'] == 20 else 229
+            if len(text.split('\n')) > (1 if entry['width'] == 20 else 2) or max(px or [0]) > limit:
+                errors.add('width')
+            sizes.append(px)
+        elif key.startswith('exe:'):
             entry = menus.get(n)
             if not entry or bytes.fromhex(entry['en_raw_hex'])!=en:
                 continue
@@ -370,7 +414,7 @@ def main():
     evidence = load(out/'reviews.json') if (out/'reviews.json').exists() else {}
     probe = play/'test-profile/visible.tsv'
     ram = dict(line.split('\t') for line in probe.read_text().splitlines()) if probe.exists() else {}
-    _,blocks,menus,_,_,_ = packages['play']
+    _,blocks,menus,_,_,_,_ = packages['play']
     for key,row in db.rows.items():
         stats = summary[row['category']]
         stats['ids'] += 1

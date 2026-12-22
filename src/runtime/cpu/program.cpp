@@ -103,6 +103,50 @@ EXPORT int ptbr_take_misses(uint32_t* addrs,uint8_t* bytes,int cap){
     ptbrMissCount=0;
     return n;
 }
+// All package strings (game-code bytes, NUL separated) as configured by the
+// host. Window formatters copy translated names into work buffers and lay the
+// text out on the first parse, before the per-frame miss registration can
+// cover the copy; matching the surrounding bytes against these strings lets
+// the parser/width/glyph hooks treat the copy's accent bytes correctly from
+// the start.
+static const uint8_t* ptbrTexts=nullptr;
+static size_t ptbrTextsLen=0;
+EXPORT void ptbr_configure_texts(const uint8_t* data,int len){
+    if(!data||len<=0){ptbrTexts=nullptr;ptbrTextsLen=0;return;}
+    ptbrTexts=data;ptbrTextsLen=size_t(len);
+}
+static bool ptbrKnownAccent(const uint8_t* ram,uint32_t addr,unsigned c){
+    if(!ptbrTexts||!ptbrTextsLen||c>255u)return false;
+    uint32_t a=addr&0x1fffffu;
+    if(a<1||a+1>=0x200000)return false;
+    size_t availL=std::min<size_t>(6,a);
+    size_t availR=std::min<size_t>(6,size_t(0x200000-a-1));
+    auto eol=[](uint8_t x){return x==0x0a||x==0x0d||x==0x07;};
+    const uint8_t* end=ptbrTexts+ptbrTextsLen;
+    for(const uint8_t* p=ptbrTexts;p<end;){
+        const void* f=std::memchr(p,c,size_t(end-p));
+        if(!f)break;
+        size_t pos=size_t((const uint8_t*)f-ptbrTexts);
+        p=(const uint8_t*)f+1;
+        // Stay within this NUL-terminated string in the blob.
+        size_t ls=pos; while(ls>0&&ptbrTexts[ls-1]!=0)ls--;
+        size_t le=pos+1; while(le<ptbrTextsLen&&ptbrTexts[le]!=0)le++;
+        size_t left=std::min<size_t>(6,pos-ls);
+        size_t right=std::min<size_t>(6,le-pos-1);
+        if(left+right<2||left>availL||right>availR)continue;
+        bool ok=true;
+        for(size_t k=1;k<=left&&ok;k++){
+            unsigned x=ram[a-k],y=ptbrTexts[pos-k];
+            if(x!=y&&!(eol(x)&&eol(y)))ok=false;
+        }
+        for(size_t k=1;k<=right&&ok;k++){
+            unsigned x=ram[a+k],y=ptbrTexts[pos+k];
+            if(x!=y&&!(eol(x)&&eol(y)))ok=false;
+        }
+        if(ok)return true;
+    }
+    return false;
+}
 // Cabal constructs the result at +66, before the two window handles at
 // +228/+232. Translate after formatting, not in the 80-byte stack scratch
 // or the short EXE literals. Keep the original name, digits and skill bytes.
@@ -429,34 +473,37 @@ struct Machine {
                     // state==0, a reserved parser-special byte is returned through
                     // the normal handler epilogue (0x13b3c8) as a plain glyph char.
                     unsigned c=r[3]&0xffu;
-                    if(ptbrInRange(r[16]) && ptbrCodeGlyph[c] &&
-                       (c==0x05||c==0x06||(c>=0x16&&c<=0x1b))){
+                    bool inRange=ptbrInRange(r[16]);
+                    bool special=(c==0x05||c==0x06||(c>=0x16&&c<=0x1b));
+                    if(ptbrCodeGlyph[c]&&special&&
+                       (inRange||ptbrKnownAccent(ram,r[16],c))){
                         pc=0x13b3c8u; next=0x13b3ccu; continue;
                     }
-                    if(!ptbrInRange(r[16])&&ptbrCodeGlyph[c]&&
-                       (c==0x05||c==0x06||(c>=0x16&&c<=0x1b)))ptbrNoteMiss(r[16],c);
+                    if(ptbrCodeGlyph[c]&&special)ptbrNoteMiss(r[16],c);
                 }else if((hm&2)&&pc==0x13b064u){
                     // 2) Shared overlay char-width probe (renderer and sprite/display
-                    // callers share this PC): inside a registered PT text range an
-                    // accent byte contributes its base-letter width. Jump via t1 so
-                    // each caller keeps its own stack frame/return path.
+                    // callers share this PC): inside a registered PT text range (or a
+                    // recognized copy of a package string) an accent byte contributes
+                    // its base-letter width. Jump via t1 so each caller keeps its own
+                    // stack frame/return path.
                     unsigned c=ram[r[16]&0x1fffffu];
-                    if(ptbrInRange(r[16])){
-                        if(ptbrCodeGlyph[c]&&ptbrCodeWidth[c]){
-                            unsigned width=ptbrCodeWidth[c];
-                            if((r[16]&0x1fffffu)-battleStart<battleLength){
-                                if(c==0x19)width=4;
-                                if(c==0x1a||c=='@'||c=='#')width=7;
-                            }
-                            r[17]+=width;
-                            unsigned target=r[9];
-                            pc=target; next=target+4u; continue;
+                    bool inRange=ptbrInRange(r[16]);
+                    bool known=inRange||ptbrKnownAccent(ram,r[16],c);
+                    if(known&&ptbrCodeGlyph[c]&&ptbrCodeWidth[c]){
+                        unsigned width=ptbrCodeWidth[c];
+                        if(inRange&&(r[16]&0x1fffffu)-battleStart<battleLength){
+                            if(c==0x19)width=4;
+                            if(c==0x1a||c=='@'||c=='#')width=7;
                         }
-                    }else if(ptbrCodeGlyph[c])ptbrNoteMiss(r[16],c);
+                        r[17]+=width;
+                        unsigned target=r[9];
+                        pc=target; next=target+4u; continue;
+                    }
+                    if(!inRange&&ptbrCodeGlyph[c])ptbrNoteMiss(r[16],c);
                 }else if((hm&4)&&pc==0x80039278u){
                     // 3) Glyph lookup result: accent char -> virtual glyph slot.
                     unsigned c=ram[r[16]&0x1fffffu];
-                    if(ptbrInRange(r[16])){
+                    if(ptbrInRange(r[16])||ptbrKnownAccent(ram,r[16],c)){
                         int g=ptbrAccentIndex(c);
                         ptbrCurrentGlyph=g;
                         if(g>=0 && g<ptbrGlyphCount)r[2]=ptbrGlyphSlots[g];

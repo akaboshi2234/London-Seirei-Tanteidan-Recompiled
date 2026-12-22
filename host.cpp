@@ -119,6 +119,7 @@ struct Module{
     void (*ptbrConfigureRanges)(const U*,const U*,int)=nullptr;
     void (*ptbrConfigureGlyphs)(const U*,const unsigned short*,int)=nullptr;
     int (*ptbrTakeMisses)(U*,B*,int)=nullptr;
+    void (*ptbrConfigureTexts)(const B*,int)=nullptr;
     S exe;
     J files;
     std::ifstream disc;
@@ -162,6 +163,7 @@ struct Module{
         ptbrConfigureRanges=(decltype(ptbrConfigureRanges))SDL_LoadFunction(obj,"ptbr_configure_ranges");
         ptbrConfigureGlyphs=(decltype(ptbrConfigureGlyphs))SDL_LoadFunction(obj,"ptbr_configure_glyphs");
         ptbrTakeMisses=(decltype(ptbrTakeMisses))SDL_LoadFunction(obj,"ptbr_take_misses");
+        ptbrConfigureTexts=(decltype(ptbrConfigureTexts))SDL_LoadFunction(obj,"ptbr_configure_texts");
         execute=(decltype(execute))SDL_LoadFunction(obj,"execute");
         require(audio&&rgb&&execute,"Missing runtime exports");
         takeEvents=(decltype(takeEvents))SDL_LoadFunction(obj,"take_game_events");
@@ -350,6 +352,14 @@ struct PtMenuEntry {
     int slot=0;         // available bytes including the NUL terminator
     bool range=false;   // contains accent codes that need a registered range
 };
+// DAT table field patch (BTL/D/*.DAT: item/skill/equipment names and help).
+struct PtItemEntry {
+    S file;
+    U off=0;            // file offset of the field inside the DAT file
+    int width=0;        // 20-byte name or 64-byte help field
+    std::vector<B> en;  // English bytes in the field (no NUL)
+    S pt;               // encoded pt-BR bytes (no NUL, zero padded)
+};
 struct PtPackage {
     bool loaded=false;
     J manifest=J::object();
@@ -368,10 +378,12 @@ struct PtPackage {
     std::vector<PtPageText> pageTexts;
     std::vector<std::vector<B>> pageLines;
     std::map<U,std::vector<size_t>> pageLineIndex;
-    int itemEntries=0,battleEntries=0;
+    std::vector<PtItemEntry> itemEntries;
+    S textBlob; // all runtime package strings, game-code bytes, NUL separated
+    int battleEntries=0;
 };
 static PtPackage ptPkg;
-static void ptRegisterPatchedRange(size_t addr,size_t size,const S& pt,bool menu=false,bool raw=false);
+static void ptRegisterPatchedRange(size_t addr,size_t size,const S& pt,bool menu,bool raw);
 static J ptLines=J::object();
 
 static bool ptHexDecode(const S& hx,std::vector<B>& out){
@@ -921,8 +933,67 @@ static void loadPtPackage(const fs::path& dir){
             }
         }
     }
-    pkg.itemEntries=loadVariant("items","london-ptbr-item-v1");
+    // "items" (item/equipment tables) and "skills" (skill/monster tables) share
+    // the same per-field DAT patch layout.
+    for(const char* vkey:{"items","skills"}){
+        if(!m.contains(vkey))continue;
+        J doc=readJson(safe(m[vkey].get<S>()));
+        require(doc.value("schema",S{})==S("london-ptbr-item-v1"),S("Variant schema: ")+vkey);
+        require(doc.contains("entries")&&doc["entries"].is_array(),S("Variant entries: ")+vkey);
+        for(const auto& e:doc["entries"]){
+            PtItemEntry it;
+            it.file=e.at("file").get<S>();
+            require(it.file.starts_with("BTL/D/")&&it.file.size()<64&&
+                    it.file.find("..")==S::npos,"Item file: "+it.file);
+            it.off=e.at("off").get<U>();
+            it.width=e.at("width").get<int>();
+            require(it.width==20||it.width==64,"Item width: "+it.file);
+            require(ptHexDecode(e.at("en_raw_hex").get<S>(),it.en),"Bad item en hex");
+            require(!it.en.empty()&&int(it.en.size())<=it.width,"Item en size: "+it.file);
+            std::vector<B> ptv;
+            require(ptHexDecode(e.at("pt_raw_hex").get<S>(),ptv),"Bad item pt hex");
+            require(!ptv.empty()&&int(ptv.size())+1<=it.width,"Item pt overflows field: "+it.file);
+            it.pt.assign(ptv.begin(),ptv.end());
+            require(it.pt.find('\0')==S::npos,"Item pt NUL: "+it.file);
+            for(unsigned char b:it.pt){
+                require(b!=0xDA,"Excluded token 0xDA in item "+it.file);
+                require(b<0x81||pkg.ligatures.count(b),"Undefined high token in item "+it.file);
+            }
+            pkg.itemEntries.push_back(std::move(it));
+        }
+    }
+    // If both variants carry the same DAT slot (the items table used to also
+    // include the skill/monster tables), keep it once, preferring the later
+    // "skills" variant so its reviewed text wins.
+    {
+        std::map<std::pair<S,U>,size_t> last;
+        for(size_t i=0;i<pkg.itemEntries.size();i++)
+            last[{pkg.itemEntries[i].file,pkg.itemEntries[i].off}]=i;
+        std::vector<PtItemEntry> merged;
+        merged.reserve(last.size());
+        for(size_t i=0;i<pkg.itemEntries.size();i++)
+            if(last[{pkg.itemEntries[i].file,pkg.itemEntries[i].off}]==i)
+                merged.push_back(std::move(pkg.itemEntries[i]));
+        pkg.itemEntries=std::move(merged);
+    }
     pkg.battleEntries=loadVariant("battles","london-ptbr-battle-v1");
+    // Every runtime string the guest may copy into its own work buffers, in
+    // game-code bytes separated by NUL, so the module can recognise copied
+    // accent bytes on the first parse.
+    pkg.textBlob.clear();
+    {
+        auto addBlob=[&](const S& t){
+            if(t.empty())return;
+            pkg.textBlob.append(t);
+            pkg.textBlob.push_back('\0');
+        };
+        for(const auto& s:pkg.staticEntries)addBlob(s.pt);
+        for(const auto& d:pkg.dynamicEntries)addBlob(d.ptTemplate);
+        for(const auto& me:pkg.menus)addBlob(me.pt);
+        for(const auto& it:pkg.itemEntries)addBlob(it.pt);
+        for(const auto& t:pkg.pageTexts)addBlob(S((const char*)t.raw.data(),t.raw.size()));
+        for(const auto& l:pkg.pageLines)addBlob(S((const char*)l.data(),l.size()));
+    }
     pkg.loaded=true;
     ptPkg=std::move(pkg);
 }
@@ -1448,13 +1519,22 @@ struct PtPatchedRange{size_t addr=0,size=0;S pt;bool menu=false;bool raw=false;}
 struct PtExtraAccent{U addr=0;B byte=0;};
 static std::vector<PtPatchedRange> ptPatchedRanges;
 static std::vector<PtExtraAccent> ptExtraAccents;
-static void ptRegisterPatchedRange(size_t addr,size_t size,const S& pt,bool menu,bool raw){
+static void ptRegisterPatchedRange(size_t addr,size_t size,const S& pt,bool menu=false,bool raw=false){
     for(auto& r:ptPatchedRanges)if(r.addr==addr){r.size=size;r.pt=pt;r.menu=menu;r.raw=raw;return;}
     ptPatchedRanges.push_back({addr,size,pt,menu,raw});
 }
 static void ptConfigureRuntimeCodes(Game& g){
     if(!g.english)return;
     auto& mod=module(true);
+    if(mod.ptbrConfigureTexts){
+        static Module* textModule=nullptr;
+        static const void* textData=nullptr;
+        if(textModule!=&mod||textData!=ptPkg.textBlob.data()){
+            mod.ptbrConfigureTexts(ptPkg.textBlob.empty()?nullptr:(const B*)ptPkg.textBlob.data(),
+                                   int(ptPkg.textBlob.size()));
+            textModule=&mod;textData=ptPkg.textBlob.data();
+        }
+    }
     // The glyph hook only depends on the package and on the guest width table
     // (0x134f20, 224 bytes). Reconfigure only when either actually changes
     // instead of rebuilding and pushing the tables every frame.
@@ -1831,6 +1911,94 @@ static bool ptScanEnglishBlocks(Game& g){
     }
     return any;
 }
+// ---------------------------------------------------------- DAT item tables
+// Item, equipment, monster and skill name/help strings live in BTL/D/*.DAT
+// tables copied into fixed RAM buffers. The tables are identified by their
+// untranslated header record plus the stats tail of their first entry, which
+// no patch touches; every matching copy has its fields replaced in place.
+struct PtItemTable {
+    S file;
+    std::vector<B> head;   // first (untranslated header) record
+    std::vector<B> tail;   // stats tail of the first entry, outside the strings
+    size_t tailOff=0;
+    std::vector<const PtItemEntry*> entries;
+};
+static std::vector<PtItemTable> ptItemTables;
+static bool ptItemTablesBuilt=false;
+static size_t ptItemStride(const S& f){
+    if(f.ends_with("/ITEM.DAT"))return 150;
+    if(f.ends_with("/FLD_ITEM.DAT"))return 122;
+    if(f.ends_with("/MONS.DAT"))return 84;
+    if(f.ends_with("/SOUBI.DAT"))return 112;
+    return 210;
+}
+static void ptBuildItemTables(){
+    if(ptItemTablesBuilt)return;
+    ptItemTablesBuilt=true;
+    ptItemTables.clear();
+    if(ptPkg.itemEntries.empty())return;
+    std::map<S,size_t> index;
+    for(const auto& e:ptPkg.itemEntries){
+        auto it=index.find(e.file);
+        if(it==index.end()){
+            index[e.file]=ptItemTables.size();
+            PtItemTable t; t.file=e.file;
+            ptItemTables.push_back(std::move(t));
+            it=index.find(e.file);
+        }
+        ptItemTables[it->second].entries.push_back(&e);
+    }
+    try{
+        auto& files=module(true).files;
+        for(auto& t:ptItemTables){
+            auto it=files.find(t.file);
+            if(it==files.end()){t.head.clear();continue;}
+            U lba=it->at(0).get<U>(),size=it->at(1).get<U>();
+            if(size<512)continue;
+            S data=module(true).read(lba,(size+2047)/2048);
+            size_t stride=ptItemStride(t.file);
+            bool mons=t.file.ends_with("/MONS.DAT");
+            size_t extraStart=stride+(mons?20:84);
+            size_t extraLen=mons?64:std::min<size_t>(40,stride>84?stride-84:0);
+            if(stride+extraLen>data.size()||extraStart+extraLen>data.size())continue;
+            t.head.assign(data.begin(),data.begin()+stride);
+            t.tailOff=extraStart;
+            t.tail.assign(data.begin()+extraStart,data.begin()+extraStart+extraLen);
+        }
+    }catch(...){ptItemTables.clear();ptItemTablesBuilt=false;}
+}
+static bool ptScanItemTables(Game& g){
+    ptBuildItemTables();
+    if(ptItemTables.empty())return false;
+    auto& ram=g.cpu.ram;
+    bool any=false;
+    for(const auto& t:ptItemTables){
+        if(t.head.size()<64||t.tail.empty())continue;
+        const B* pat=t.head.data(); size_t plen=t.head.size();
+        for(size_t p=0;p+plen<=0x200000;){
+            const void* f=memchr(ram+p,pat[0],0x200000-p-plen+1);
+            if(!f)break;
+            size_t at=(const B*)f-ram;
+            if(memcmp(ram+at,pat,plen)!=0){p=at+1;continue;}
+            size_t tailAt=at+t.tailOff;
+            if(tailAt+t.tail.size()>0x200000||
+               memcmp(ram+tailAt,t.tail.data(),t.tail.size())!=0){p=at+1;continue;}
+            for(const PtItemEntry* e:t.entries){
+                size_t addr=at+e->off;
+                if(addr+e->width>0x200000)continue;
+                if(memcmp(ram+addr,e->en.data(),e->en.size())==0&&ram[addr+e->en.size()]==0){
+                    memset(ram+addr,0,e->width);
+                    memcpy(ram+addr,e->pt.data(),e->pt.size());
+                    any=true;
+                }
+                if(memcmp(ram+addr,e->pt.data(),e->pt.size())==0&&ram[addr+e->pt.size()]==0)
+                    ptRegisterPatchedRange(addr,e->width,e->pt,true);
+            }
+            p=at+plen;
+        }
+    }
+    return any;
+}
 // Hash of the active A2 dialogue block (player name is substituted into this
 // copy at activation time). A dynamic-name fallback only has to run when this
 // block actually changes instead of decoding it on every frame.
@@ -1855,6 +2023,7 @@ static bool patchEnglishDialogue(Game& g){
     if(g.ptDirty){
         g.ptDirty=false;
         if(ptScanEnglishBlocks(g))any=true;
+        if(ptScanItemTables(g))any=true;
         g.ptActiveSig=0;
     }
     // Fallback for a template that only becomes visible at activation time:
