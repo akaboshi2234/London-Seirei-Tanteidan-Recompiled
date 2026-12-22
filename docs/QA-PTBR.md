@@ -129,3 +129,92 @@ ainda falta.
   capturar saves de capítulo de uma partida completa e distribuí-los no perfil de teste.
 - Com snapshots reais, o replay de capítulo do launcher vira o atalho determinístico para
   abrir cada capítulo em pt-BR e fazer a varredura de telas.
+
+## Rodada 2 — 2026-12-22 — QA pt-BR pós-integração (t_37500a5b)
+
+Ambiente: `linux-port` local `f5813e1` + `243f951` (aviso de IA no launcher; launcher/locales
+recompilados e smoke/verify repetidos sobre esse HEAD), sem push. Cópia limpa por
+`git archive` em
+`~/.hermes/cache/scratch/qa-london/qa2/src`; launcher, `libprogram*.so` e o harness
+`qa_play` (o mesmo `dispatch("playTick")` do launcher; comandos new/edition/load/save/
+replay/stop/tick/tap/seq/move/wander/shot/state/poke/peek/ramdump/savechap) compilados ali.
+Perfil descartável com os 20 snapshots de capítulo (`chapters/0..19`, `chapters.json` com
+0..19 liberados para replay). Pacote pt-BR do repositório: 12.418 falas, 12.398 entradas
+estáticas, 100 menus, 131 páginas, 690 itens e 794 habilidades.
+
+### Verificações (todas verdes)
+
+- `--verify`: 12.418/12.418 registros casados no disco e pareados ao inglês; 100/100 menus;
+  131/131 páginas; todos os PASS de execução.
+- `--smoke`: PASS; cobertura publicada 13.826/13.915 IDs (99%; diálogos 99,7%, menus/UI 93,3%,
+  itens 100%); `ptCount=12418`.
+- `test_script_ui`: PASS S/00 (abertura, escolhas e controles de nome — inclusive os dois
+  blocos dinâmicos de S/00@0x54a0/0x64ec mantendo 1 token `0x0F`); 12.398/12.398 entradas
+  estáticas trocadas em RAM descartável (zero-fill e trailer `00 0A` preservados).
+- `test_results`: 9 janelas de resultado de batalha (vitória, EXP, nível, habilidade) em
+  pt-BR, 0 falhas; `test_battle`: exit 0.
+- Varredura estática do disco inglês (`S/*`, blocos A2): 80.246 blocos; 79.136 cobertos por
+  entradas estáticas; 4 templates dinâmicos de nome (cobertos pelo patch de template com
+  token `0x0F`); 28 blocos únicos de créditos/final em `S/19.`/`SSXBASE.` (fora de escopo
+  declarado); 1.052 falsos positivos binários. Nenhum bloco de fala/menu traduzível fora do
+  pacote.
+- Auditoria do acervo (12.561 chaves em `lines.json` + 12.402 capítulos + 100 menus + itens
+  + skills): sem inglês residual, sem largura > 280 px fora de páginas/documentos (que têm
+  janela própria e são multi-linha por natureza), sem caracteres não codificáveis.
+  Termos: "Chinatown" (97; 0 "Bairro Chinês"), "Associação de Detetives" (5; 0 "Assoc. de
+  Detetives"), "Specter" (0 "Espectro"/"Spectre").
+- `locales/pt-BR.json` (205 chaves): nenhuma chave por traduzir (só "Volume", marcas e nomes
+  de teclas/botões).
+
+### Jogo em pt-BR (harness determinístico)
+
+- Os 20 capítulos (0 = Prólogo, 1..19) carregam no replay do capítulo com `rc=0`, sem crash
+  nem exceção, ~13 mil quadros por capítulo (andar, falar, abrir/fechar menu).
+- Prólogo: narração de abertura em pt-BR com acentos ("Londres, século XIX..." e "Enquanto
+  essa esperança nascia, um menino vivia como bem entendia..."); balões de NPC em pt-BR
+  ("E aí, garoto?", "Olá, garoto. / Que energia, hein!", "Se mexerem com você, / não chore.",
+  "Sai fora!", "Tem algo na / minha cara?", "Cuidado com os / batedores de carteira!",
+  "Quer um leite?", "Por aqui tem muito / sem-teto, sabe..."); "Achou 5 libras."; menu (△):
+  "Ver status", "Usar itens", "Equipar", "Salvar jogo"; status/equipamento ("Arma 1
+  Estilingue Caseiro", "Cab. Chapéu Sujo", "Acess. Broche Simples", "For. 15" etc.); "Itens
+  curativos"/"Nenhum item."; salvar no prólogo: "Não pode salvar no prólogo."; opções
+  "Não"/"Sim".
+- Capítulos 1/4/9/13/14/18/19: aberturas com balões em pt-BR (cap. 4 com escolhas
+  "Examinar"/"Não quero"; cap. 13 "Carta de / vilão!", "Pegou: Aviso."; cap. 18 "A gente é /
+  aprendiz do sr. / Everett, né?" etc.); 0 balão em inglês/japonês.
+- Batalha em campo: o cap. 18 disparou uma batalha (modo 6 → `BATTLE END`) sem crash ou
+  softlock.
+- Textos aplicados em RAM durante a varredura: 2.995 textos únicos; 0 vazamento de inglês,
+  0 estouro de largura/linhas em balões.
+- Save pelo menu do jogo no cap. 1 (snapshot carregado como save no slot 1): "Salvar jogo" →
+  lista do cartão ("Sem uso") → "Deseja salvar o jogo? Não/Sim" → gravação no cartão emulado
+  (`profile/memcards/card1.mcd`, 128 KiB, atualizado).
+- Fora de escopo reconfirmado: cartões de título ("Prologue / The Birth of the Boy Detective",
+  "Phantom Thief's Challenge / Episode 1") e letreiros de cenário ("BACK street", "DUSTBIN")
+  continuam em inglês (imagens/cenas). Créditos/final (`S/19.`/`SSXBASE.`) também.
+- Observação (tela de sistema, não é texto do jogo no acervo): ao abrir/gravar no cartão, as
+  telas transitórias da biblioteca PS1 do cartão aparecem em inglês ("Checking Memory
+  Card...", "Saving data... Please do not remove the Memory Card or turn off the PlayStation
+  console."). O texto não existe como bloco A2/CB/CE no disco nem no pacote; a tradução de
+  fã não o trata como texto extraído. Registrado, não bloqueia.
+- `card eada not exist` (stderr): mensagem de depuração do executável inglês ao não achar o
+  arquivo-sonda do cartão; não aparece na tela.
+
+### Achados
+
+- Nenhum bug novo de pt-BR em escopo: 0 vazamento EN/JP em diálogos/menus/batalhas/itens,
+  0 crash/softlock, 0 overflow. Itens já tratados nas rodadas anteriores continuam
+  confirmados (glifos acentuados, "Chinatown", "Associação de Detetives").
+
+### Limites desta rodada
+
+- A varredura em jogo por capítulo cobre abertura + exploração aleatória/teclas (~13 mil
+  quadros) com captura de balões e de todo texto aplicado em RAM; não é uma jogatina
+  completa rota a rota até os finais. Falas coletadas no sweep: cap. 0 (89), 4 (49),
+  13 (11), 18 (7), 14 (3), 1/9/19 (2 cada); nos demais só a abertura/primeiro mapa foi
+  exercitada.
+- `README.md` ainda cita "6,020 of 8,061 dialogue lines": atualizar na tarefa de release
+  v0.5 (t_2911d89a).
+- Evidências privadas (fora do repositório): `~/.hermes/cache/scratch/qa-london/qa2/out/`
+  (`verify.log`, `smoke.log`, `test_*.log`, `sweep3/`, `prologue1/`, `narr2/`, `card5/`,
+  `audit_package.txt`, `sweep3_analysis.txt`).
