@@ -367,9 +367,19 @@ struct App {
     }
     Uint64 notifyUntil=0;
     void save(int i){
+        if(!canSaveSlot(i))return;
         if(command("save",std::to_string(i))){
             notice=tr("saved");notifyUntil=SDL_GetTicks()+1800;
         }
+    }
+    // The automatic save (slot 0) can only be loaded, never written over by a
+    // manual save; slots 1..6 are the manual slots.
+    static constexpr int manualSlotCount=6;
+    static bool canSaveSlot(int i){return i>=1&&i<=manualSlotCount;}
+    Str slotLabel(int i){
+        Str stamp=i>=0&&i<int(state["slots"].size())?state["slots"][i].get<Str>():Str{};
+        Str name=i==0?Str(tr("auto")):std::to_string(i);
+        return name+"     "+(stamp.empty()?(i==0?Str("—"):Str(tr("savesEmpty"))):stamp);
     }
     void thumbnail(){
         hasPreview=host("preview",std::to_string(slot).c_str(),0,rgb.data(),pcm.data(),output)==0;
@@ -832,14 +842,27 @@ struct App {
             }
             if(action("reload"))languages();
         }else if(page=="saves"){
-            for(int i=0;i<int(state["slots"].size());i++){
-                Str label=(i==0?Str("Auto"):std::to_string(i))+"     "+state["slots"][i].get<Str>();
+            int slots=int(state["slots"].size());
+            int manual=std::clamp(slots-1,0,manualSlotCount);
+            if(slot<0||slot>manual)slot=0;
+            TextColored(gold,"%s",tr("savesAutoTitle"));
+            Str autoLabel=slotLabel(0)+"##autoSlot";
+            if(Selectable(autoLabel.c_str(),slot==0,0,{0,26})){slot=0;thumbnail();}
+            TextWrapped("%s",tr("savesAutoHint"));
+            Separator();
+            TextColored(gold,"%s",tr("savesManualTitle"));
+            for(int i=1;i<=manual;i++){
+                PushID(i);
+                Str label=slotLabel(i)+"##slot";
                 if(Selectable(label.c_str(),slot==i,0,{0,26})){slot=i;thumbnail();}
+                PopID();
             }
             if(hasPreview)Image((ImTextureID)(intptr_t)preview,{160,120});
-            BeginDisabled(!active||slot==0);
-            if(action("save")){save(slot);thumbnail();}
-            EndDisabled();
+            if(slot>0){
+                BeginDisabled(!active);
+                if(action("save")){save(slot);thumbnail();}
+                EndDisabled();
+            }
             BeginDisabled(!ready||busy||state["slots"][slot]=="");
             if(action("load"))start(true,slot);
             EndDisabled();
@@ -1027,6 +1050,71 @@ struct App {
         localeId=savedLocaleId;
         std::cout<<"PASS chapter list with Prologue and localized labels\n";
     }
+    void verifySaves(bool capture){
+        json savedLang=lang;
+        const Str savedLanguage=language;
+        const Str savedLocaleId=localeId;
+        json savedState=state;
+        const Str savedPage=page;
+        const int savedSlot=slot;
+        const bool savedPreview=hasPreview;
+        auto use=[&](const Str& code){language=code;lang=locales.at(code);localeId=code;};
+        for(auto& [id,item]:locales)
+            for(auto key:{"savesAutoTitle","savesAutoHint","savesManualTitle","savesEmpty"}){
+                if(!item.contains(key)||!item[key].is_string()||item[key].get_ref<const Str&>().empty())
+                    throw std::runtime_error("Missing locale key "+Str(key)+" in "+id);
+            }
+        if(canSaveSlot(0)||canSaveSlot(-1)||canSaveSlot(manualSlotCount+1)||
+           !canSaveSlot(1)||!canSaveSlot(manualSlotCount))
+            throw std::runtime_error("Manual save slot range");
+        json probeSlots=state["slots"];
+        state["slots"]=json::array({"","","","","","",""});
+        use("en-US");
+        if(Str(tr("savesAutoTitle"))!="Automatic slot (read-only)" ||
+           Str(tr("savesManualTitle"))!="Manual saves (1–6)" ||
+           slotLabel(0)!="Automatic     —" || slotLabel(1)!="1     empty")
+            throw std::runtime_error("Save labels en-US: "+Str(tr("savesAutoTitle"))+" | "+
+                tr("savesManualTitle")+" | "+slotLabel(0)+" | "+slotLabel(1));
+        use("pt-BR");
+        if(Str(tr("savesAutoTitle"))!="Espaço automático (somente leitura)" ||
+           Str(tr("savesManualTitle"))!="Salvos manuais (1–6)" ||
+           slotLabel(0)!="Automático     —" || slotLabel(1)!="1     vazio")
+            throw std::runtime_error("Save labels pt-BR: "+Str(tr("savesAutoTitle"))+" | "+
+                tr("savesManualTitle")+" | "+slotLabel(0)+" | "+slotLabel(1));
+        // The host refuses manual saves into the automatic slot.
+        const Str savedError=error, savedNotice=notice;
+        if(command("save","0") || error.find("read-only")==Str::npos)
+            throw std::runtime_error("Automatic slot accepted a manual save");
+        error=savedError;notice=savedNotice;
+        // The UI never sends a save to the automatic slot in the first place.
+        save(0);
+        if(error!=savedError||notice!=savedNotice)
+            throw std::runtime_error("Automatic slot save reached the host");
+        if(capture){
+            state["slots"]=json::array({"2026-12-21  18:40","2026-12-21  18:30","","2026-12-20  22:10","","",""});
+            state["active"]=true;state["ready"]=true;state["busy"]=false;
+            page="saves";lastPage.clear();hasPreview=false;
+            auto shot=[&](const char* name){
+                auto* surface=SDL_RenderReadPixels(renderer,nullptr);
+                if(!surface)throw std::runtime_error(SDL_GetError());
+                std::error_code ec;
+                fs::create_directories("generated",ec);
+                SDL_SaveBMP(surface,name);
+                SDL_DestroySurface(surface);
+            };
+            use("pt-BR");
+            slot=0;menu();
+            shot("generated/ui-saves-pt-BR.bmp");
+            slot=1;menu();
+            shot("generated/ui-saves-manual-pt-BR.bmp");
+            use("en-US");
+            slot=0;lastPage.clear();menu();
+            shot("generated/ui-saves-en-US.bmp");
+        }
+        state=savedState;page=savedPage;slot=savedSlot;hasPreview=savedPreview;lastPage.clear();
+        lang=savedLang;language=savedLanguage;localeId=savedLocaleId;
+        std::cout<<"PASS saves page: automatic slot read-only, manual slots 1-6\n";
+    }
     void verifyPad(bool returning=false){
         SDL_VirtualJoystickDesc desc;
         SDL_INIT_INTERFACE(&desc);
@@ -1176,6 +1264,7 @@ struct App {
             verifyPad();
             verifyControls();
             verifyChapterUi(true);
+            verifySaves(true);
             verifyGuide(true);
             verifyCoverage();
             if(state.value("ptCount",0)>0){

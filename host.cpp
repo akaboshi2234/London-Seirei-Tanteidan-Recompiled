@@ -1016,6 +1016,8 @@ static void loadPortuguese(){
     }
 }
 static void indexSlots(){
+    // Slot 0 is the game's automatic save, kept in its own directory. The
+    // manual save command refuses it; slots 1..6 (plus legacy mirrors) follow.
     slots={{root/"autosave",false}};
     auto owners=root/"shared-slots.txt";
     S old=fs::exists(owners)?readFile(owners,64):"",mapping;
@@ -1260,6 +1262,8 @@ struct Game{
     int chapterValue()const{return int(word(cpu.ram+0xaa840));}
     int mapValue()const{return int(cpu.ram[0xba71a]|(U(cpu.ram[0xba71b])<<8));}
     void saveAutomatic(){
+        // The automatic save only ever writes slot 0 (or the separate replay
+        // autosave during a chapter replay), never a manual slot.
         const Slot target=replayChapter>=0?replaySlot():slots.front();
         save(target);
         std::vector<B> shot(230400,0);
@@ -2513,13 +2517,17 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             replayChapter=-1;
             if(backup)clearCampaignBackup();
         }else if(op=="save"||op=="load"||op=="preview"){
-            auto& slot=slots.at(std::stoul(arg));
+            require(!arg.empty()&&arg.size()<=6&&
+                std::all_of(arg.begin(),arg.end(),[](char c){return c>='0'&&c<='9';}),"Invalid save slot");
+            const size_t index=std::stoul(arg);
+            require(index<slots.size(),"Invalid save slot");
+            auto& slot=slots[index];
             if(op=="load"){
                 auto candidate=std::make_unique<Game>(requested);
                 candidate->load(slot);game=std::move(candidate);
                 replayChapter=-1;
             }else if(op=="save"){
-                require(&slot!=&slots.front(),"Automatic slot is read-only");
+                require(index!=0,"Automatic slot is read-only");
                 require(bool(game),"No active game");
                 game->save(slot);
                 S shot(230400,0);

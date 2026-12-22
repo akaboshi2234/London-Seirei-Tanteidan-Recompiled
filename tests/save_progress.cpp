@@ -21,6 +21,10 @@ int main(){
     auto fileOf=[](const Slot& s){return s.dir/"quick.lstr";};
     require(call("new")==0,"new");
     require(call("save")<0 && !slots.front().exists(),"automatic slot must be read-only");
+    for(const char* bad:{"0","00","","-1","x","7","99999999"})
+        require(call("save",bad)<0,"invalid or automatic save slot accepted: "+S(bad));
+    require(!slots.front().exists(),"rejected saves must not create files");
+    require(call("preview","0")<0,"empty autosave has no preview");
     require(call("save","1")==0 && slots[1].exists(),"legacy manual slot");
     std::cout<<"PASS separate automatic slot and manual save guard\n";
 
@@ -64,13 +68,33 @@ int main(){
     require(readFile(fileOf(slots[0]))!=first,"autosave after fade completes");
     std::cout<<"PASS area autosave, fade guard, no repeat, preview\n";
 
+    // Manual slots 1..6 are independent from the automatic save: saving them
+    // never changes slot 0, and the automatic slot refuses manual saves.
+    S autoBefore=readFile(fileOf(slots[0]));
+    std::vector<S> manualBytes(7);
+    for(int i=1;i<=6;i++){
+        require(call("save",std::to_string(i).c_str())==0 && slots[i].exists(),
+            "manual save slot "+std::to_string(i));
+        manualBytes[i]=readFile(fileOf(slots[i]));
+        require(readFile(fileOf(slots[0]))==autoBefore,"manual save touched the automatic slot");
+    }
+    for(const char* bad:{"0","00"})
+        require(call("save",bad)<0 && readFile(fileOf(slots[0]))==autoBefore,
+            "automatic slot accepted manual overwrite");
+    std::cout<<"PASS manual slots 1-6 do not touch the automatic slot\n";
+
     put(m.at(0xaa85c),6);
     frame();
     S beforeBattle=readFile(fileOf(slots[0]));
     put(m.at(0xaa85c),0); // value stored by the battle-end hook instruction
     frame(2u);
     require(readFile(fileOf(slots[0]))!=beforeBattle,"battle autosave");
-    std::cout<<"PASS battle end autosave\n";
+    for(int i=1;i<=6;i++)
+        require(readFile(fileOf(slots[i]))==manualBytes[i],"autosave touched manual slot "+std::to_string(i));
+    S autoAfterBattle=readFile(fileOf(slots[0]));
+    require(call("save","0")<0 && readFile(fileOf(slots[0]))==autoAfterBattle,
+        "automatic slot accepted overwrite after battle autosave");
+    std::cout<<"PASS battle end autosave stays in the automatic slot\n";
 
     put(m.at(0xaa840),1);put(m.at(0xaa85c),7);m.ram[0xaa60b]=0;
     frame();
@@ -131,5 +155,16 @@ int main(){
     require(call("replay","20")<0,"chapter index 20 must be rejected");
     require(call("replay","-1")<0,"negative chapter index must be rejected");
     std::cout<<"PASS Prologue index 0 and last chapter 19 snapshot, unlock and replay\n";
+
+    // The automatic slot can be loaded through the same command as manual slots.
+    S autoPayload=slots[0].verified(fileOf(slots[0]));
+    std::string_view autoCpu(autoPayload.data()+autoPayload.size()-sizeof(Cpu),sizeof(Cpu));
+    S autoFile=readFile(fileOf(slots[0]));
+    S manualFile=readFile(fileOf(slots[1]));
+    require(call("load","0")==0 && game && !memcmp(&game->cpu,autoCpu.data(),sizeof(Cpu)),
+        "automatic slot must load");
+    require(readFile(fileOf(slots[0]))==autoFile && readFile(fileOf(slots[1]))==manualFile,
+        "loading the automatic slot must not rewrite saves");
+    std::cout<<"PASS automatic slot loads without touching manual saves\n";
     return 0;
 }

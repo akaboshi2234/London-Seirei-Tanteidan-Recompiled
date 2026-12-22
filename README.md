@@ -27,7 +27,7 @@ No game files are bundled. Your disc you keep; everything generated stays in the
 
 ## Features
 
-- **Autosave:** saves automatically when you change area and after every battle, in the first slot; the other slots are for manual saves.
+- **Autosave:** saves automatically when you change area and after every battle, in a dedicated automatic slot. It is read-only: manual saves cannot overwrite it, but you can load from it. Slots 1–6 are for manual saves.
 - **Chapter replay:** every chapter you finish becomes available in the Chapters list, starting the Prologue and Chapters 1–19; replaying a chapter puts you back at the state you had at the start of it without touching your main campaign.
 - **Rewind and fast-forward:** hold **F2 / L2** to rewind a few seconds, hold **F3 / R2** for 2× speed. Both can be remapped.
 - **Music player:** after setup the launcher extracts the soundtrack from your own disc and plays it as a playlist, with credits to the composers (Yukinori Kikuchi and Yuji Ogawa). Track titles aren't in the disc data, so tracks are numbered.

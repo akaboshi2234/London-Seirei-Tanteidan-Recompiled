@@ -33,4 +33,6 @@ all come from the same locale files.
 Launcher smoke checks the Prologue/Chapter labels and replay banner in en-US
 and pt-BR and saves `generated/ui-chapters-pt-BR.bmp`. The native
 `tests/save_progress.cpp` integration test unlocks and replays both the first
-index (0) and the last index (19), and rejects index 20.
+index (0) and the last index (19), rejects index 20, keeps manual saves 1–6
+isolated from the automatic slot (slot 0 is read-only for manual saves and
+still loadable) and checks that area/battle autosaves never touch manual slots.
