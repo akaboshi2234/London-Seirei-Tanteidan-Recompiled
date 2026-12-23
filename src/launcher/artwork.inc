@@ -124,7 +124,7 @@
         float mid=x+split, cx=(x+mid)/2,cy=(y+b)/2;
         d->AddLine({mid,y+40},{mid,b-40},hair);
         for(float yy:{y+40,b-40})jewel(d,mid,yy,4,brass);
-        float scale=std::min({(split-82)/440.f,(size.y-100)/540.f,1.45f});
+        float scale=std::min<float>(std::min<float>((split-82)/440.f,(size.y-100)/540.f),1.45f);
         auto title=[&](const char* text,float dy,float pt,ImU32 color,ImFont* f){
             auto font=f?f:GetFont();
             float height=pt*scale;
