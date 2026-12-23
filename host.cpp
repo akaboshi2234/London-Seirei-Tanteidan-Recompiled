@@ -6,6 +6,7 @@
 #include "picosha2.h"
 #include "install.h"
 #include "src/music/music.hpp"
+#include "src/launcher/audio_output.hpp"
 #include "src/runtime/module_api.hpp"
 #include <array>
 #include <future>
@@ -2678,8 +2679,50 @@ static bool ready(){return fs::exists(japanDisc())&&fs::file_size(japanDisc())==
 // disc into a private local library and play them live through the same SPU
 // mixer as the recompiled game. Any failure here only disables this page.
 static lmusic::Library musicLibrary;
-static std::unique_ptr<lmusic::Player> musicPlayer;
-static int musicCurrentTrack=-1;
+static std::unique_ptr<lmusic::Player> musicPlayer, musicLoopHead;
+static int musicCurrentTrack=-1, musicLoopOffset=0;
+
+// Only the standalone player uses this path. The game's SPU and battle clock
+// always render their normal 735 input frames per tick.
+static int mixPlaylist(int16_t* out,int frames,bool repeatOne){
+    using london::audio::sourceRate;
+    auto& p=*musicPlayer;
+    constexpr int fade=1323; // 30 ms of original PCM
+    const auto sample=[](double t){return std::llround(t*sourceRate);};
+    const auto end=sample(p.seq.loopEnd), start=sample(p.seq.loopStart);
+    if(!musicLoopHead && (!repeatOne || !p.seq.hasLoop || end-start<=2*fade || p.finished || sample(p.now)>=end))
+        return int(p.mix(out,frames));
+    int done=0;
+    while(done<frames){
+        const auto pos=sample(musicPlayer->now);
+        if(!musicLoopHead && pos<end-fade){
+            const int n=int(std::min<long long>(frames-done,end-fade-pos));
+            musicPlayer->mix(out+2*done,n);
+            done+=n;
+            if(musicPlayer->finished){musicPlayer->mix(out+2*done,frames-done);break;}
+            continue;
+        }
+        if(!musicLoopHead){
+            // Reuse the loaded bank; reconstruct the sequence state at the
+            // loop marker without disk I/O or truncating the SDL queue.
+            musicLoopOffset=int(pos-(end-fade));
+            musicLoopHead=std::make_unique<lmusic::Player>(*musicPlayer);
+            musicLoopHead->seek(double(start+musicLoopOffset)/sourceRate);
+        }
+        const int n=std::min(frames-done,fade-musicLoopOffset);
+        std::array<int16_t,london::audio::tickFrames*2> head{};
+        musicPlayer->mix(out+2*done,n);
+        musicLoopHead->mix(head.data(),n);
+        london::audio::crossfade(out+2*done,head.data(),n,musicLoopOffset,fade);
+        done+=n;
+        musicLoopOffset+=n;
+        if(musicLoopOffset==fade){
+            musicPlayer=std::move(musicLoopHead);
+            if(!repeatOne){musicPlayer->mix(out+2*done,frames-done);break;}
+        }
+    }
+    return frames;
+}
 static S musicLastError;
 static fs::path musicLibraryDir(){
 #ifdef LONDON_PORTABLE
@@ -2726,6 +2769,7 @@ static bool musicLibraryEnsure(bool rebuild,S* failure=nullptr){
     return true;
 }
 static void musicStop(){
+    musicLoopHead.reset();
     musicPlayer.reset();
     musicCurrentTrack=-1;
 }
@@ -2997,15 +3041,16 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
                     throw std::runtime_error(err.empty()?S("Falha ao carregar a faixa"):err);
                 musicPlayer=std::move(p);
             }
+            musicLoopHead.reset();
             musicCurrentTrack=index;
             out[0]=0;
             return 0;
         }
         if(op=="musicMix"){
-            int frames=std::clamp(std::stoi(arg.empty()?"735":arg),0,735);
+            int frames=std::clamp(std::stoi(arg.empty()?"735":arg),0,london::audio::tickFrames);
             require(samples!=nullptr,"Saida de audio ausente");
             if(!musicPlayer) return 0;
-            return int(musicPlayer->mix(static_cast<int16_t*>(samples),size_t(frames)));
+            return mixPlaylist(static_cast<int16_t*>(samples),frames,keys!=0);
         }
         if(op=="musicStop"){
             musicStop();
@@ -3015,6 +3060,7 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
         if(op=="musicSeek"){
             require(bool(musicPlayer),"Nenhuma faixa carregada");
             musicPlayer->seek(std::stod(arg));
+            musicLoopHead.reset();
             return 0;
         }
         if(op=="musicState"){
@@ -3528,6 +3574,26 @@ static void testMusic(){
         J st=J::parse(S(out));
         require(st.at("loaded").get<bool>()==true && st.at("track")==26 && st.at("dur").get<double>()>8.0,"Music state json");
         require(call("musicStop")>=0 && !musicPlayer && musicCurrentTrack<0,"Music stop");
+    }
+    {
+        std::array<short,1470> buf{};
+        require(call("musicPlay","0")==0,out);
+        const auto first=tracks.front();
+        require(call("musicSeek",std::to_string(first.loopEnd-.09).c_str())==0,out);
+        double previous=musicPlayer->now;
+        bool wrapped=false;
+        for(int i=0;i<20;++i){
+            require(call("musicMix","735",1,buf.data())==735,"Loop output lost frames");
+            if(musicPlayer->now<previous){
+                require(!wrapped && musicPlayer->now>=first.loopStart && musicPlayer->now<first.loopStart+.045,
+                    "Music repeat did not wrap to the score marker");
+                wrapped=true;
+            }
+            previous=musicPlayer->now;
+        }
+        require(wrapped && !musicPlayer->ended,"Music marker loop did not continue playing");
+        call("musicStop");
+        std::cout<<"PASS playlist repeat-one marker splice (real SEQ, fixed sample count)\n";
     }
     // 5) Incomplete cache recovery: damage one asset, the verifier must reject
     //    the cache and a reload must rebuild it from the disc.

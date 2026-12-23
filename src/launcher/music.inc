@@ -32,7 +32,7 @@
             host("musicStop","0",0,rgb.data(),pcm.data(),output);
         musicPlaying=false;musicPaused=false;musicCurrent=-1;
         musicPos=musicDur=musicAccum=0;musicTick=0;
-        if(!silent&&sound)SDL_ClearAudioStream(sound);
+        if(!silent)clearAudio();
     }
     bool musicPlayIndex(int index){
         const int n=musicTrackCount();
@@ -43,7 +43,7 @@
         musicPlaying=true;musicPaused=false;musicError.clear();
         musicPos=0;musicAccum=0;musicTick=SDL_GetTicksNS();
         musicDur=state["music"]["tracks"][index].value("duration",0.0);
-        if(sound)SDL_ClearAudioStream(sound);
+        clearAudio();
         return true;
     }
     int musicNextIndex(int dir){
@@ -76,7 +76,7 @@
         if(musicPlaying){
             musicPaused=!musicPaused;
             musicTick=SDL_GetTicksNS();musicAccum=0;
-            if(sound)SDL_ClearAudioStream(sound);
+            clearAudio();
             return;
         }
         if(musicCurrent>=0)musicPlayIndex(musicCurrent);
@@ -98,7 +98,7 @@
             musicError=output;return;
         }
         musicPos=target;musicAccum=0;
-        if(sound)SDL_ClearAudioStream(sound);
+        clearAudio();
     }
     void musicPump(){
         if(!musicPlaying||playing)return;
@@ -108,17 +108,14 @@
         musicTick=now;
         if(musicPaused)return;
         if(dt>0.25)dt=0.25;
-        musicAccum+=dt*44100.0;
+        musicAccum+=dt*london::audio::sourceRate;
         while(musicAccum>=256.0){
-            if(sound&&SDL_GetAudioStreamQueued(sound)>2940*8){musicAccum=0;break;}
-            int frames=int(std::min<double>(735.0,musicAccum));
-            if(frames<256)frames=256;
-            const int n=host("musicMix",std::to_string(frames).c_str(),0,rgb.data(),pcm.data(),output);
+            if(sound&&SDL_GetAudioStreamQueued(sound)>audioBlockBytes()*(enhancedAudio?3:8)){musicAccum=0;break;}
+            const int frames=int(std::min<double>(london::audio::tickFrames,musicAccum));
+            const int n=host("musicMix",std::to_string(frames).c_str(),enhancedAudio&&musicRepeat==2,rgb.data(),pcm.data(),output);
             if(n<0){musicError=output;musicStop(true);return;}
             if(n<=0){musicAccum=0;break;}
-            const float gain=musicVolume/100.f;
-            for(int i=0;i<n*2;i++)pcm[i]=static_cast<short>(std::lround(pcm[i]*gain));
-            if(sound)SDL_PutAudioStreamData(sound,pcm.data(),n*4);
+            queueAudio(n,musicVolume,enhancedAudio);
             musicAccum-=n;
         }
         if(host("musicState","0",0,rgb.data(),pcm.data(),output)>=0){
