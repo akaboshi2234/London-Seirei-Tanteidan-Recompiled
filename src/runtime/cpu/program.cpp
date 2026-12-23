@@ -343,17 +343,35 @@ struct Machine {
         fault=Address;bad=a;return nullptr;
     }
     U read(U a,U n,bool sign=false){
-        switch(a&0x1fffffff){
-            case 0x1f801110:return ((count-origin)/2150)&65535;
-            case 0x1f801114:return timer1;
-            case 0x1f801014:return spuDelay;
-            case 0x1f801824:return 0x8000ffff;
-            case 0x1f801814:return gpu;
-            case 0x1f801810:return gpuRead;
-            case 0x1f801070:return irq;
-            case 0x1f801074:return mask;
-            case 0x1f8010f0:return dpcr;
-            case 0x1f8010f4:return dicr;
+        const U physical=a&0x1fffffff;
+        // All memory-mapped registers this core decodes live in 0x1f8xxxxx;
+        // gate the switch so ordinary RAM loads skip the compare chain.
+        if((physical&0x1ff00000u)==0x1f800000u){
+            switch(physical){
+                case 0x1f801110:return ((count-origin)/2150)&65535;
+                case 0x1f801114:return timer1;
+                case 0x1f801014:return spuDelay;
+                case 0x1f801824:return 0x8000ffff;
+                case 0x1f801814:return gpu;
+                case 0x1f801810:return gpuRead;
+                case 0x1f801070:return irq;
+                case 0x1f801074:return mask;
+                case 0x1f8010f0:return dpcr;
+                case 0x1f8010f4:return dicr;
+            }
+        }
+        // Fast path: aligned RAM mirror (KUSEG/KSEG0/KSEG1, first 8 MB).
+        // callers pass n = 1, 2 or 4 (generated loads/stores and merges).
+        if(!(a&(n-1)) && (a<0x20000000u || (a>=0x80000000u && a<0xc0000000u)) &&
+           physical<0x800000){
+            const uint8_t* p=ram+(physical&0x1fffffu);
+            U v;
+            if(n==1)v=p[0];
+            else if(n==2)v=U(p[0])|(U(p[1])<<8);
+            else v=U(p[0])|(U(p[1])<<8)|(U(p[2])<<16)|(U(p[3])<<24);
+            if(sign && n==1)return U(int8_t(v));
+            if(sign && n==2)return U(int16_t(v));
+            return v;
         }
         auto p=map(a,n);
         if(!p)return 0;
@@ -364,83 +382,97 @@ struct Machine {
         return v;
     }
     void store(U a,U n,U v){
-        switch(a&0x1fffffff){
-            case 0x1f801114:timer1=v;origin=count;return;
-            case 0x1f801800:case 0x1f801803:
-                if(v){bad=a;fault=Address;}
-                return;
-            case 0x1f801014:spuDelay=v;return;
-            case 0x1f8010c8:{
-                dma[18]=v;
-                if(!(v&0x1000000))return;
-                U len=(dma[17]>>16)*(dma[17]&65535);
-                if(len>0x20000){bad=a;fault=Address;return;}
-                U dest=read(0x1f801da6,2)*8;
-                for(U j=0;j<len*4;j++){
-                    auto& sample=audioRam[(dest+j)&0x7ffff];
-                    auto& source=ram[(dma[16]+j)&0x1fffff];
-                    if(v&1)sample=source;else source=sample;
-                }
-                dma[18]&=~0x1000000;
-                if(dicr&(1u<<20))dicr|=1u<<28;
-                return;
-            }
-            case 0x1f801824:if(v>>31)mdec=0;return;
-            case 0x1f801820:mdec=v;return;
-            case 0x1f801098:decode(v);return;
-            case 0x1f801088:
-                dma[2]=v;
-                if(!(v&0x1000000))return;
-                if((mdec>>29)==1){
-                    cursor=dma[0];remaining=(mdec&65535)*2;
-                    dma[2]&=~0x1000000;
-                }else if(((mdec>>29)==2 || (mdec>>29)==3) && dma[1]==0x10020){
-                    for(U j=0;j<32;j++)table[(mdec>>29)==2?j:j+32]=read((dma[0]+4*j)&0x1ffffc,4);
-                    dma[2]&=~0x1000000;
-                }else{fault=Address;bad=a;}
-                return;
-            case 0x1f801810:gp0(v);return;
-            case 0x1f8010a8:transfer(v);return;
-            case 0x1f8010e8:
-                dma[26]=v;
-                if(v==0x11000002){
-                    U a=dma[24]&0x1ffffc, length=dma[25]&65535;
-                    if(!length)length=65536;
-                    while(length--){
-                        U prior=(a-4)&0x1ffffc;
-                        store(a,4,length?prior:0xffffff);
-                        a=prior;
+        const U physical=a&0x1fffffff;
+        if((physical&0x1ff00000u)==0x1f800000u){
+            switch(physical){
+                case 0x1f801114:timer1=v;origin=count;return;
+                case 0x1f801800:case 0x1f801803:
+                    if(v){bad=a;fault=Address;}
+                    return;
+                case 0x1f801014:spuDelay=v;return;
+                case 0x1f8010c8:{
+                    dma[18]=v;
+                    if(!(v&0x1000000))return;
+                    U len=(dma[17]>>16)*(dma[17]&65535);
+                    if(len>0x20000){bad=a;fault=Address;return;}
+                    U dest=read(0x1f801da6,2)*8;
+                    for(U j=0;j<len*4;j++){
+                        auto& sample=audioRam[(dest+j)&0x7ffff];
+                        auto& source=ram[(dma[16]+j)&0x1fffff];
+                        if(v&1)sample=source;else source=sample;
                     }
-                    dma[24]=a;dma[26]=2;
-                }else if(v&0x1000000){bad=a;fault=Address;}
-                return;
-            case 0x1f801814:
-                switch(v>>24){
-                    case 0:gpu=0x14802000;break;
-                    case 1:break;
-                    case 2:gpu&=~(1u<<24);break;
-                    case 3:gpu=(gpu&~(1u<<23))|((v&1)<<23);break;
-                    case 4:gpu=(gpu&~(3u<<29))|((v&3)<<29);break;
-                    case 5:display=v&0x7ffff;break;
-                    case 6:rangeX=v&0xffffff;break;
-                    case 7:rangeY=v&0xfffff;break;
-                    case 16:
-                        if((v&15)==7)gpuRead=2;
-                        else if((v&15)>=2 && (v&15)<=5)gpuRead=env[v&7];
-                        else {fault=Address;bad=a;}
-                        break;
-                    case 8:gpu=(gpu&~0x7f0000)|((v&63)<<17)|((v&64)<<10);break;
-                    default:fault=Address;bad=a;break;
+                    dma[18]&=~0x1000000;
+                    if(dicr&(1u<<20))dicr|=1u<<28;
+                    return;
                 }
-                return;
-            case 0x1f801070:irq&=v;return;
-            case 0x1f801074:mask=v&0x7ff;return;
-            case 0x1f8010f0:dpcr=v;return;
-            case 0x1f8010f4:dicr=(dicr&~v&0x7f000000)|(v&0xffffff);return;
+                case 0x1f801824:if(v>>31)mdec=0;return;
+                case 0x1f801820:mdec=v;return;
+                case 0x1f801098:decode(v);return;
+                case 0x1f801088:
+                    dma[2]=v;
+                    if(!(v&0x1000000))return;
+                    if((mdec>>29)==1){
+                        cursor=dma[0];remaining=(mdec&65535)*2;
+                        dma[2]&=~0x1000000;
+                    }else if(((mdec>>29)==2 || (mdec>>29)==3) && dma[1]==0x10020){
+                        for(U j=0;j<32;j++)table[(mdec>>29)==2?j:j+32]=read((dma[0]+4*j)&0x1ffffc,4);
+                        dma[2]&=~0x1000000;
+                    }else{fault=Address;bad=a;}
+                    return;
+                case 0x1f801810:gp0(v);return;
+                case 0x1f8010a8:transfer(v);return;
+                case 0x1f8010e8:
+                    dma[26]=v;
+                    if(v==0x11000002){
+                        U a=dma[24]&0x1ffffc, length=dma[25]&65535;
+                        if(!length)length=65536;
+                        while(length--){
+                            U prior=(a-4)&0x1ffffc;
+                            store(a,4,length?prior:0xffffff);
+                            a=prior;
+                        }
+                        dma[24]=a;dma[26]=2;
+                    }else if(v&0x1000000){bad=a;fault=Address;}
+                    return;
+                case 0x1f801814:
+                    switch(v>>24){
+                        case 0:gpu=0x14802000;break;
+                        case 1:break;
+                        case 2:gpu&=~(1u<<24);break;
+                        case 3:gpu=(gpu&~(1u<<23))|((v&1)<<23);break;
+                        case 4:gpu=(gpu&~(3u<<29))|((v&3)<<29);break;
+                        case 5:display=v&0x7ffff;break;
+                        case 6:rangeX=v&0xffffff;break;
+                        case 7:rangeY=v&0xfffff;break;
+                        case 16:
+                            if((v&15)==7)gpuRead=2;
+                            else if((v&15)>=2 && (v&15)<=5)gpuRead=env[v&7];
+                            else {fault=Address;bad=a;}
+                            break;
+                        case 8:gpu=(gpu&~0x7f0000)|((v&63)<<17)|((v&64)<<10);break;
+                        default:fault=Address;bad=a;break;
+                    }
+                    return;
+                case 0x1f801070:irq&=v;return;
+                case 0x1f801074:mask=v&0x7ff;return;
+                case 0x1f8010f0:dpcr=v;return;
+                case 0x1f8010f4:dicr=(dicr&~v&0x7f000000)|(v&0xffffff);return;
+            }
+            if(n==2 && physical>=0x1f801d88 && physical<=0x1f801d8e && !(physical&1))
+                key(physical&0x1ff,v);
         }
-        U physical=a&0x1fffffff;
-        if(n==2 && physical>=0x1f801d88 && physical<=0x1f801d8e && !(physical&1))
-            key(physical&0x1ff,v);
+        // Fast path: aligned RAM mirror (callers pass n = 1, 2 or 4).
+        // debugSurvival watches specific combatant records, so keep those on
+        // the generic path.
+        if(!(debugSurvival && n==2 && physical>=0xb5ade && physical<=0xb5c6e) &&
+           !(a&(n-1)) && (a<0x20000000u || (a>=0x80000000u && a<0xc0000000u)) &&
+           physical<0x800000){
+            uint8_t* p=ram+(physical&0x1fffffu);
+            if(n==1)p[0]=uint8_t(v);
+            else if(n==2){p[0]=uint8_t(v);p[1]=uint8_t(v>>8);}
+            else{p[0]=uint8_t(v);p[1]=uint8_t(v>>8);p[2]=uint8_t(v>>16);p[3]=uint8_t(v>>24);}
+            return;
+        }
         auto p=map(a,n);
         // Active combatants are 200 bytes apart. Only the first three
         // records are party members. Preserve empty slots and KO state.
@@ -462,10 +494,42 @@ struct Machine {
         if(op==46)store(a&~3u,4,(word&~(~0u<<shift))|(r[t]<<shift));
     }
 #include "program.inc"
+    // Pages (pc>>10 & 1023) that contain the rare PCs handled outside the
+    // generic step() path. A single table lookup replaces ~30 compares per
+    // guest instruction; collisions only send an instruction through the
+    // slow path, never change behaviour.
+    struct SpecialPages {
+        unsigned char t[1024]{};
+        SpecialPages(){
+            static const U pcs[]={
+                0x80021eb4u,0x800220acu,0x800221d0u,0x800222f0u,0x80039510u,
+                0x13b2e4u,0x13b064u,0x80039278u,0x8003932cu,
+                0x8002d5e4u,0x8002d744u,0x80014cb0u,
+                0x8007b0ccu,0x8070b2c8u,0x8070b2b4u,0x8070b350u,
+                0x8007e91cu,0x8007e8a4u,0x8007e890u,
+                0x80090d24u,0x80090db8u,0x80090e5cu,
+                0x8070714cu,0x80701040u,0x8007b498u,0x80706c20u,0x80708c80u,
+                0x80706edcu,0x80709c90u,0x80709d90u,
+                0x8007b1dcu,0x8007d23cu,0x8007b5d4u,
+                0x8007b430u,0x8007e1dcu,0x8007e2dcu,
+                0x80022608u,0x80032568u,
+            };
+            for(U p:pcs)t[(p>>10)&1023u]=1;
+            t[0]=1; // pc<0x100 service() path
+        }
+    };
+    static const SpecialPages& specialPages(){static const SpecialPages sp;return sp;}
     int run(U budget,U stop){
         if(pending>=32)return Address;
         r[0]=0;
+        unsigned char spec[1024];
+        std::memcpy(spec,specialPages().t,sizeof spec);
+        spec[(stop>>10)&1023u]=1;
+        const U bonus=xpBonus,enc=encounterMode;
         while(budget--){
+            const U slot=(pc>>10)&1023u;
+            const bool special=spec[slot]!=0;
+            if(special){
             if(ptbrHooksActive){
                 // Main battle result tail plus the three standalone result
                 // functions (defeated / escaped / close call) after their
@@ -484,12 +548,12 @@ struct Machine {
                     // the normal handler epilogue (0x13b3c8) as a plain glyph char.
                     unsigned c=r[3]&0xffu;
                     bool inRange=ptbrInRange(r[16]);
-                    bool special=(c==0x05||c==0x06||(c>=0x16&&c<=0x1b));
-                    if(ptbrCodeGlyph[c]&&special&&
+                    bool specialChar=(c==0x05||c==0x06||(c>=0x16&&c<=0x1b));
+                    if(ptbrCodeGlyph[c]&&specialChar&&
                        (inRange||ptbrKnownAccent(ram,r[16],c))){
                         pc=0x13b3c8u; next=0x13b3ccu; continue;
                     }
-                    if(ptbrCodeGlyph[c]&&special)ptbrNoteMiss(r[16],c);
+                    if(ptbrCodeGlyph[c]&&specialChar)ptbrNoteMiss(r[16],c);
                 }else if((hm&2)&&pc==0x13b064u){
                     // 2) Shared overlay char-width probe (renderer and sprite/display
                     // callers share this PC): inside a registered PT text range (or a
@@ -551,22 +615,30 @@ struct Machine {
                     return Host;
             }
             if(pc<0x100 && service())continue;
+            }else{
+                if((dicr&0x12000000u) && enabled && (mask&8) &&
+                   ((dicr&(1u<<28)) || I(count-completion)>=0))return 10;
+            }
             after=next+4; dest=delayed=0; fault=0;
             int status=step();
             // SLPS-01787 and Cabal 1.2.2 share these two instructions.
-            if(pc==0x80022608u && xpBonus && dest==3 && r[6]<=0x7fff){
-                // Apply only to the positive award, before the level check.
-                result+=(r[6]*xpBonus+1)/2;
-            }else if(pc==0x80032568u && encounterMode && dest==2){
-                // Random field check only. The original roll is random % 101.
-                // Keep alternate buckets of 101 without advancing the RNG.
-                const U random=(r[4]>>16)|(r[5]<<16);
-                if(encounterMode==2 || ((random/101u)&1u))result=1;
+            if(special && (bonus||enc)){
+                if(bonus && pc==0x80022608u && dest==3 && r[6]<=0x7fff){
+                    // Apply only to the positive award, before the level check.
+                    result+=(r[6]*bonus+1)/2;
+                }else if(enc && pc==0x80032568u && dest==2){
+                    // Random field check only. The original roll is random % 101.
+                    // Keep alternate buckets of 101 without advancing the RNG.
+                    const U random=(r[4]>>16)|(r[5]<<16);
+                    if(enc==2 || ((random/101u)&1u))result=1;
+                }
             }
-            if(status==Syscall && (r[4]==1 || r[4]==2)){
-                if(r[4]==1)write(2,enabled);
-                enabled=r[4]==2;
-            }else if(status)return status;
+            if(status){
+                if(status==Syscall && (r[4]==1 || r[4]==2)){
+                    if(r[4]==1)write(2,enabled);
+                    enabled=r[4]==2;
+                }else return status;
+            }
             if(pending)r[pending]=value;
             if(dest)r[dest]=result;
             pending=delayed;value=data;pc=next;next=after;count++;
