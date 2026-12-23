@@ -14,6 +14,7 @@
         if(viewMode!=Manual)applyPreset(viewMode);
         eco=cfg.value("eco",true);
         lowLatency=cfg.value("lowLatency",true);
+        fps60=cfg.value("fps60",false);
         touchOn=cfg.value("touchOn",true);
         touchSize=number("touchSize",100,65,105);
         touchAlpha=number("touchAlpha",82,20,100);

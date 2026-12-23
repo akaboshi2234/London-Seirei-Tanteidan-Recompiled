@@ -18,6 +18,9 @@
 #include <thread>
 #ifdef __linux__
 #include <sched.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/syscall.h>
 #endif
 #include <cstring>
 #include <filesystem>
@@ -144,6 +147,78 @@ static void discCacheStore(const S& identity,const S& expected){
     }catch(...){} // The cache is only an optimization; the image was just verified.
 }
 
+// Background disc preload: once the hash cache is populated, the first
+// map/battle of a session still waits on cold ISO reads. While the launcher
+// is idle, read the active edition image sequentially into the OS page cache
+// at idle I/O priority so later sector reads hit RAM. Disabled in
+// deterministic smoke/verify runs; LONDON_PRELOAD=1 forces it on and
+// LONDON_NO_PRELOAD=1 forces it off.
+static fs::path moduleImage(bool en){
+    auto folder=runtimeDir/"generated";
+    if(en)folder/="english";
+    return en?folder/"disc.iso":japanDisc();
+}
+static bool discPreloadAllowed(){
+    static const bool allowed=[](){
+        if(const char* off=SDL_getenv("LONDON_NO_PRELOAD");off&&*off)return false;
+        if(const char* on=SDL_getenv("LONDON_PRELOAD");on&&*on)return true;
+        return !smoke;
+    }();
+    return allowed;
+}
+struct DiscPreload{
+    std::thread worker;
+    std::atomic<bool> stop{false};
+    S path;
+    ~DiscPreload(){cancel();}
+    void cancel(){
+        stop.store(true,std::memory_order_relaxed);
+        if(worker.joinable())worker.join();
+        path.clear();
+    }
+    void start(const fs::path& image){
+        if(!discPreloadAllowed())return;
+        S name=utf(image);
+        if(worker.joinable()&&path==name&&!stop.load(std::memory_order_relaxed))return;
+        cancel();
+        path=name;
+        stop.store(false,std::memory_order_relaxed);
+        worker=std::thread([this,name]{
+#ifdef __linux__
+            struct sched_param sp{};
+            sched_setscheduler(0,SCHED_IDLE,&sp);
+#ifdef SYS_ioprio_set
+            // Best-effort, lowest level: background bandwidth with low weight
+            // so the game's own reads always win on a busy disk.
+            syscall(SYS_ioprio_set,1,0,(2u<<13)|7u);
+#endif
+            int fd=open(name.c_str(),O_RDONLY|O_CLOEXEC);
+            if(fd<0)return;
+            posix_fadvise(fd,0,0,POSIX_FADV_SEQUENTIAL);
+            const bool log=SDL_getenv("LONDON_PRELOAD_LOG")!=nullptr;
+            auto t0=std::chrono::steady_clock::now();
+            long long total=0;
+            std::vector<char> buf(1u<<20);
+            while(!stop.load(std::memory_order_relaxed)){
+                ssize_t got=read(fd,buf.data(),buf.size());
+                if(got<=0)break;
+                total+=got;
+            }
+            close(fd);
+            if(log)SDL_Log("disc preload %s: %lld bytes in %.0f ms%s",name.c_str(),total,
+                std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count(),
+                stop.load()?" (stopped)":"");
+#else
+            std::ifstream in(fs::u8path(name),std::ios::binary);
+            if(!in)return;
+            std::vector<char> buf(1u<<20);
+            while(!stop.load(std::memory_order_relaxed)&&in.read(buf.data(),buf.size()));
+#endif
+        });
+    }
+};
+static DiscPreload discPreload;
+
 // Stable little-endian runtime ABI shared with both translated modules.
 struct Cpu{
     U r[32],hi,lo,pc,next,pending,value,bad,count;
@@ -193,12 +268,16 @@ struct Module{
         exe=readFile(folder/(exeHash[en]+".exe"));
         require(hexDigest(exe)==exeHash[en],"Invalid game executable");
         files=readJson(folder/"disc.json").at("files");
-        fs::path image=en?folder/"disc.iso":japanDisc();
+        fs::path image=moduleImage(en);
         require(fs::file_size(image)==sectors*2048,"Unexpected disc size");
         disc.open(image,std::ios::binary);
         require(bool(disc),"Disc unavailable");
         const S identity=discIdentity(image);
-        if(fullDiscVerify||!discCacheHit(identity,isoHash[en])){
+        const bool verifyHash=fullDiscVerify||!discCacheHit(identity,isoHash[en]);
+        if(verifyHash){
+            // The full hash already streams the whole image into the page
+            // cache; stop any background preload so the two don't compete.
+            discPreload.cancel();
             picosha2::hash256_one_by_one hash;
             std::vector<B> chunk(1024*1024);
             while(disc.read((char*)chunk.data(),chunk.size())||disc.gcount())
@@ -207,7 +286,7 @@ struct Module{
             require(picosha2::get_hash_hex_string(hash)==isoHash[en],"Invalid disc SHA-256");
             discCacheStore(identity,isoHash[en]);
             disc.clear();
-        }
+        }else discPreload.start(image);
 #ifdef _WIN32
         S lib=utf(runtimeDir/(en?"program_en.dll":"program.dll"));
 #elif defined(__ANDROID__)
@@ -3177,6 +3256,7 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             scan();
             selected=readJson(root/"packages.json").value("enabled",std::vector<S>{});
             try{packagesLoad();}catch(const std::exception& e){selected.clear();packagesLoad();warnings.push_back(e.what());}
+            discPreload.start(moduleImage(requested));
         }else if(op=="settings"){
             auto settings=J::parse(arg);
             writeFile(root/"launcher.json",settings.dump());
@@ -3191,6 +3271,7 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             writeFile(root/"game-language.txt",arg);
             portuguese=arg=="pt-BR";
             requested=en;
+            discPreload.start(moduleImage(en));
         }else if(op=="import"){
             require(!game,"End session first");
             require(!importing.valid(),"Import in progress");
@@ -3225,7 +3306,8 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             return 0;
         }else if(op=="cardFormat"){
             require(arg=="0"||arg=="1","Invalid card slot");
-            memCards.formatCard(std::stoi(arg));
+            S err;
+            if(!memCards.formatCard(std::stoi(arg),err))throw std::runtime_error(err);
         }else if(op=="cardExport"||op=="cardImport"){
             auto bar=arg.find('|');
             require(bar!=S::npos,"Card path missing");
@@ -3237,6 +3319,18 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             bool ok=op=="cardExport"?memCards.exportCard(slot,path,err):
                 memCards.importCard(slot,path,err);
             if(!ok)throw std::runtime_error(err);
+        }else if(op=="cardExportSave"){
+            auto nameBreak=arg.find('|');
+            require(nameBreak!=S::npos,"Card save name missing");
+            auto pathBreak=arg.find('|',nameBreak+1);
+            require(pathBreak!=S::npos,"Card path missing");
+            S slotText=arg.substr(0,nameBreak);
+            require(slotText=="0"||slotText=="1","Invalid card slot");
+            int slot=std::stoi(slotText);
+            S name=arg.substr(nameBreak+1,pathBreak-nameBreak-1);
+            fs::path path=fs::u8path(arg.substr(pathBreak+1));
+            S err;
+            if(!memCards.exportSave(slot,name,path,err))throw std::runtime_error(err);
         }
         else if(op=="new"){
             replayChapter=-1;

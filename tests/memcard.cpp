@@ -202,5 +202,202 @@ int main(){
     fs::remove(exported);
     fs::remove(bad);
     std::cout<<"PASS memory card export, format, import and corrupt image rejection\n";
+
+    // ------------------------------------------------ card/save formats & backup
+    // Keep the original card and sentinel save/autosave files: importing,
+    // formatting and single-save conversions must never touch them.
+    const fs::path keep=root/"keep-card.mcd";
+    fs::remove(keep);
+    require(call("cardExport","0|"+utf(keep))==0,"cardExport keep");
+    S keepBytes=readFile(keep);
+    fs::create_directories(root/"autosave");
+    writeFile(root/"autosave"/"quick.lstr",S("AUTOSAVE"));
+    writeFile(root/"quick.lstr",S("MANUAL"));
+    const S autoBefore=readFile(root/"autosave"/"quick.lstr");
+    const S manualBefore=readFile(root/"quick.lstr");
+
+    auto mcsSave=[&](const S& name,const S& title,U blocks)->S{
+        U size=blocks*MemCardHle::BLOCK;
+        S bytes(0x80+size,'\0');
+        auto w32=[&](size_t o,U v){for(int i=0;i<4;i++)bytes[o+i]=char(v>>(8*i));};
+        w32(0,0x51);w32(4,size);
+        bytes[8]=char(0xff);bytes[9]=char(0xff);
+        memcpy(bytes.data()+10,name.data(),std::min<size_t>(20,name.size()));
+        unsigned char x=0;
+        for(int i=0;i<0x7f;i++)x^=(unsigned char)bytes[i];
+        bytes[0x7f]=char(x);
+        for(size_t i=0;i<size;i++)bytes[0x80+i]=char((i*41+7)&0xff);
+        bytes[0x80]='S';bytes[0x81]='C';bytes[0x82]=char(0x11);bytes[0x83]=char(blocks);
+        memcpy(bytes.data()+0x84,title.data(),std::min<size_t>(0x40,title.size()));
+        return bytes;
+    };
+    const fs::path bak=root/"memcards"/"card1.mcd.bak";
+
+    // Backup before formatting and before importing another card/GME.
+    fs::remove(bak);
+    require(call("cardFormat","0")==0,"format with backup");
+    require(fs::exists(bak)&&readFile(bak)==keepBytes,"format kept a .bak copy of the old card");
+    require(call("cardImport","0|"+utf(keep))==0,"restore card from raw");
+    S bakBytes=readFile(bak);
+    require(bakBytes.size()==size_t(MemCardHle::IMAGE)&&
+            bakBytes[0]=='M'&&bakBytes[1]=='C'&&
+            MemCardHle::frameOk((const B*)bakBytes.data()),
+        "import kept a formatted .bak copy before overwriting");
+
+    // GME (DexDrive) = 0F40h header + the 128 KiB card image.
+    const fs::path gme=root/"card.gme";
+    fs::remove(gme);
+    require(call("cardExport","0|"+utf(gme))==0,"GME export");
+    S gmeBytes=readFile(gme);
+    require(gmeBytes.size()==size_t(0xF40)+MemCardHle::IMAGE,"GME size");
+    require(S(gmeBytes.data(),12)==S("123-456-STD\0",12),"GME signature");
+    require(gmeBytes.substr(0xF40)==readFile(cardFile),"GME embeds the exact card image");
+    require(call("cardFormat","0")==0&&call("cardImport","0|"+utf(gme))==0,"GME import");
+    state=info();
+    require(state["cards"][0]["files"].size()==7&&state["cards"][0].value("free",-1)==1,
+        "GME restores the card");
+    fs::path badGme=root/"bad-card.gme";
+    writeFile(badGme,S(size_t(0xF40)+MemCardHle::IMAGE,'x'));
+    S cardBefore=readFile(cardFile);
+    require(call("cardImport","0|"+utf(badGme))<0,"bad GME rejected");
+    require(readFile(cardFile)==cardBefore,"failed GME leaves card untouched");
+    std::cout<<"PASS card .gme export/import and backup before overwrite\n";
+
+    // Export one multi-block save as MCS (directory frame + blocks) and PSV
+    // (0x84 header + blocks); bytes must match the card payload.
+    const fs::path mcsOut=root/"save.mcs",psvOut=root/"save.psv";
+    fs::remove(mcsOut);fs::remove(psvOut);
+    require(call("cardExportSave","0|"+saveName+"|"+utf(mcsOut))==0,"MCS export");
+    require(call("cardExportSave","0|"+saveName+"|"+utf(psvOut))==0,"PSV export");
+    S mcsBytes=readFile(mcsOut),psvBytes=readFile(psvOut);
+    require(mcsBytes.size()==0x80+0x4000,"MCS size (dir frame + 2 blocks)");
+    require(MemCardHle::frameOk((const B*)mcsBytes.data())&&
+            MemCardHle::rd32((const B*)mcsBytes.data())==0x51&&
+            MemCardHle::rd32((const B*)mcsBytes.data()+4)==0x4000&&
+            mcsBytes.substr(10,20).starts_with(saveName)&&
+            mcsBytes.substr(0x80)==payload,"MCS directory frame and blocks");
+    require(psvBytes.size()==0x84+0x4000,"PSV size (header + 2 blocks)");
+    const B* ph=(const B*)psvBytes.data();
+    require(ph[0]==0&&ph[1]=='V'&&ph[2]=='S'&&ph[3]=='P'&&
+            MemCardHle::rd32(ph+0x38)==0x14&&MemCardHle::rd32(ph+0x3c)==1&&
+            MemCardHle::rd32(ph+0x40)==0x4000&&MemCardHle::rd32(ph+0x44)==0x84,
+        "PSV header fields");
+    require(S((const char*)ph+0x64,saveName.size())==saveName,"PSV identifier");
+    require(psvBytes.substr(0x84)==payload,"PSV data blocks");
+    require(call("cardExportSave","0|"+saveName+"|"+utf(root/"save.gme"))<0,
+        "single-save export rejects GME");
+    std::cout<<"PASS per-save .mcs/.psv export with directory CRC and headers\n";
+
+    // Reimport MCS into a blank card and load it through the BIOS file calls.
+    require(call("cardFormat","0")==0,"format before MCS import");
+    require(call("cardImport","0|"+utf(mcsOut))==0,"MCS import");
+    state=info();
+    require(state["cards"][0].value("free",-1)==13&&
+            state["cards"][0]["files"].size()==1&&
+            state["cards"][0]["files"][0].value("name","")==saveName&&
+            state["cards"][0]["files"][0].value("blocks",0)==2&&
+            state["cards"][0]["files"][0].value("title","")=="London Test Save",
+        "MCS imported as a two-block save with title");
+    memCards.configure(root);
+    U mfd=memCards.openFile("bu00:"+saveName,0x8001u,noop);
+    require(mfd>=2,"open imported MCS save through BIOS");
+    for(U pos=0;pos<payload.size();pos+=MemCardHle::SECTOR)
+        require(memCards.readWriteFile(cpu,mfd,0x50000+pos,MemCardHle::SECTOR,false,noop)==0,
+            "BIOS read imported MCS");
+    memCards.clearQueued();
+    require(memCards.closeFile(mfd)==mfd,"close imported MCS");
+    require(memcmp(cpu.ram+0x50000,payload.data(),payload.size())==0,
+        "MCS round-trip loads identical save bytes in the game BIOS");
+    require(call("cardImport","0|"+utf(mcsOut))<0,"duplicate MCS name rejected");
+
+    // PSV reimport into a blank card, same BIOS load.
+    require(call("cardFormat","0")==0,"format before PSV import");
+    require(call("cardImport","0|"+utf(psvOut))==0,"PSV import");
+    memCards.configure(root);
+    U pfd=memCards.openFile("bu00:"+saveName,0x8001u,noop);
+    require(pfd>=2,"open imported PSV save through BIOS");
+    for(U pos=0;pos<payload.size();pos+=MemCardHle::SECTOR)
+        require(memCards.readWriteFile(cpu,pfd,0x60000+pos,MemCardHle::SECTOR,false,noop)==0,
+            "BIOS read imported PSV");
+    memCards.clearQueued();
+    require(memCards.closeFile(pfd)==pfd,"close imported PSV");
+    require(memcmp(cpu.ram+0x60000,payload.data(),payload.size())==0,
+        "PSV round-trip loads identical save bytes in the game BIOS");
+    std::cout<<"PASS .mcs/.psv import and BIOS save/load round-trip\n";
+
+    // Importing a second single save keeps the first one and backs up the card;
+    // existing manual/autosave files are untouched.
+    S beforeSecond=readFile(cardFile);
+    S second=mcsSave("BISLPS-01787TWO","Second Save",1);
+    fs::path secondPath=root/"second.mcs";
+    writeFile(secondPath,second);
+    require(call("cardImport","0|"+utf(secondPath))==0,"second single save import");
+    state=info();
+    require(state["cards"][0]["files"].size()==2&&state["cards"][0].value("free",-1)==12,
+        "single-save import preserves existing saves");
+    require(readFile(bak)==beforeSecond,"single-save import kept a .bak copy");
+    require(readFile(root/"autosave"/"quick.lstr")==autoBefore&&
+            readFile(root/"quick.lstr")==manualBefore,
+        "card operations preserve manual saves and autosave");
+    require(memCards.eraseFile("bu00:"+saveName,noop)==1,"erase imported save");
+    std::cout<<"PASS single-save import preserves saves/autosave and creates backup\n";
+
+    // Validation: CRC/directory/chain on cards and header/size/CRC on saves.
+    S corrupt=keepBytes;
+    corrupt[0x80+0x7f]=char(corrupt[0x80+0x7f]^1);
+    fs::path badCard=root/"bad-card.mcd";
+    writeFile(badCard,corrupt);
+    cardBefore=readFile(cardFile);
+    require(call("cardImport","0|"+utf(badCard))<0&&
+            S(out.data()).find("CRC")!=S::npos,"corrupted directory CRC rejected");
+    require(readFile(cardFile)==cardBefore,"corrupted card CRC leaves card untouched");
+    corrupt=keepBytes;
+    // Point the first in-use directory entry to itself and fix its CRC:
+    // CRC passes but the chain is invalid (self-loop/two blocks required).
+    {
+        B* f=(B*)corrupt.data()+0x80;
+        if(MemCardHle::rd32(f)==0x51){
+            f[8]=0;f[9]=0;
+            MemCardHle::seal(f);
+        }
+    }
+    writeFile(badCard,corrupt);
+    require(call("cardImport","0|"+utf(badCard))<0,"self-referencing chain rejected");
+
+    S badMcs=mcsBytes;
+    badMcs[0x7f]=char(badMcs[0x7f]^1);
+    fs::path badSave=root/"bad.mcs";
+    writeFile(badSave,badMcs);
+    require(call("cardImport","0|"+utf(badSave))<0&&
+            S(out.data()).find("CRC")!=S::npos,"MCS CRC mismatch rejected");
+    badMcs=mcsBytes;
+    badMcs.pop_back();
+    writeFile(badSave,badMcs);
+    require(call("cardImport","0|"+utf(badSave))<0,"truncated MCS rejected");
+    S badPsv=psvBytes;
+    badPsv[0x3c]=char(2);
+    fs::path badPsvPath=root/"bad.psv";
+    writeFile(badPsvPath,badPsv);
+    require(call("cardImport","0|"+utf(badPsvPath))<0,"PS2/non-PS1 PSV rejected");
+    badPsv=psvBytes;
+    badPsv.pop_back();
+    writeFile(badPsvPath,badPsv);
+    require(call("cardImport","0|"+utf(badPsvPath))<0,"truncated PSV rejected");
+    badPsv=psvBytes;
+    badPsv[0x40]=char(1);
+    writeFile(badPsvPath,badPsv);
+    require(call("cardImport","0|"+utf(badPsvPath))<0,"PSV size mismatch rejected");
+    require(call("cardImport","0|"+utf(root/"not-a-save.txt"))<0,"unsupported format rejected");
+    std::cout<<"PASS card/save CRC, chain, size and header validation\n";
+
+    // Restore the original card and confirm everything is back.
+    require(call("cardImport","0|"+utf(keep))==0,"restore original card");
+    require(readFile(cardFile)==keepBytes,"original card bytes restored");
+    state=info();
+    require(state["cards"][0]["files"].size()==7&&state["cards"][0].value("free",-1)==1,
+        "original saves preserved after format/import tests");
+    for(auto& p:{keep,gme,badGme,mcsOut,psvOut,secondPath,badCard,badSave,badPsvPath})
+        fs::remove(p);
+    std::cout<<"PASS full card/save format matrix with original saves intact\n";
     return 0;
 }

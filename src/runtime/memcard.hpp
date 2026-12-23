@@ -62,6 +62,14 @@ public:
     }
     void clearQueued(){queued.clear();}
 
+    static bool safeSaveName(const S& name){
+        if(name.empty()||name.size()>20)return false;
+        for(char c:name){
+            unsigned char u=(unsigned char)c;
+            if(u<0x20||u>=0x7f||c=='/'||c=='\\'||c==':'||c=='|'||c=='*'||c=='?')return false;
+        }
+        return true;
+    }
     static bool safeImageName(const S& name){
         if(name.empty()||name.size()>80)return false;
         if(name=="."||name==".."||name.find("..")!=S::npos)return false;
@@ -217,6 +225,138 @@ public:
             seal(f);
         }
         memcpy(d+63*0x80,d,0x80); // write-test frame
+    }
+
+    // ------------------------------------------- card/save validation & io
+    // Validate a raw 128 KiB card: header and directory frame CRCs, valid
+    // allocation states, and complete non-overlapping chains for every save.
+    // Corrupt images are rejected before they can overwrite the player's card.
+    static bool validateImage(const B* img,S& err){
+        if(img[0]!='M'||img[1]!='C'){err="Imagem sem cabeçalho MC";return false;}
+        if(!frameOk(img)){err="CRC do cabeçalho do cartão inválido";return false;}
+        auto validState=[](U st){return st==0x51||st==0x52||st==0x53||(st>=0xa0&&st<=0xa3);};
+        for(int i=1;i<=15;i++){
+            const B* f=img+size_t(i)*0x80;
+            if(!frameOk(f)){err="CRC do diretório do cartão inválido";return false;}
+            if(!validState(rd32(f))){err="Estado de bloco inválido no cartão";return false;}
+        }
+        // The broken-sector list (frames 16..35) is checksummed when present.
+        for(int i=16;i<36;i++)
+            if(!frameOk(img+size_t(i)*0x80)){err="CRC da lista de setores defeituosos inválido";return false;}
+        bool used[15]{};
+        for(int i=0;i<15;i++){
+            const B* f=img+size_t(i+1)*0x80;
+            if(rd32(f)!=0x51)continue;
+            U size=rd32(f+4);
+            if(size==0||size%BLOCK!=0||size/BLOCK>15){err="Tamanho de save inválido no cartão";return false;}
+            U blocks=size/BLOCK;
+            size_t n=0;
+            while(n<21&&f[10+n])n++;
+            if(n==0||n>20){err="Nome de save inválido no cartão";return false;}
+            if(!safeSaveName(S((const char*)f+10,n))){err="Nome de save inválido no cartão";return false;}
+            int cur=i;
+            for(U k=0;k<blocks;k++){
+                if(cur<0||cur>14||used[cur]){err="Corrente de blocos inválida no cartão";return false;}
+                const B* df=img+size_t(cur+1)*0x80;
+                U expected=k==0?0x51:(k+1==blocks?0x53:0x52);
+                if(rd32(df)!=expected){err="Corrente de blocos inválida no cartão";return false;}
+                used[cur]=true;
+                U next=rd16(df+8);
+                if(k+1==blocks){
+                    if(next!=0xffff){err="Corrente de blocos inválida no cartão";return false;}
+                }else{
+                    if(next>14){err="Corrente de blocos inválida no cartão";return false;}
+                    cur=int(next);
+                }
+            }
+        }
+        // Any in-use continuation block must belong to a chain above.
+        for(int i=0;i<15;i++){
+            U st=rd32(img+size_t(i+1)*0x80);
+            if((st==0x52||st==0x53)&&!used[i]){err="Bloco de save órfão no cartão";return false;}
+        }
+        return true;
+    }
+    static bool validateSaveData(const std::vector<B>& data,S& err){
+        if(data.size()<BLOCK||data.size()%BLOCK!=0||data.size()>size_t(BLOCK)*15){
+            err="Tamanho de save PS1 inválido (blocos de 8 KB)";return false;
+        }
+        if(data[0]!='S'||data[1]!='C'){err="Save PS1 sem cabeçalho de bloco SC";return false;}
+        U blocks=U(data.size()/BLOCK);
+        if(data[3]<1||data[3]>15||data[3]!=blocks){
+            err="Contagem de blocos do save PS1 inválida";return false;
+        }
+        return true;
+    }
+    static bool parsePsvSave(const S& bytes,S& name,std::vector<B>& data,S& err,bool& recognized){
+        recognized=false;
+        if(bytes.size()<4||bytes[0]!=0||bytes[1]!='V'||bytes[2]!='S'||bytes[3]!='P')return false;
+        recognized=true;
+        if(bytes.size()<0x84+BLOCK){err="Arquivo PSV truncado";return false;}
+        const B* p=(const B*)bytes.data();
+        if(rd32(p+0x38)!=0x14||rd32(p+0x3c)!=1||rd32(p+0x44)!=0x84){
+            err="Cabeçalho PSV inválido (não é um save PS1)";return false;
+        }
+        U dataSize=rd32(p+0x40);
+        if(dataSize!=bytes.size()-0x84||dataSize<BLOCK||dataSize%BLOCK!=0||dataSize>BLOCK*15){
+            err="Tamanho de dados PSV inválido";return false;
+        }
+        size_t n=0;
+        while(n<32&&p[0x64+n])n++;
+        if(n==0||n>20||!safeSaveName(S((const char*)p+0x64,n))){
+            err="Nome de save PSV inválido";return false;
+        }
+        name=S((const char*)p+0x64,n);
+        data.assign(p+0x84,p+bytes.size());
+        return validateSaveData(data,err);
+    }
+    static bool parseMcsSave(const S& bytes,S& name,std::vector<B>& data,S& err,bool& recognized){
+        recognized=false;
+        if(bytes.size()<0x80+BLOCK||(bytes.size()-0x80)%BLOCK!=0)return false;
+        U blocks=U((bytes.size()-0x80)/BLOCK);
+        if(blocks<1||blocks>15)return false;
+        const B* df=(const B*)bytes.data();
+        recognized=true;
+        if(!frameOk(df)){err="CRC do diretório do save MCS inválido";return false;}
+        U st=rd32(df);
+        if(st!=0x51&&st!=0xa1){err="Estado de bloco inválido no save MCS";return false;}
+        if(rd32(df+4)!=blocks*BLOCK){err="Tamanho do save MCS não confere com os dados";return false;}
+        size_t n=0;
+        while(n<21&&df[10+n])n++;
+        if(n==0||n>20||!safeSaveName(S((const char*)df+10,n))){err="Nome de save MCS inválido";return false;}
+        name=S((const char*)df+10,n);
+        data.assign(df+0x80,df+bytes.size());
+        return validateSaveData(data,err);
+    }
+    static bool extractCardBytes(const S& bytes,const B*& img,S& err){
+        if(bytes.size()==IMAGE){
+            img=(const B*)bytes.data();return true;
+        }
+        if(bytes.size()==size_t(0xF40)+IMAGE&&bytes[0xF40]=='M'&&bytes[0xF41]=='C'){
+            img=(const B*)bytes.data()+0xF40;return true;
+        }
+        if(bytes.size()==size_t(0x100)+IMAGE&&bytes[0]=='P'&&bytes[1]=='S'&&bytes[2]=='V'){
+            img=(const B*)bytes.data()+0x100;return true;
+        }
+        err="Arquivo não tem 128 KB (imagem de cartão PS1 .mcd/.mcr/.gme)";return false;
+    }
+    static S gmeContainer(const B* img){
+        S out(size_t(0xF40)+IMAGE,'\0');
+        memcpy(out.data(),"123-456-STD",12);
+        out[0x10]=0;out[0x11]=0;out[0x12]=1;out[0x13]=0;out[0x14]=1;
+        for(int i=0;i<16;i++)out[0x15+i]=char(img[size_t(i)*0x80]);
+        for(int i=0;i<16;i++)out[0x25+i]=char(img[size_t(i)*0x80+8]);
+        memcpy(out.data()+0xF40,img,IMAGE);
+        return out;
+    }
+    static S psvContainer(const S& name,const std::vector<B>& data){
+        S out(0x84,'\0');
+        B* p=(B*)out.data();
+        p[0]=0;p[1]='V';p[2]='S';p[3]='P';
+        wr32(p+0x38,0x14);wr32(p+0x3c,1);wr32(p+0x40,U(data.size()));wr32(p+0x44,0x84);
+        memcpy(p+0x64,name.data(),std::min<size_t>(name.size(),32));
+        out.append((const char*)data.data(),data.size());
+        return out;
     }
 
     // ---------------------------------------------------- directory access
@@ -852,29 +992,107 @@ public:
     }
 
     // --------------------------------------------------- host management
-    bool formatCard(int slot){
-        if(slot<0||slot>1)return false;
+    bool backupCard(int slot,S& err){
+        std::error_code ec;
+        fs::path src=cardPath(slot),bak=src;
+        bak+=".bak";
+        try{
+            if(fs::is_regular_file(src,ec)){
+                fs::create_directories(dir,ec);
+                fs::copy_file(src,bak,fs::copy_options::overwrite_existing,ec);
+                if(ec){err="Falha ao criar backup do cartão: "+ec.message();return false;}
+            }else if(card[slot].loaded&&card[slot].present){
+                fs::create_directories(dir,ec);
+                writeFile(bak,S((const char*)card[slot].img.data(),IMAGE));
+            }
+        }catch(const std::exception& e){
+            err=S("Falha ao criar backup do cartão: ")+e.what();return false;
+        }
+        return true;
+    }
+    bool formatCard(int slot){S err;return formatCard(slot,err);}
+    bool formatCard(int slot,S& err){
+        if(slot<0||slot>1){err="Cartão inválido";return false;}
+        std::error_code ec;
+        if(fs::is_regular_file(cardPath(slot),ec)&&!backupCard(slot,err))return false;
         ensureLoaded();
         card[slot].present=true;
         writeFormatted(slot);
         card[slot].loaded=true;
         return true;
     }
+    bool addSave(int slot,const S& name,const std::vector<B>& data,S& err){
+        if(slot<0||slot>1){err="Cartão inválido";return false;}
+        if(!safeSaveName(name)){err="Nome de save PS1 inválido";return false;}
+        if(!validateSaveData(data,err))return false;
+        std::error_code ec;
+        if(fs::is_regular_file(cardPath(slot),ec)&&!backupCard(slot,err))return false;
+        ensureLoaded();
+        if(!card[slot].present||!card[slot].loaded){err="Cartão de memória ausente";return false;}
+        if(!formatted(card[slot])){err="Cartão de memória não está formatado";return false;}
+        if(findEntry(slot,0,0x51,name,false)>=0){err="Já existe um save com esse nome no cartão";return false;}
+        U blocks=U(data.size()/BLOCK);
+        if(freeBlocks(slot)<int(blocks)){err="Blocos livres insuficientes no cartão para este save";return false;}
+        U code=0;
+        int first=createFile(slot,name,blocks,code);
+        if(first<0){err="Falha ao alocar blocos no cartão";return false;}
+        auto ch=chain(slot,first);
+        if(ch.size()!=blocks){err="Falha ao alocar blocos no cartão";return false;}
+        for(size_t k=0;k<blocks;k++)
+            memcpy(card[slot].img.data()+size_t(ch[k]+1)*BLOCK,data.data()+k*BLOCK,BLOCK);
+        persist(slot);
+        return true;
+    }
+    bool findSave(int slot,const S& name,std::vector<B>& dirFrame,std::vector<B>& data,S& err){
+        if(slot<0||slot>1){err="Cartão inválido";return false;}
+        ensureLoaded();
+        if(!card[slot].present||!card[slot].loaded){err="Cartão ausente";return false;}
+        int first=findEntry(slot,0,0x51,name,false);
+        if(first<0){err="Save não encontrado no cartão";return false;}
+        U size=entrySize(slot,first);
+        if(size==0||size%BLOCK!=0||size/BLOCK>15){err="Tamanho de save inválido no cartão";return false;}
+        U blocks=size/BLOCK;
+        auto ch=chain(slot,first);
+        if(U(ch.size())!=blocks){err="Corrente de blocos inválida no cartão";return false;}
+        const B* start=card[slot].img.data()+size_t(first+1)*0x80;
+        dirFrame.assign(start,start+0x80);
+        data.resize(size_t(blocks)*BLOCK);
+        for(U k=0;k<blocks;k++)
+            memcpy(data.data()+size_t(k)*BLOCK,card[slot].img.data()+size_t(ch[k]+1)*BLOCK,BLOCK);
+        return true;
+    }
     bool importCard(int slot,const fs::path& src,S& err){
         if(slot<0||slot>1){err="Cartão inválido";return false;}
         try{
             std::error_code ec;
-            if(!fs::exists(src,ec)||!fs::is_regular_file(src,ec)){err="Arquivo de cartão não encontrado";return false;}
-            if(fs::file_size(src,ec)!=IMAGE||ec){err="Arquivo não tem 128 KB (imagem de cartão PS1)";return false;}
-            S bytes=readFile(src,IMAGE);
-            if(bytes.size()!=IMAGE){err="Arquivo não tem 128 KB (imagem de cartão PS1)";return false;}
-            if(bytes[0]!='M'||bytes[1]!='C'||!frameOk((const B*)bytes.data())){err="Cartão sem cabeçalho MC válido";return false;}
-            card[slot].img.fill(0);
-            memcpy(card[slot].img.data(),bytes.data(),IMAGE);
-            card[slot].loaded=true;card[slot].present=true;card[slot].status=1;
-            fs::create_directories(dir);
-            writeFile(cardPath(slot),bytes);
-            return true;
+            if(!fs::exists(src,ec)||!fs::is_regular_file(src,ec)){err="Arquivo de cartão ou save não encontrado";return false;}
+            auto size=fs::file_size(src,ec);
+            if(ec){err="Não foi possível ler o arquivo";return false;}
+            if(size>size_t(0x20F40)){err="Arquivo grande demais para um cartão ou save PS1";return false;}
+            S bytes=readFile(src,0x40000);
+            const B* img=nullptr;
+            S cardErr;
+            if(extractCardBytes(bytes,img,cardErr)){
+                if(!validateImage(img,err))return false;
+                if(!backupCard(slot,err))return false;
+                card[slot].img.fill(0);
+                memcpy(card[slot].img.data(),img,IMAGE);
+                card[slot].loaded=true;card[slot].present=true;card[slot].status=1;
+                fs::create_directories(dir);
+                writeFile(cardPath(slot),S((const char*)img,IMAGE));
+                return true;
+            }
+            S saveName;
+            std::vector<B> data;
+            bool recognized=false;
+            if(parsePsvSave(bytes,saveName,data,err,recognized))return addSave(slot,saveName,data,err);
+            if(recognized)return false;
+            if(parseMcsSave(bytes,saveName,data,err,recognized))return addSave(slot,saveName,data,err);
+            if(recognized)return false;
+            err=cardErr;
+            if(bytes.size()!=size_t(0x80)&&bytes.size()!=size_t(0x84))
+                err="Arquivo não tem 128 KB nem é um save PS1 válido (.mcd/.mcr/.gme/.mcs/.psv)";
+            return false;
         }catch(const std::exception& e){err=e.what();return false;}
     }
     bool exportCard(int slot,const fs::path& dst,S& err){
@@ -882,8 +1100,32 @@ public:
         ensureLoaded();
         if(!card[slot].present||!card[slot].loaded){err="Cartão ausente";return false;}
         try{
-            writeFile(dst,S((const char*)card[slot].img.data(),IMAGE));
+            S ext=dst.extension().string();
+            for(char& c:ext)c=char(std::tolower((unsigned char)c));
+            if(ext==".gme")writeFile(dst,gmeContainer(card[slot].img.data()));
+            else writeFile(dst,S((const char*)card[slot].img.data(),IMAGE));
             return true;
+        }catch(const std::exception& e){err=e.what();return false;}
+    }
+    bool exportSave(int slot,const S& name,const fs::path& dst,S& err){
+        if(slot<0||slot>1){err="Cartão inválido";return false;}
+        std::vector<B> dirFrame,data;
+        if(!findSave(slot,name,dirFrame,data,err))return false;
+        try{
+            S ext=dst.extension().string();
+            for(char& c:ext)c=char(std::tolower((unsigned char)c));
+            if(ext==".psv"){
+                writeFile(dst,psvContainer(name,data));
+                return true;
+            }
+            if(ext==".mcs"){
+                S out((const char*)dirFrame.data(),dirFrame.size());
+                out.append((const char*)data.data(),data.size());
+                writeFile(dst,out);
+                return true;
+            }
+            err="Use .mcs ou .psv para exportar um save individual";
+            return false;
         }catch(const std::exception& e){err=e.what();return false;}
     }
     J info(){

@@ -329,6 +329,27 @@ their second launch hits the cache directly. The Japanese clean disc lives at
 `<profile>/disc.iso`; the identity includes the image path, so a profile copied
 or moved to another path hashes the original disc once, then hits.
 
+### Tempo de load em pontos-chave (espera antes → depois)
+
+Sonda dedicada (`probe.cpp` + planos do `bench_scenes`) com o mesmo script em
+v0.5.1 e agora, a 60 Hz: a espera de uma transição é o número de frames de
+fade × 16,67 ms; com fast-load os frames de fade viram um único tick de warp
+(ms reais medidos headless, sem renderizar os frames intermediários).
+
+| ponto                                        | v0.5.1 (espera)                     | agora (fast-load)                         |
+|----------------------------------------------|-------------------------------------|-------------------------------------------|
+| troca de mapa (Prologue → esgoto)            | 55 frames de fade = 0,92 s (+36 ms de leitura e 72 ms de autosave) | 1 tick: 155 (EN) / 184 (PT) / 156 (JA) ms |
+| entrar em batalha                            | 67 frames = 1,12 s (+ frame de 123 ms) | 1 tick: 181 / 216 / 178 ms             |
+| sair da batalha (resultado → campo, EN)      | 53 frames de fade = 0,88 s          | 1 tick de 170 ms (hostFrames 241 → 188)   |
+| abertura/capítulo (pior frame de `opening`)  | 942 (EN) / 637 (PT) / 1862 (JP) ms  | 143 / 174 / 141 ms                        |
+| abrir menu pesado (equipar/itens/status)     | sem espera; 3,9–4,0 ms/frame        | sem espera; 3,8 ms/frame                  |
+| carregar save (`load:3`/`load:4`)            | 1,95–2,02 s                         | 0,17–0,22 s                               |
+| novo jogo/abrir módulo (`new`)               | 1,77–1,79 s                         | 0,008 s                                   |
+
+Na troca de mapa o autosave síncrono antigo (frame de 72 ms) também sai da
+frente: vira escrita em background. `LONDON_NO_FAST_LOAD=1` restaura o pacing
+original; os 39 runs em EN/JA/pt-BR ficam byte-idênticos à v0.5.1.
+
 ### pt-BR overhead breakdown (`--breakdown`, direct tick path)
 
 | cena        | EN tick | PT tick | PT patch (host) | delta tick |
