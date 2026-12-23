@@ -17404,7 +17404,7 @@
 {
 "id": "5d8a7ba9e25b5d262b7deacc2d2cb75b97b6c177ee98eb5a46cfd018d0ff4520",
 "en_raw_hex": "14a61482fee765fbc8fbf7be10b3fa8a0a107920d27074792d13e0902e",
-"ptbr": "O Young Ghost\napareceu do nada\ne voltou de\nmãos vazias.",
+"ptbr": "A Young Ghost\napareceu do nada\ne voltou de\nmãos vazias.",
 "block_size": 62
 },
 {
@@ -23776,7 +23776,7 @@
 {
 "id": "8059ec71088a143bd65a564236608a38301c58724887639b87fe8401edaad1ef",
 "en_raw_hex": "549af2148260",
-"ptbr": "O Young Ghost,\nhein.",
+"ptbr": "A Young Ghost,\nhein.",
 "block_size": 24
 },
 {
@@ -26434,7 +26434,7 @@
 {
 "id": "8ead31ced1c8a6c833df192406a533c773339189177fe697a9384df5135e4261",
 "en_raw_hex": "5713d313a410906020a9da3f204e6f8013336166a9e30a776513ca9a9ffa6e79fe6ccf6eda14cb2e2e",
-"ptbr": "Rato-sama...?\nNão temos nenhum\ncliente com esse\nnome, não.",
+"ptbr": "O senhor Rato...?\nNão temos nenhum\ncliente com esse\nnome, não.",
 "block_size": 72
 },
 {
@@ -52952,8 +52952,8 @@
 "num": 0,
 "block_size": 110,
 "en_raw_hex": "22133363b113a6b97213ad526f7993204ebc6b6cc1f010c10a13ad2252b1656f13c34ad8cff2313931392220126461c6652e220a0808080808080808080808081482",
-"pt_raw_hex": "22566f7520627573636172206f20436f6c6172207265616c20647572616e74650a61206170726573656e746116056f2064652027526f6d656f20650a4a756c696574612031393139272e220a20202020202020204a6f76656d2046616e7461736d61",
-"ptbr": "\"Vou buscar o Colar real durante\na apresentação de 'Romeo e\nJulieta 1919'.\"\n        Jovem Fantasma",
+"pt_raw_hex": "22566f7520627573636172206f20436f6c6172207265616c20647572616e74650a61206170726573656e746116056f2064652027526f6d657520650a4a756c696574612031393139272e220a2020202020202020596f756e672047686f7374",
+"ptbr": "\"Vou buscar o Colar real durante\na apresentação de 'Romeu e\nJulieta 1919'.\"\n        Young Ghost",
 "context": "S/03. doc",
 "opcode": 203,
 "size_off": 6
@@ -52976,8 +52976,8 @@
 "num": 0,
 "block_size": 102,
 "en_raw_hex": "2254a3f1110d205369f54d87bb6ccff59af368e713c3656767732e0a20417010fbc52c13cb13a513ceb372a5da2e220a080808080808084672b1204d87bb6ccf7227f14c92746cf0546f65",
-"pt_raw_hex": "224465206d616e68052c206f2073722e204d6f6e70656c69657220636f6d65750a6f766f7320636f6d2070726573756e746f2065206f646569610a63656e6f7572612e220a20202020202020446f20646564696e686f20646f204d6f6e70656c696572",
-"ptbr": "\"De manhã, o sr. Monpelier comeu\novos com presunto e odeia\ncenoura.\"\n       Do dedinho do Monpelier",
+"pt_raw_hex": "224465206d616e68052c206f2073722e204d696e697072696f20636f6d65750a6f766f7320636f6d2070726573756e746f2065206f646569610a63656e6f7572612e220a20202020202020446f20646564696e686f20646f204d696e697072696f",
+"ptbr": "\"De manhã, o sr. Miniprio comeu\novos com presunto e odeia\ncenoura.\"\n       Do dedinho do Miniprio",
 "context": "S/03. doc",
 "opcode": 203,
 "size_off": 6
@@ -52988,8 +52988,8 @@
 "num": 0,
 "block_size": 90,
 "en_raw_hex": "225369f54d87bb6ccff5dc79f11165fa748e979d6e13a27761e069980a20a3f113ec13af68f0100a73faff88682e220a080808080808084672b1204d87bb6ccf7227f14c92746cf0546f65",
-"pt_raw_hex": "224f2073722e204d6f6e70656c6965722063617072696368610a656d206c61766172206f20726f73746f207175616e646f0a746f6d612062616e686f2e220a202020446f20646564696e686f20646f204d6f6e70656c696572",
-"ptbr": "\"O sr. Monpelier capricha\nem lavar o rosto quando\ntoma banho.\"\n   Do dedinho do Monpelier",
+"pt_raw_hex": "224f2073722e204d696e697072696f2063617072696368610a656d206c61766172206f20726f73746f207175616e646f0a746f6d612062616e686f2e220a202020446f20646564696e686f20646f204d696e697072696f",
+"ptbr": "\"O sr. Miniprio capricha\nem lavar o rosto quando\ntoma banho.\"\n   Do dedinho do Miniprio",
 "context": "S/03. doc",
 "opcode": 203,
 "size_off": 6
@@ -53000,8 +53000,8 @@
 "num": 0,
 "block_size": 92,
 "en_raw_hex": "225369f54d87bb6ccf72fd6cd070f110142064796ee769101a792e220a080808080808084672b1204d87bb6ccf7227f14c92746cf0546f65",
-"pt_raw_hex": "224f2073722e204d6f6e70656c69657220062062656d0a64696e236d69636f207175616e646f20646f726d652e220a2020202020202020446f20646564696e686f20646f204d6f6e70656c696572",
-"ptbr": "\"O sr. Monpelier é bem\ndinâmico quando dorme.\"\n        Do dedinho do Monpelier",
+"pt_raw_hex": "224f2073722e204d696e697072696f20062062656d0a64696e236d69636f207175616e646f20646f726d652e220a2020202020202020446f20646564696e686f20646f204d696e697072696f",
+"ptbr": "\"O sr. Miniprio é bem\ndinâmico quando dorme.\"\n        Do dedinho do Miniprio",
 "context": "S/03. doc",
 "opcode": 203,
 "size_off": 6
@@ -53012,8 +53012,8 @@
 "num": 0,
 "block_size": 104,
 "en_raw_hex": "225468f01530204d6fd996f564b4e5849013d2552e532e0a13c315382012cc4578d67f1333133f20ce74fc742e220a0808080808080808080808081482",
-"pt_raw_hex": "22566f75206d652061706f646572617220646f204f627365727661646f720a43656c657374652c2071756520636865676120646f732045554120706172610a736572206578696269646f206e61204578706f2e220a4a6f76656d2046616e7461736d61",
-"ptbr": "\"Vou me apoderar do Observador\nCeleste, que chega dos EUA para\nser exibido na Expo.\"\nJovem Fantasma",
+"pt_raw_hex": "22566f75206d652061706f646572617220646f204f627365727661646f720a43656c657374652c2071756520636865676120646f732045554120706172610a736572206578696269646f206e61204578706f2e220a596f756e672047686f7374",
+"ptbr": "\"Vou me apoderar do Observador\nCeleste, que chega dos EUA para\nser exibido na Expo.\"\nYoung Ghost",
 "context": "S/13. doc",
 "opcode": 203,
 "size_off": 6
@@ -53699,7 +53699,7 @@
 {
 "id": "0719190f75c506eb33b73c1043f3152c01c76d29e7afc63f5855b88759a02196",
 "en_raw_hex": "f8101c201284201285209aea980a6472cc6b13c0de6c6b2e",
-"ptbr": "Bebi leite,\nfiquei novo!",
+"ptbr": "Bebi leite,\nrevigorado!",
 "block_size": 26
 },
 {
@@ -57671,7 +57671,7 @@
 {
 "id": "32850adf6e2210af2ba39e056d4c0cbc82be2f9a0b45280e6ddafcc2abe3772e",
 "en_raw_hex": "1342fd61e3f99af2a962cf73fd74d2f11004faf413740a1134fbf71375201376732cffc813a8ccb972edd78ec50a648727f29a9ffa6ef61096201378732e",
-"ptbr": "Dizem que a raiva\nvem de um efeito\ndo vapor, mas faltam\ndetalhes.",
+"ptbr": "Dizem que a agressividade\nvem do efeito\ndo vapor, mas faltam\ndetalhes.",
 "block_size": 72
 },
 {
@@ -69617,7 +69617,7 @@
 {
 "id": "b8e5b4e268a2a67c036e328aaa0efef51528df4a4ad398dd7eb5b0089f7c4e5e",
 "en_raw_hex": "579a74fc7313b2109020a9daf99af21006f968d20a100f60fd6ffdb372793f",
-"ptbr": "Por que será que os\nratos têm uma cara\n...tão assustadora...?",
+"ptbr": "Por que será que os\nratos têm uma cara\ntão assustadora...?",
 "block_size": 76
 },
 {

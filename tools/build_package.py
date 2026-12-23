@@ -65,8 +65,20 @@ def load_records():
 def load_translations():
     out = {}
     for path in sorted(glob.glob(os.path.join(WORK, "translations", "*.json"))):
-        if os.path.basename(path) == "batch_002.json":
+        base = os.path.basename(path)
+        if base == "batch_002.json":
             continue  # extra dialogue batch is loaded separately
+        if base.startswith("dialogue_fixes"):
+            continue  # overlaid on both batches by load_dialogue_fixes()
+        out.update(json.load(open(path, encoding="utf-8")))
+    return out
+
+
+def load_dialogue_fixes():
+    """Post-review dialogue overrides (id -> text), kept in their own files so
+    the running batches are never rewritten. Overlaid on main and extra."""
+    out = {}
+    for path in sorted(glob.glob(os.path.join(WORK, "translations", "dialogue_fixes*.json"))):
         out.update(json.load(open(path, encoding="utf-8")))
     return out
 
@@ -80,9 +92,11 @@ def load_extra_records():
 
 def load_extra_translations():
     path = os.path.join(WORK, "translations", "batch_002.json")
-    if not os.path.exists(path):
-        return {}
-    return json.load(open(path, encoding="utf-8"))
+    trans = {}
+    if os.path.exists(path):
+        trans = json.load(open(path, encoding="utf-8"))
+    trans.update(load_dialogue_fixes())
+    return trans
 
 
 def load_indexed_variants():
@@ -586,6 +600,8 @@ def main():
     assert len(widths) == 224
     recs = load_records()
     trans = load_translations()
+    fixes = load_dialogue_fixes()
+    trans.update({k: v for k, v in fixes.items() if k in recs})
     # Map labels use ordinary A2 records. Keep reviewed labels independent of
     # the autonomous dialogue batches and never change their ordering on disk.
     with open(os.path.join(ROOT, 'tools', 'locations.pt-BR.json'), encoding='utf-8') as f:
