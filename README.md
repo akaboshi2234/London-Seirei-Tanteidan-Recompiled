@@ -4,6 +4,16 @@ A fan-made PC port of the Japanese PlayStation RPG *London Seirei Tanteidan*, ru
 
 **[Download v0.5.1 — Windows and Linux](https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/tag/v0.5.1)**
 
+## Screenshots
+
+![Launcher](docs/screenshots/launcher-pt-br.png)
+
+*Launcher — Portuguese (Brazil) menu.*
+
+![Gameplay in widescreen](docs/screenshots/gameplay-widescreen-pt-br.png)
+
+*Game screen in 16:9 widescreen, with the Portuguese narration.*
+
 ## How to play
 
 **Windows**
