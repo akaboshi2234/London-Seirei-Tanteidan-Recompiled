@@ -905,4 +905,106 @@ inline bool loadTrackFiles(const fs::path& dir, const TrackInfo& t, std::vector<
     } catch (const std::exception& e) { error = e.what(); return false; }
 }
 
+// ---------------------------------------------------------------- export
+// The disc contains no finished music files: every track is a SEQ score + VAB
+// bank that the SPU renders. "Downloading" a track therefore renders it
+// offline through the same Player/mixer as the launcher and writes a
+// standard 16-bit stereo 44.1 kHz WAV (lossless at the source rate) with
+// RIFF INFO tags. Nothing here needs an encoder library or the network.
+struct WavMeta {
+    S title, artist, album, comment, copyright, software, track;
+};
+
+// Render one track to the end (intro + loop body + release tail), exactly as
+// the player hears it. Trailing all-zero frames are trimmed so the file ends
+// where the sound does. `progress` receives 0..1; `cancelled` stops early.
+inline bool renderTrack(const std::vector<uint8_t>& seqBytes, const std::vector<uint8_t>& vabBytes,
+                        std::vector<int16_t>& pcm, double& scoreDuration, S& error,
+                        const std::function<void(double)>& progress = {},
+                        const std::function<bool()>& cancelled = {}) {
+    error.clear();
+    pcm.clear();
+    scoreDuration = 0;
+    Player p;
+    if (!p.load(seqBytes, vabBytes, error)) return false;
+    scoreDuration = p.seq.duration;
+    std::array<int16_t, 735 * 2> block{};
+    const double span = std::max(0.1, p.seq.duration);
+    size_t guard = 0;
+    while (!p.ended) {
+        if (++guard > 400000) { error = "Renderizacao longa demais"; return false; }
+        if (cancelled && cancelled()) { error = "Exportacao cancelada"; return false; }
+        p.mix(block.data(), 735);
+        pcm.insert(pcm.end(), block.begin(), block.end());
+        if (progress) progress(std::min(1.0, std::max(0.0, p.now / span)));
+    }
+    size_t frames = pcm.size() / 2;
+    while (frames > 0 && pcm[frames * 2 - 2] == 0 && pcm[frames * 2 - 1] == 0) --frames;
+    if (frames == 0) { error = "Renderizacao vazia"; return false; }
+    pcm.resize(frames * 2);
+    if (progress) progress(1.0);
+    return true;
+}
+
+inline void wavPut16(std::vector<uint8_t>& b, uint16_t v) {
+    b.push_back(uint8_t(v));
+    b.push_back(uint8_t(v >> 8));
+}
+inline void wavPut32(std::vector<uint8_t>& b, uint32_t v) {
+    for (int i = 0; i < 4; ++i) b.push_back(uint8_t(v >> (8 * i)));
+}
+inline void wavPutTag(std::vector<uint8_t>& b, const char* id, const S& text) {
+    if (text.empty()) return;
+    b.insert(b.end(), id, id + 4);
+    const uint32_t n = uint32_t(text.size() + 1); // NUL-terminated per INFO convention
+    wavPut32(b, n);
+    b.insert(b.end(), text.begin(), text.end());
+    b.push_back(0);
+    if (n & 1) b.push_back(0);
+}
+
+// Standard RIFF/WAVE PCM file: fmt (PCM, stereo, 16-bit), LIST INFO metadata
+// and the raw stereo samples (little-endian, matching the host build).
+inline std::vector<uint8_t> wavBytes(const std::vector<int16_t>& pcm, int rate, const WavMeta& meta) {
+    if (pcm.size() % 2) throw std::runtime_error("PCM estereo invalido");
+    const uint64_t frames = pcm.size() / 2;
+    const uint64_t dataBytes = frames * 4;
+    if (dataBytes > 0xFFFF0000ull) throw std::runtime_error("Audio grande demais para WAV");
+    std::vector<uint8_t> info;
+    info.insert(info.end(), {'I', 'N', 'F', 'O'});
+    wavPutTag(info, "INAM", meta.title);
+    wavPutTag(info, "IART", meta.artist);
+    wavPutTag(info, "IPRD", meta.album);
+    wavPutTag(info, "ITRK", meta.track);
+    wavPutTag(info, "ICMT", meta.comment);
+    wavPutTag(info, "ICOP", meta.copyright);
+    wavPutTag(info, "ISFT", meta.software);
+    if (info.size() & 1) info.push_back(0);
+    const uint64_t riffSize = 4 + (8 + 16) + (8 + info.size()) + (8 + dataBytes + (dataBytes & 1));
+    if (riffSize > 0xFFFFFFFFull) throw std::runtime_error("WAV grande demais");
+    std::vector<uint8_t> out;
+    out.reserve(size_t(riffSize) + 8);
+    out.insert(out.end(), {'R', 'I', 'F', 'F'});
+    wavPut32(out, uint32_t(riffSize));
+    out.insert(out.end(), {'W', 'A', 'V', 'E'});
+    out.insert(out.end(), {'f', 'm', 't', ' '});
+    wavPut32(out, 16);
+    wavPut16(out, 1);                 // PCM
+    wavPut16(out, 2);                 // stereo
+    wavPut32(out, uint32_t(rate));
+    wavPut32(out, uint32_t(rate) * 4); // byte rate
+    wavPut16(out, 4);                 // block align
+    wavPut16(out, 16);                // bits per sample
+    out.insert(out.end(), {'L', 'I', 'S', 'T'});
+    wavPut32(out, uint32_t(info.size()));
+    out.insert(out.end(), info.begin(), info.end());
+    out.insert(out.end(), {'d', 'a', 't', 'a'});
+    wavPut32(out, uint32_t(dataBytes));
+    const size_t base = out.size();
+    out.resize(base + size_t(dataBytes));
+    if (dataBytes) std::memcpy(out.data() + base, pcm.data(), size_t(dataBytes));
+    if (dataBytes & 1) out.push_back(0);
+    return out;
+}
+
 } // namespace lmusic

@@ -2852,6 +2852,331 @@ static void musicStop(){
     musicPlayer.reset();
     musicCurrentTrack=-1;
 }
+
+// ---------------------------------------------- music export (local files)
+// "Download" here means: render the track offline through the same SPU
+// player the launcher uses and save a standard WAV to a folder the player
+// chose. The disc has no ready-made music files, nothing is fetched from the
+// network, and nothing is written inside the app or repository folders.
+struct MusicExportItem {
+    lmusic::TrackInfo info;
+    int index=0,playlistTotal=0;
+    S fileName,title;
+    std::vector<uint8_t> seq,vab;
+};
+struct MusicExportState {
+    std::future<void> job;
+    std::mutex lock;
+    std::atomic<bool> active{false},cancel{false};
+    std::atomic<int> permille{0};
+    S dir,file,error,title;
+    int done=0,total=0,index=-1,written=0;
+    uint64_t bytes=0;
+    bool finished=false,cancelled=false,needsConfirm=false;
+    std::vector<S> conflicts;
+    std::chrono::steady_clock::time_point started{},ended{};
+    double elapsed=0;
+};
+static MusicExportState musicExport;
+
+static S exportSafeName(const S& in,size_t maxLen){
+    S out;
+    for(unsigned char c:in){
+        if(c<0x20||c==0x7f)continue;
+        if(c<0x80&&strchr("\\/:*?\"<>|",int(c))){out+=' ';continue;}
+        out.push_back(char(c));
+    }
+    S clean;
+    for(char c:out){
+        if(c==' '&&(!clean.empty()&&clean.back()==' '))continue;
+        clean.push_back(c);
+    }
+    while(!clean.empty()&&(clean.back()==' '||clean.back()=='.'))clean.pop_back();
+    while(!clean.empty()&&clean.front()==' ')clean.erase(clean.begin());
+    if(clean.size()>maxLen){
+        size_t n=maxLen;
+        while(n>0&&(static_cast<unsigned char>(clean[n])&0xC0)==0x80)--n;
+        clean.resize(n);
+        while(!clean.empty()&&clean.back()==' ')clean.pop_back();
+    }
+    return clean.empty()?S("faixa"):clean;
+}
+static S exportLabel(const J& req){
+    S label=exportSafeName(req.value("label",S("Faixa")),24);
+    bool usable=false;
+    for(unsigned char c:label)if((c>='A'&&c<='Z')||(c>='a'&&c<='z')||c>=0x80){usable=true;break;}
+    return usable?label:S("Faixa");
+}
+static S exportTrackTitle(const lmusic::TrackInfo& t,int index,const S& label){
+    if(!t.title.empty())return t.title;
+    char b[64];snprintf(b,sizeof b,"%s %02d",label.c_str(),index+1);return b;
+}
+static S exportFileName(const lmusic::TrackInfo& t,int index,const S& label,const std::set<S>& taken){
+    char num[16];snprintf(num,sizeof num,"%02d",index+1);
+    const S base=S(num)+" - "+exportSafeName(exportTrackTitle(t,index,label),64);
+    S name=base+".wav";
+    for(int n=2;taken.count(name);++n)name=base+" ("+std::to_string(n)+").wav";
+    return name;
+}
+static S exportUniqueName(const fs::path& dir,const S& name){
+    std::error_code ec;
+    if(!fs::exists(dir/lmusic::u8p(name),ec))return name;
+    const size_t dot=name.rfind(".wav");
+    const S base=dot==S::npos?name:name.substr(0,dot);
+    for(int n=2;n<10000;++n){
+        const S candidate=base+" ("+std::to_string(n)+").wav";
+        if(!fs::exists(dir/lmusic::u8p(candidate),ec))return candidate;
+    }
+    throw std::runtime_error("Nao foi possivel escolher um nome livre para "+name);
+}
+static lmusic::WavMeta exportMeta(const MusicExportItem& it,const S& title){
+    lmusic::WavMeta m;
+    m.title=title;
+    for(size_t i=0;i<it.info.composers.size();++i){
+        if(i)m.artist+="; ";
+        m.artist+=it.info.composers[i];
+    }
+    m.album="London Seirei Tanteidan Recompiled";
+    m.software="London Recompiled";
+    m.track=std::to_string(it.index+1);
+    char b[256];
+    snprintf(b,sizeof b,"Faixa %02d de %02d. SOUND.PAC entrada %d; ",it.index+1,it.playlistTotal,it.info.entry);
+    S c=b;
+    c+=it.info.psfRef.empty()?S("sem equivalente publico (PSF)"):it.info.psfRef;
+    c+=". Titulos oficiais nao publicados: numeracao pelo SOUND.PAC e pelo rip publico PSF.";
+    if(it.info.hasLoop){
+        snprintf(b,sizeof b," Loop da faixa: %.2f s a %.2f s.",it.info.loopStart,it.info.loopEnd);
+        c+=b;
+    }
+    c+=" Renderizada pelo mesmo mixer SPU do jogo a partir da copia original do usuario (WAV 16 bits, 44.1 kHz, estereo).";
+    m.comment=c;
+    m.copyright="Direitos da obra original com seus detentores. Copia gerada localmente a partir da midia do usuario.";
+    return m;
+}
+static void musicExportRun(std::vector<MusicExportItem> items,fs::path dir,bool overwrite,bool unique){
+    const int total=int(items.size());
+    int written=0; uint64_t bytes=0;
+    try{
+        for(int k=0;k<total;++k){
+            auto& it=items[size_t(k)];
+            if(musicExport.cancel.load())break;
+            const S showTitle=it.title;
+            S name=it.fileName;
+            {
+                std::lock_guard<std::mutex> g(musicExport.lock);
+                musicExport.index=it.index;
+                musicExport.title=showTitle;
+                musicExport.file=name;
+                musicExport.permille.store(0);
+            }
+            if(!overwrite){
+                if(unique)name=exportUniqueName(dir,name);
+                else{
+                    std::error_code ec;
+                    if(fs::exists(dir/lmusic::u8p(name),ec))
+                        throw std::runtime_error("Arquivo ja existe: "+name);
+                }
+            }
+            {
+                std::lock_guard<std::mutex> g(musicExport.lock);
+                musicExport.file=name;
+            }
+            std::vector<int16_t> pcm;
+            double scoreDur=0;
+            S err;
+            auto progress=[&](double f){musicExport.permille.store(std::clamp(int(f*1000.0),0,999));};
+            auto cancelled=[&](){return musicExport.cancel.load();};
+            if(!lmusic::renderTrack(it.seq,it.vab,pcm,scoreDur,err,progress,cancelled)){
+                if(musicExport.cancel.load())break;
+                throw std::runtime_error("Falha ao renderizar "+showTitle+": "+err);
+            }
+            if(musicExport.cancel.load())break;
+            auto wav=lmusic::wavBytes(pcm,london::audio::sourceRate,exportMeta(it,showTitle));
+            const fs::path target=dir/lmusic::u8p(name);
+            fs::path temp=target; temp+=".part";
+            std::error_code ec;
+            fs::remove(temp,ec);
+            {
+                std::ofstream out(temp,std::ios::binary|std::ios::trunc);
+                if(!out)throw std::runtime_error("Nao foi possivel gravar na pasta: "+utf(dir));
+                out.write(reinterpret_cast<const char*>(wav.data()),std::streamsize(wav.size()));
+                out.flush();
+                const bool ok=bool(out);
+                out.close();
+                if(!ok){
+                    fs::remove(temp,ec);
+                    throw std::runtime_error("Falha ao gravar "+name+" em "+utf(dir));
+                }
+            }
+            if(overwrite)fs::remove(target,ec);
+            ec.clear();
+            fs::rename(temp,target,ec);
+            if(ec){
+                fs::remove(temp,ec);
+                throw std::runtime_error("Falha ao finalizar "+name+": "+ec.message());
+            }
+            ++written;
+            bytes+=wav.size();
+            {
+                std::lock_guard<std::mutex> g(musicExport.lock);
+                musicExport.done=written;
+                musicExport.written=written;
+                musicExport.bytes=bytes;
+                musicExport.permille.store(0);
+            }
+        }
+        std::lock_guard<std::mutex> g(musicExport.lock);
+        musicExport.written=written;
+        musicExport.bytes=bytes;
+        musicExport.cancelled=musicExport.cancel.load()&&written<total;
+        musicExport.error.clear();
+        musicExport.finished=true;
+    }catch(const std::exception& e){
+        std::lock_guard<std::mutex> g(musicExport.lock);
+        musicExport.written=written;
+        musicExport.bytes=bytes;
+        musicExport.error=e.what();
+        musicExport.cancelled=false;
+        musicExport.finished=true;
+    }
+    {
+        std::lock_guard<std::mutex> g(musicExport.lock);
+        musicExport.ended=std::chrono::steady_clock::now();
+        musicExport.elapsed=std::chrono::duration<double>(musicExport.ended-musicExport.started).count();
+        musicExport.active.store(false);
+    }
+}
+static J musicExportSnapshot(){
+    std::lock_guard<std::mutex> g(musicExport.lock);
+    const bool active=musicExport.active.load();
+    double elapsed=musicExport.elapsed;
+    if(active)elapsed=std::chrono::duration<double>(std::chrono::steady_clock::now()-musicExport.started).count();
+    const int perm=std::clamp(musicExport.permille.load(),0,999);
+    const double percent=musicExport.total?(double(musicExport.done)+(active?perm/1000.0:0.0))*100.0/double(musicExport.total):0.0;
+    J j={{"active",active},{"finished",musicExport.finished},{"done",musicExport.done},{"total",musicExport.total},
+        {"index",musicExport.index},{"title",musicExport.title},{"file",musicExport.file},{"dir",musicExport.dir},
+        {"error",musicExport.error},{"cancelled",musicExport.cancelled},{"count",musicExport.written},
+        {"bytes",musicExport.bytes},{"elapsed",elapsed},{"percent",percent},{"needs_confirm",musicExport.needsConfirm}};
+    if(!musicExport.conflicts.empty())j["conflicts"]=musicExport.conflicts;
+    return j;
+}
+static void musicExportStart(const S& arg){
+    require(!musicExport.active.load(),"Exportacao ja em andamento");
+    if(musicExport.job.valid())musicExport.job.get();
+    {
+        std::lock_guard<std::mutex> g(musicExport.lock);
+        musicExport.error.clear();musicExport.cancelled=false;musicExport.finished=false;
+        musicExport.needsConfirm=false;musicExport.conflicts.clear();
+        musicExport.done=0;musicExport.total=0;musicExport.index=-1;musicExport.title.clear();musicExport.file.clear();
+        musicExport.written=0;musicExport.bytes=0;musicExport.elapsed=0;musicExport.dir.clear();
+    }
+    musicExport.cancel.store(false);
+    musicExport.permille.store(0);
+    J req=J::parse(arg,nullptr,false);
+    require(req.is_object(),"Pedido de exportacao invalido");
+    const S dirStr=req.value("dir",S());
+    require(!dirStr.empty(),"Pasta de destino nao informada");
+    require(dirStr.size()<2048,"Caminho de pasta invalido");
+    const fs::path dir=fs::absolute(lmusic::u8p(dirStr));
+    std::error_code ec;
+    fs::create_directories(dir,ec);
+    require(fs::is_directory(dir,ec),"Nao foi possivel criar a pasta de destino: "+utf(dir));
+    const S probeName=".london-write-test-"+std::to_string(static_cast<long long>(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const fs::path probe=dir/lmusic::u8p(probeName);
+    {
+        std::ofstream probeOut(probe,std::ios::binary|std::ios::trunc);
+        bool ok=bool(probeOut);
+        if(ok){probeOut.write("x",1);probeOut.flush();ok=bool(probeOut);}
+        probeOut.close();
+        fs::remove(probe,ec);
+        require(ok,"Sem permissao de escrita na pasta: "+utf(dir));
+    }
+    if(!musicLibrary.ready){
+        S failure;
+        if(!musicLibraryEnsure(false,&failure)&&!musicLibraryEnsure(true,&failure))
+            throw std::runtime_error(musicLibrary.error.empty()?S("Biblioteca de musicas indisponivel"):musicLibrary.error);
+    }
+    const size_t trackCount=musicLibrary.tracks.size();
+    require(trackCount>0,"Biblioteca de musicas vazia");
+    std::vector<int> selection;
+    if(!req.contains("tracks")){
+        for(int i=0;i<int(trackCount);++i)selection.push_back(i);
+    }else{
+        const auto& tr=req["tracks"];
+        if(tr.is_string()){
+            require(tr.get_ref<const S&>()=="all","Lista de faixas invalida");
+            for(int i=0;i<int(trackCount);++i)selection.push_back(i);
+        }else if(tr.is_number_integer()){
+            selection.push_back(tr.get<int>());
+        }else if(tr.is_array()){
+            for(const auto& v:tr){
+                require(v.is_number_integer(),"Faixa invalida no pedido");
+                selection.push_back(v.get<int>());
+            }
+        }else throw std::runtime_error("Lista de faixas invalida");
+    }
+    require(!selection.empty(),"Nenhuma faixa selecionada");
+    std::vector<int> uniq;
+    for(int idx:selection){
+        require(idx>=0&&size_t(idx)<trackCount,"Faixa invalida");
+        if(std::find(uniq.begin(),uniq.end(),idx)==uniq.end())uniq.push_back(idx);
+    }
+    const bool overwrite=req.value("overwrite",false);
+    const bool unique=req.value("unique",false);
+    const S label=exportLabel(req);
+    std::vector<MusicExportItem> items;
+    std::vector<S> conflicts;
+    std::set<S> taken;
+    for(int idx:uniq){
+        const auto& t=musicLibrary.tracks.at(size_t(idx));
+        MusicExportItem item;
+        item.info=t;
+        item.index=idx;
+        item.playlistTotal=int(trackCount);
+        item.title=exportTrackTitle(t,idx,label);
+        item.fileName=exportFileName(t,idx,label,taken);
+        taken.insert(item.fileName);
+        if(!overwrite&&!unique&&fs::exists(dir/lmusic::u8p(item.fileName),ec))conflicts.push_back(item.fileName);
+        items.push_back(std::move(item));
+    }
+    if(!conflicts.empty()){
+        std::lock_guard<std::mutex> g(musicExport.lock);
+        musicExport.dir=utf(dir);
+        musicExport.needsConfirm=true;
+        musicExport.conflicts=conflicts;
+        musicExport.total=int(items.size());
+        return;
+    }
+    S loadError;
+    for(auto& it:items){
+        if(!lmusic::loadTrackFiles(musicLibraryDir(),it.info,it.seq,it.vab,loadError))
+            throw std::runtime_error("Falha ao ler os dados de "+it.title+": "+loadError);
+    }
+    {
+        std::lock_guard<std::mutex> g(musicExport.lock);
+        musicExport.dir=utf(dir);
+        musicExport.total=int(items.size());
+        musicExport.started=std::chrono::steady_clock::now();
+        musicExport.active.store(true);
+    }
+    try{
+        musicExport.job=std::async(std::launch::async,[items=std::move(items),dir,overwrite,unique]() mutable {
+            musicExportRun(std::move(items),dir,overwrite,unique);
+        });
+    }catch(...){
+        std::lock_guard<std::mutex> g(musicExport.lock);
+        musicExport.error="Nao foi possivel iniciar a exportacao";
+        musicExport.finished=true;
+        musicExport.active.store(false);
+        throw;
+    }
+}
+static void musicExportShutdown(){
+    musicExport.cancel.store(true);
+    if(musicExport.job.valid()){
+        try{musicExport.job.get();}catch(...){}
+    }
+}
 static J musicStatus(){
     J j={{"ready",musicLibrary.ready},{"dir",musicLibrary.dir},{"error",musicLastError.empty()?musicLibrary.error:musicLastError},
         {"count",musicLibrary.musicEntries},{"sfx",musicLibrary.sfxEntries},
@@ -2864,6 +3189,7 @@ static J musicStatus(){
             {"seq_sha256",t.seqSha.substr(0,16)}});
     }
     j["tracks"]=list;
+    j["export"]=musicExportSnapshot();
     return j;
 }
 static J musicStateJson(){
@@ -3145,6 +3471,24 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
         if(op=="musicState"){
             auto reply=musicStateJson().dump();
             require(reply.size()<65536,"Music state too large");
+            memcpy(out,reply.c_str(),reply.size()+1);
+            return 0;
+        }
+        if(op=="musicExportStart"){
+            // Returns the standard status (with music.export) so the launcher
+            // can see active/needs_confirm in one round trip.
+            musicExportStart(arg);
+        }
+        if(op=="musicExportState"){
+            auto reply=musicExportSnapshot().dump();
+            require(reply.size()<65536,"Music export state too large");
+            memcpy(out,reply.c_str(),reply.size()+1);
+            return 0;
+        }
+        if(op=="musicExportCancel"){
+            musicExport.cancel.store(true);
+            auto reply=musicExportSnapshot().dump();
+            require(reply.size()<65536,"Music export state too large");
             memcpy(out,reply.c_str(),reply.size()+1);
             return 0;
         }
@@ -3713,6 +4057,261 @@ static void testMusic(){
         require(!ok && !err.empty(),"Bad disc path not rejected");
         require(fs::exists(japanDisc()),"Disc lost after failed extraction");
     }
+    // 7) Local WAV export ("baixar"): one track and all tracks with metadata,
+    //    bit-identical PCM against the live player, conflict/unique/overwrite
+    //    handling, unwritable folder, cancel and missing-cache recovery.
+    {
+        const fs::path exportRoot=dir/".export-test";
+        std::error_code ee;
+        fs::remove_all(exportRoot,ee);
+        struct WavInfo{
+            uint64_t fileSize=0,dataOffset=0; uint32_t rate=0,dataBytes=0; uint16_t channels=0,bits=0;
+            std::map<S,S> tags;
+        };
+        auto readWavInfo=[&](const fs::path& path){
+            WavInfo w;
+            w.fileSize=fs::file_size(path);
+            std::ifstream in(path,std::ios::binary);
+            require(bool(in),"Open WAV: "+utf(path));
+            auto rd=[&](void* p,size_t n){require(bool(in.read(static_cast<char*>(p),std::streamsize(n))),"Read WAV: "+utf(path));};
+            char hdr[12];rd(hdr,12);
+            require(!memcmp(hdr,"RIFF",4)&&!memcmp(hdr+8,"WAVE",4),"WAV signature: "+utf(path));
+            uint32_t riff=0;memcpy(&riff,hdr+4,4);
+            require(uint64_t(riff)+8==w.fileSize,"WAV RIFF size: "+utf(path));
+            while(in.tellg()<std::streamoff(w.fileSize)){
+                char ch[8];
+                if(!in.read(ch,8))break;
+                require(bool(in),"WAV chunk header: "+utf(path));
+                uint32_t sz=0;memcpy(&sz,ch+4,4);
+                if(!memcmp(ch,"fmt ",4)){
+                    char f[16];rd(f,16);
+                    require(sz==16,"WAV fmt size");
+                    uint16_t fmt=0;memcpy(&fmt,f,2);memcpy(&w.channels,f+2,2);
+                    memcpy(&w.rate,f+4,4);memcpy(&w.bits,f+14,2);
+                    require(fmt==1&&w.channels==2&&w.rate==44100&&w.bits==16,"WAV PCM format");
+                }else if(!memcmp(ch,"LIST",4)){
+                    require(sz>=4&&sz<(4u<<20),"WAV LIST size");
+                    S list(sz,'\0');rd(list.data(),sz);
+                    require(list.compare(0,4,"INFO")==0,"WAV LIST INFO");
+                    size_t p=4;
+                    while(p+8<=list.size()){
+                        S id=list.substr(p,4);
+                        uint32_t n=0;memcpy(&n,list.data()+p+4,4);p+=8;
+                        require(p+n<=list.size(),"WAV INFO tag");
+                        S value=list.substr(p,n);
+                        while(!value.empty()&&value.back()=='\0')value.pop_back();
+                        w.tags[id]=value;
+                        p+=n+(n&1);
+                    }
+                }else if(!memcmp(ch,"data",4)){
+                    w.dataOffset=uint64_t(in.tellg());
+                    w.dataBytes=sz;
+                    in.seekg(std::streamoff(sz+(sz&1)),std::ios::cur);
+                }else in.seekg(std::streamoff(sz+(sz&1)),std::ios::cur);
+            }
+            require(w.rate==44100&&w.dataBytes>0&&w.dataOffset>0,"WAV chunks: "+utf(path));
+            return w;
+        };
+        auto exportState=[&](){
+            require(dispatch("musicExportState","",0,nullptr,nullptr,out)>=0,"musicExportState dispatch");
+            return J::parse(S(out));
+        };
+        auto startExport=[&](const J& req){
+            const S arg=req.dump();
+            const int rc=dispatch("musicExportStart",arg.c_str(),0,nullptr,nullptr,out);
+            require(rc>=0,S("Music export start: ")+out);
+            return exportState();
+        };
+        auto waitExport=[&](const char* what){
+            const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(240);
+            J st;
+            for(;;){
+                st=exportState();
+                if(!st.value("active",false))return st;
+                require(std::chrono::steady_clock::now()<deadline,S("Music export timeout: ")+what);
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+        };
+        auto hasPartFile=[&](const fs::path& folder){
+            if(!fs::is_directory(folder))return false;
+            for(const auto& e:fs::directory_iterator(folder))if(e.path().extension().string()==".part")return true;
+            return false;
+        };
+        // 7a) One track (prologue cue, 8.59 s) with title/composer metadata and
+        //     PCM identical to what the player queues.
+        const fs::path oneDir=exportRoot/"one";
+        J st=startExport({{"dir",lmusic::utf(oneDir)},{"tracks",J::array({26})},{"label","Faixa"}});
+        require(st.value("active",false),"Export one did not start");
+        st=waitExport("one");
+        require(st.value("finished",false)&&!st.value("cancelled",false)&&st.value("error",S()).empty(),
+            "Export one failed: "+st.value("error",S()));
+        require(st.value("count",0)==1&&st.value("total",0)==1&&st.value("done",0)==1,"Export one counts");
+        require(st.value("file",S())=="27 - Faixa 27.wav","Export one file name: "+st.value("file",S()));
+        const fs::path oneFile=oneDir/"27 - Faixa 27.wav";
+        require(fs::is_regular_file(oneFile),"Export one missing");
+        require(uint64_t(st.value("bytes",0))==fs::file_size(oneFile),"Export one byte count");
+        const WavInfo wi=readWavInfo(oneFile);
+        require(wi.tags.at("INAM")=="Faixa 27","WAV title tag");
+        require(wi.tags.at("IART")=="Yukinori Kikuchi; Yuji Ogawa","WAV composer tag");
+        require(wi.tags.at("IPRD")=="London Seirei Tanteidan Recompiled","WAV album tag");
+        require(wi.tags.at("ITRK")=="27","WAV track tag");
+        require(wi.tags.at("ICMT").find("SOUND.PAC entrada 62")!=S::npos&&
+                wi.tags.at("ICMT").find("Faixa 27 de 27.")!=S::npos&&
+                wi.tags.at("ICMT").find("sem equivalente publico")!=S::npos,"WAV comment tag");
+        require(wi.tags.at("ICOP").find("detentores")!=S::npos,"WAV copyright tag");
+        require(wi.tags.at("ISFT")=="London Recompiled","WAV software tag");
+        const double wavSeconds=double(wi.dataBytes/4)/44100.0;
+        require(wavSeconds>tracks[26].duration-0.05&&wavSeconds<tracks[26].duration+4.2,"Exported duration");
+        require(wi.fileSize==wi.dataOffset+wi.dataBytes+((wi.dataBytes&1)?1:0),"WAV data not at end");
+        {
+            std::vector<short> live;
+            std::array<short,1470> buf{};
+            require(call("musicPlay","26")==0,out);
+            while(musicPlayer&&!musicPlayer->ended){
+                require(call("musicMix","735",0,buf.data())>0,"musicMix during export compare");
+                live.insert(live.end(),buf.begin(),buf.end());
+            }
+            require(musicPlayer&&musicPlayer->ended,"Player track end");
+            call("musicStop");
+            size_t frames=live.size()/2;
+            while(frames>0&&live[frames*2-2]==0&&live[frames*2-1]==0)--frames;
+            live.resize(frames*2);
+            auto fileBytes=lmusic::readBytes(oneFile,4<<20);
+            require(fileBytes.size()==wi.dataOffset+wi.dataBytes,"WAV read size");
+            require(wi.dataBytes==live.size()*2,"Exported PCM length differs from player");
+            require(!memcmp(fileBytes.data()+wi.dataOffset,live.data(),wi.dataBytes),"Exported PCM differs from live player");
+            const short* samples=reinterpret_cast<const short*>(fileBytes.data()+wi.dataOffset);
+            long long sumsq=0; int peak=0;
+            for(size_t k=0;k<live.size();++k){
+                const int v=std::abs(int(samples[k]));
+                peak=std::max(peak,v); sumsq+=1LL*v*v;
+            }
+            require(peak>1000&&peak<32767,"Exported audio range");
+            require(std::sqrt(double(sumsq)/double(live.size()))>40.0,"Exported audio silent");
+        }
+        // 7b) All 27 tracks: names, metadata, duration and totals.
+        const fs::path allDir=exportRoot/"all";
+        st=startExport({{"dir",lmusic::utf(allDir)},{"tracks","all"},{"label","Faixa"}});
+        require(st.value("active",false),"Export all did not start");
+        st=waitExport("all");
+        require(st.value("finished",false)&&!st.value("cancelled",false)&&st.value("error",S()).empty(),
+            "Export all failed: "+st.value("error",S()));
+        require(st.value("count",0)==27&&st.value("done",0)==27,"Export all count");
+        const double allElapsed=st.value("elapsed",0.0);
+        double totalSeconds=0; uint64_t totalBytes=0;
+        for(size_t i=0;i<27;++i){
+            char name[64];snprintf(name,sizeof name,"%02zu - Faixa %02zu.wav",i+1,i+1);
+            const fs::path p=allDir/name;
+            require(fs::is_regular_file(p),"Export all missing "+S(name));
+            const WavInfo w=readWavInfo(p);
+            char expectTitle[32];snprintf(expectTitle,sizeof expectTitle,"Faixa %02zu",i+1);
+            require(w.tags.at("INAM")==expectTitle,"Export all title "+S(name));
+            require(w.tags.at("ITRK")==std::to_string(i+1),"Export all track "+S(name));
+            require(w.tags.at("ICMT").find("SOUND.PAC entrada "+std::to_string(tracks[i].entry))!=S::npos,"Export all entry "+S(name));
+            const double sec=double(w.dataBytes/4)/44100.0;
+            require(sec>tracks[i].duration-4.0&&sec<tracks[i].duration+4.2,"Export all duration "+S(name));
+            totalSeconds+=sec; totalBytes+=w.fileSize;
+        }
+        require(uint64_t(st.value("bytes",0))==totalBytes,"Export all total bytes");
+        require(totalSeconds>2020.0&&totalSeconds<2048.0+27*4.3,"Export all total duration");
+        // 7c) Existing file: refused with a conflict list, then unique name,
+        //     then overwrite after the file was damaged.
+        const auto shaBefore=lmusic::sha256Hex(lmusic::readBytes(oneFile,4<<20));
+        st=startExport({{"dir",lmusic::utf(oneDir)},{"tracks",J::array({26})},{"label","Faixa"}});
+        require(!st.value("active",false)&&st.value("needs_confirm",false),"Existing file not flagged");
+        require(st.contains("conflicts")&&st["conflicts"].is_array()&&st["conflicts"].size()==1&&
+            st["conflicts"][0]=="27 - Faixa 27.wav","Conflict list");
+        require(lmusic::sha256Hex(lmusic::readBytes(oneFile,4<<20))==shaBefore,"Conflict touched the file");
+        st=startExport({{"dir",lmusic::utf(oneDir)},{"tracks",J::array({26})},{"label","Faixa"},{"unique",true}});
+        st=waitExport("unique");
+        require(st.value("error",S()).empty()&&st.value("count",0)==1,"Unique export failed: "+st.value("error",S()));
+        require(st.value("file",S())=="27 - Faixa 27 (2).wav","Unique file name: "+st.value("file",S()));
+        require(readWavInfo(oneDir/"27 - Faixa 27 (2).wav").tags.at("INAM")=="Faixa 27","Unique metadata title");
+        {const char junk[]="lixo";lmusic::writeBytes(oneFile,junk,4);}
+        st=startExport({{"dir",lmusic::utf(oneDir)},{"tracks",J::array({26})},{"label","Faixa"},{"overwrite",true}});
+        st=waitExport("overwrite");
+        require(st.value("error",S()).empty()&&st.value("count",0)==1,"Overwrite export failed: "+st.value("error",S()));
+        require(fs::is_regular_file(oneFile)&&fs::is_regular_file(oneDir/"27 - Faixa 27 (2).wav"),"Overwrite removed files");
+        require(lmusic::sha256Hex(lmusic::readBytes(oneFile,4<<20))==shaBefore,"Overwrite did not replace the damaged file");
+        // 7d) Unwritable destinations are rejected before any file is written.
+        const fs::path notDir=exportRoot/"blocked-file";
+        fs::create_directories(exportRoot,ee);
+        {std::ofstream f(notDir,std::ios::binary|std::ios::trunc);f<<"x";}
+        {
+            const S arg=J{{"dir",lmusic::utf(notDir)},{"tracks",J::array({26})}}.dump();
+            require(dispatch("musicExportStart",arg.c_str(),0,nullptr,nullptr,out)<0,"File path accepted as export folder");
+        }
+#ifdef __linux__
+        if(geteuid()!=0){
+            const fs::path roDir=exportRoot/"readonly";
+            fs::create_directories(roDir);
+            fs::permissions(roDir,fs::perms::owner_write|fs::perms::group_write|fs::perms::others_write,fs::perm_options::remove,ee);
+            const S arg=J{{"dir",lmusic::utf(roDir)},{"tracks",J::array({26})}}.dump();
+            const int rc=dispatch("musicExportStart",arg.c_str(),0,nullptr,nullptr,out);
+            fs::permissions(roDir,fs::perms::owner_write|fs::perms::group_write|fs::perms::others_write,fs::perm_options::add,ee);
+            require(rc<0,"Read-only folder accepted as export destination");
+        }
+#endif
+        // 7e) Cancel stops an all-tracks export without leaving partial files.
+        const fs::path cancelDir=exportRoot/"cancel";
+        st=startExport({{"dir",lmusic::utf(cancelDir)},{"tracks","all"},{"label","Faixa"}});
+        require(st.value("active",false),"Cancel export did not start");
+        require(dispatch("musicExportCancel","",0,nullptr,nullptr,out)>=0,"musicExportCancel dispatch");
+        st=waitExport("cancel");
+        require(!st.value("active",false),"Cancel remained active");
+        if(!st.value("cancelled",false))require(st.value("count",0)==27,"Cancel neither cancelled nor complete");
+        require(!hasPartFile(cancelDir),"Leftover .part file after cancel");
+        require(st.value("error",S()).empty(),"Cancel reported error: "+st.value("error",S()));
+        // 7f) Missing library cache: export re-extracts from the disc first.
+        S backup=dir.string();backup+=".bak";
+        fs::remove_all(backup,ee);
+        fs::rename(dir,backup,ee);
+        require(!ee,"Library backup rename");
+        musicLibrary=lmusic::Library{};
+        const fs::path recoverDir=root/"export-recover-test";
+        fs::remove_all(recoverDir,ee);
+        st=startExport({{"dir",lmusic::utf(recoverDir)},{"tracks",J::array({26})},{"label","Faixa"}});
+        st=waitExport("recover");
+        require(st.value("error",S()).empty()&&st.value("count",0)==1,
+            "Export after missing cache failed: "+st.value("error",S()));
+        require(musicLibrary.ready&&fs::is_regular_file(recoverDir/"27 - Faixa 27.wav"),"Recovered library or file missing");
+        fs::remove_all(backup,ee);
+        fs::remove_all(recoverDir,ee);
+        fs::remove_all(exportRoot,ee);
+        // 7g) Missing disc and missing cache: export is refused cleanly and
+        //     nothing is written. Only the disposable smoke disc copy moves.
+        {
+            const fs::path disc=japanDisc();
+            const fs::path noDiscDir=root/"export-nodisc-test";
+            fs::remove_all(noDiscDir,ee);
+            const S discBak=disc.string()+".bak";
+            S libBak=dir.string()+".bak";
+            fs::remove_all(discBak,ee);
+            fs::remove_all(libBak,ee);
+            std::error_code e1,e2,e3,e4;
+            fs::rename(disc,discBak,e1);
+            fs::rename(dir,libBak,e2);
+            const bool moved=!e1&&!e2;
+            int rc=-1; S message;
+            if(moved){
+                musicLibrary=lmusic::Library{};
+                const S arg=J{{"dir",lmusic::utf(noDiscDir)},{"tracks",J::array({26})}}.dump();
+                rc=dispatch("musicExportStart",arg.c_str(),0,nullptr,nullptr,out);
+                message=out;
+            }
+            if(!e2)fs::rename(libBak,dir,e3);
+            if(!e1)fs::rename(discBak,disc,e4);
+            require(moved&&!e3&&!e4,"Missing-disc test restore");
+            require(rc<0&&message.find("Copia original indisponivel")!=S::npos,
+                "Export without disc/cache accepted or wrong error: "+message);
+            require(!fs::exists(noDiscDir/"27 - Faixa 27.wav"),"Export wrote a file without disc or cache");
+            fs::remove_all(noDiscDir,ee);
+            require(musicLibraryEnsure(false,nullptr)&&musicLibrary.ready,"Library reload after missing-disc test");
+        }
+        char timing[32];snprintf(timing,sizeof timing,"%.1f",allElapsed);
+        std::cout<<"PASS music export: WAV one/all 27 ("<<int(totalSeconds)<<" s, "<<(totalBytes>>20)
+            <<" MiB; all 27 in "<<timing<<" s), RIFF INFO tags, PCM equals live player, conflicts, overwrite, cancel, permissions, missing disc, cache recovery\n";
+    }
     std::cout<<"PASS music library: 27 tracks (26 PSF + prologue cue), credits, duration "
         <<totalFrames/44100<<" s rendered, peak "<<minPeak<<".."<<maxPeak<<", min RMS "<<int(minRms)
         <<", registers match game, seek, cache recovery\n";
@@ -3952,10 +4551,13 @@ int main(int argc,char** argv){
         if(option=="--verify"){
 
 
-            testMenuStrings();testPortuguese();testPageArchive();testMusic();testRun(false);testRun(true);return 0;
+            testMenuStrings();testPortuguese();testPageArchive();testMusic();testRun(false);testRun(true);
+            musicExportShutdown();
+            return 0;
         }
         int result=launch(dispatch,direct?2:int(smoke));
         if(importing.valid())importing.get();
+        musicExportShutdown();
         return result;
     }catch(const std::exception& e){
         std::cerr<<"[ERROR:"<<typeid(e).name()<<"] "<<e.what()<<"\n";std::cerr.flush();

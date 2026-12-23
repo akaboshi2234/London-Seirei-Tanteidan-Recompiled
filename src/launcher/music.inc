@@ -6,6 +6,19 @@
     Uint64 musicTick=0;
     Str musicError;
     std::vector<ImVec2> trackPoints;
+    // Local download/export ("Baixar"): host.cpp renders WAV files into a
+    // folder picked by the player; this page only polls progress and shows it.
+    json musicExportState=json::object();
+    Uint64 musicExportPolled=0;
+    bool musicConfirmOpen=false,musicConfirmJustOpened=false;
+    json musicConflicts=json::array();
+    Str musicConfirmDir;
+    int musicConfirmTrack=-1;
+    Str musicTestFolder; // smoke: bypasses the native folder picker
+    Str musicLastDir;
+    std::vector<ImVec2> musicDownloadPoints;
+    ImVec2 musicDownloadAllPoint{},musicCancelPoint{},musicReplacePoint{},musicRenamePoint{};
+    bool musicDownloadAllDrawn=false;
 
     static Str musicFmtTime(double sec){
         int s=int(std::floor(std::max(0.0,sec)+0.5));
@@ -127,7 +140,108 @@
             }
         }
     }
+    // ------------------------------------------------------------ music export
+    bool musicExportActive()const{
+        return musicExportState.is_object()&&musicExportState.value("active",false);
+    }
+    void musicPollExport(bool force=false){
+        const Uint64 now=SDL_GetTicks();
+        if(!force&&musicExportPolled&&now-musicExportPolled<100)return;
+        musicExportPolled=now;
+        if(host("musicExportState","",0,rgb.data(),pcm.data(),output)>=0){
+            auto j=json::parse(output,nullptr,false);
+            if(j.is_object())musicExportState=std::move(j);
+        }
+    }
+    Str musicDefaultDir(){
+        Str base;
+        if(const char* music=SDL_GetUserFolder(SDL_FOLDER_MUSIC);music&&*music)base=music;
+        else if(const char* docs=SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);docs&&*docs)base=docs;
+        else if(const char* home=SDL_getenv("HOME");home&&*home)base=home;
+        else if(const char* profile=SDL_getenv("USERPROFILE");profile&&*profile)base=profile;
+        else base=".";
+        auto u=(fs::u8path(base)/"London Seirei Tanteidan").u8string();
+        return Str((const char*)u.data(),u.size());
+    }
+    static Str musicPathText(const fs::path& p){
+        auto u=p.u8string();
+        return Str((const char*)u.data(),u.size());
+    }
+    void musicChooseFolder(int track){
+        musicFolderPickTrack=track;
+        if(smokeRun&&!musicTestFolder.empty()){
+            std::lock_guard guard(lockPath);
+            musicFolderPicked=musicTestFolder;
+            return;
+        }
+#ifdef __ANDROID__
+        // No native folder picker on Android: save into the app's Music folder.
+        {
+            std::lock_guard guard(lockPath);
+            musicFolderPicked=musicDefaultDir();
+        }
+        return;
+#endif
+        const Str suggested=musicLastDir.empty()?musicDefaultDir():musicLastDir;
+        std::error_code ec;
+        fs::path start=fs::u8path(suggested);
+        if(!fs::is_directory(start,ec)){
+            const fs::path parent=start.parent_path();
+            start=fs::is_directory(parent,ec)?parent:fs::path();
+        }
+        static Str dialogStart;
+        dialogStart=start.empty()?Str():musicPathText(start);
+        SDL_ShowOpenFolderDialog(musicFolderSelected,nullptr,win,dialogStart.empty()?nullptr:dialogStart.c_str(),false);
+    }
+    bool musicRequestExport(const Str& folder,int track,bool overwrite,bool unique){
+        json req;
+        req["dir"]=folder;
+        if(track<0)req["tracks"]="all";
+        else req["tracks"]=json::array({track});
+        req["overwrite"]=overwrite;
+        req["unique"]=unique;
+        req["label"]=Str(tr("musicTrack"));
+        if(!command("musicExportStart",req.dump())){
+            musicPollExport(true);
+            return false;
+        }
+        musicLastDir=folder;
+        musicPollExport(true);
+        if(musicExportState.is_object()&&musicExportState.value("needs_confirm",false)){
+            musicConflicts=musicExportState.value("conflicts",json::array());
+            musicConfirmDir=folder;
+            musicConfirmTrack=track;
+            musicConfirmOpen=true;
+            musicConfirmJustOpened=true;
+        }
+        return true;
+    }
+    void musicConsumeFolder(){
+        Str folder;int track=-1;
+        {
+            std::lock_guard guard(lockPath);
+            if(!musicFolderPicked.empty()){
+                folder=std::move(musicFolderPicked);musicFolderPicked.clear();
+                track=musicFolderPickTrack;musicFolderPickTrack=-1;
+            }
+        }
+        if(!folder.empty())musicRequestExport(folder,track,false,false);
+    }
+    void musicOpenFolder(const Str& dir){
+        Str path=dir;
+        for(char& c:path)if(c=='\\')c='/';
+        Str url="file://";
+        if(path.empty()||path[0]!='/')url+="/";
+        for(unsigned char c:path){
+            if(c<=0x20||c=='#'||c=='%'||c=='?'||c>=0x7f){
+                char b[4];snprintf(b,sizeof b,"%%%02X",c);url+=b;
+            }else url.push_back(char(c));
+        }
+        if(!SDL_OpenURL(url.c_str()))notice=tr("musicDownloadOpenFailed");
+    }
     void musicPage(){
+        musicConsumeFolder();
+        musicPollExport();
         auto& m=state["music"];
         const bool ready=m.value("ready",false);
         const ImVec4 gold{1,.77f,.44f,1};
@@ -237,7 +351,24 @@
             if(Checkbox("##musicshuffle",&musicShuffle))musicStore();
         }
         PopStyleVar(2);
-        TextColored(gold,"%s",tr("musicPlaylist"));
+        const bool exportActive=musicExportActive();
+        musicDownloadAllDrawn=false;
+        {
+            TextColored(gold,"%s",tr("musicPlaylist"));
+            const Str dlLabel=Str(tr("musicDownloadAll"));
+            const float dlW=std::max(112.f,CalcTextSize(dlLabel.c_str()).x+26.f);
+            SameLine();
+            SetCursorPosX(GetCursorPosX()+std::max(0.f,GetContentRegionAvail().x-dlW));
+            PushFont(nullptr,15.f);
+            PushStyleColor(ImGuiCol_Text,ImVec4(1,.85f,.6f,1));
+            BeginDisabled(exportActive);
+            if(Button((dlLabel+"##musicDownloadAll").c_str(),{dlW,22}))musicChooseFolder(-1);
+            EndDisabled();
+            PopStyleColor();
+            PopFont();
+            musicDownloadAllPoint={GetItemRectMin().x+dlW*0.5f,GetItemRectMin().y+11.f};
+            musicDownloadAllDrawn=true;
+        }
         {
             ImFont* f0=GetFont();
             const float fs0=GetFontSize();
@@ -250,6 +381,7 @@
                 const char* txt=tr(key);
                 footH+=(f0?f0->CalcTextSizeA(16.f,FLT_MAX,wrapW0,txt).y:18.f)+4.f;
             }
+            footH+=22.f; // download status line under the playlist
             const float avail=GetContentRegionAvail().y-footH-66.f;
             int visibleRows=int(std::floor((avail-14.f)/baseRowH));
             visibleRows=std::clamp(visibleRows,3,8);
@@ -261,7 +393,11 @@
             BeginChild("##musictracks",{0,listH},ImGuiChildFlags_Borders|ImGuiChildFlags_AlwaysUseWindowPadding);
             trackPoints.clear();
             trackPoints.reserve(size_t(n));
+            musicDownloadPoints.clear();
+            musicDownloadPoints.reserve(size_t(n));
             const float wrapW=GetContentRegionAvail().x;
+            const float dlW=58.f,dlGap=6.f;
+            const float rowW=std::max(120.f,wrapW-dlW-dlGap);
             for(int i=0;i<n;++i){
                 const auto& t=tracks[size_t(i)];
                 PushID(i);
@@ -270,15 +406,15 @@
                 ImFont* f=GetFont();
                 const float fontSz=GetFontSize();
                 const float numW=30.f, pad=10.f, durW=CalcTextSize("00:00").x;
-                const float textW=std::max(60.f,wrapW-numW-pad*2-durW-8.f);
+                const float textW=std::max(60.f,rowW-numW-pad*2-durW-8.f);
                 const ImVec2 titleSz=f?f->CalcTextSizeA(fontSz,FLT_MAX,textW,title.c_str()):CalcTextSize(title.c_str());
                 const float compH=f?f->CalcTextSizeA(fontSz-4.f,FLT_MAX,textW,comp.c_str()).y:fontSz;
                 const float rowH=4.f+titleSz.y+1.0f+std::max(fontSz-4.f,compH)+4.f;
                 const bool sel=(i==musicSelected);
-                if(Selectable("##row",sel,0,{wrapW,rowH})){musicSelected=i;musicPlayIndex(i);}
+                if(Selectable("##row",sel,0,{rowW,rowH})){musicSelected=i;musicPlayIndex(i);}
                 const ImVec2 a=GetItemRectMin(),b=GetItemRectMax();
                 auto dl=GetWindowDrawList();
-                trackPoints.push_back({a.x+wrapW*0.5f,a.y+rowH*0.5f});
+                trackPoints.push_back({a.x+rowW*0.5f,a.y+rowH*0.5f});
                 const bool activeRow=(i==musicCurrent&&(musicPlaying||musicPaused));
                 if(activeRow)dl->AddRectFilled({a.x,a.y+2},{a.x+3,b.y-2},IM_COL32(233,189,112,255));
                 dl->PushClipRect({a.x,a.y},{b.x,b.y},true);
@@ -304,11 +440,86 @@
                     }
                 }
                 dl->PopClipRect();
+                // Per-track "Baixar": opens the folder picker for this track.
+                const float btnH=std::min(rowH-8.f,36.f);
+                SameLine(0,dlGap);
+                SetCursorPosY(GetCursorPosY()+std::max(0.f,(rowH-btnH)*0.5f));
+                PushFont(nullptr,15.f);
+                PushStyleColor(ImGuiCol_Text,ImVec4(1,.85f,.6f,1));
+                BeginDisabled(exportActive);
+                if(Button((Str(tr("musicDownload"))+"##dl").c_str(),{dlW,btnH}))musicChooseFolder(i);
+                EndDisabled();
+                PopStyleColor();
+                PopFont();
+                const ImVec2 bp=GetItemRectMin();
+                musicDownloadPoints.push_back({bp.x+dlW*0.5f,bp.y+btnH*0.5f});
                 PopID();
             }
             EndChild();
             PopStyleVar(2);
             PopStyleColor(2);
+        }
+        // ---- Download/export status: hint, live progress or last result
+        {
+            const bool active=musicExportActive();
+            const Str exError=musicExportState.value("error",Str{});
+            const bool finished=musicExportState.value("finished",false);
+            const bool cancelled=musicExportState.value("cancelled",false);
+            const int count=musicExportState.value("count",0);
+            const int total=musicExportState.value("total",0);
+            const Str exDir=musicExportState.value("dir",Str{});
+            PushStyleVar(ImGuiStyleVar_ItemSpacing,{8,2});
+            PushFont(nullptr,15.f);
+            if(active){
+                const float pct=float(std::clamp(musicExportState.value("percent",0.0),0.0,100.0));
+                {
+                    const ImVec2 bp=GetCursorScreenPos();
+                    const float bw=150.f,bh=12.f;
+                    auto* dl=GetWindowDrawList();
+                    dl->AddRectFilled(bp,{bp.x+bw,bp.y+bh},IM_COL32(15,36,29,255),3.f);
+                    if(pct>0.f)dl->AddRectFilled(bp,{bp.x+bw*(pct/100.f),bp.y+bh},IM_COL32(233,189,112,255),3.f);
+                    dl->AddRect(bp,{bp.x+bw,bp.y+bh},IM_COL32(184,148,100,150),3.f,0,1.f);
+                    Dummy({bw,bh});
+                }
+                SameLine(0,6);
+                const int done=musicExportState.value("done",0);
+                const Str label=Str(tr("musicDownloading"))+" "+std::to_string(done)+" / "+std::to_string(total)
+                    +"  ("+std::to_string(int(pct+0.5f))+"%)";
+                TextDisabled("%s",label.c_str());
+                if(IsItemHovered()&&!musicExportState.value("file",Str{}).empty())
+                    SetTooltip("%s",musicExportState.value("file",Str{}).c_str());
+                const float bw=std::max(68.f,CalcTextSize(tr("musicDownloadCancel")).x+20.f);
+                SameLine();
+                SetCursorPosX(GetCursorPosX()+std::max(0.f,GetContentRegionAvail().x-bw));
+                if(Button((Str(tr("musicDownloadCancel"))+"##musicCancelExport").c_str(),{bw,20})){
+                    host("musicExportCancel","",0,rgb.data(),pcm.data(),output);
+                    musicPollExport(true);
+                }
+                musicCancelPoint={GetItemRectMin().x+bw*0.5f,GetItemRectMin().y+10.f};
+            }else if(finished&&!exError.empty()){
+                PushStyleColor(ImGuiCol_Text,ImVec4(1,.62f,.5f,1));
+                TextWrapped("%s",exError.c_str());
+                PopStyleColor();
+            }else if(finished&&cancelled){
+                Str msg=tr("musicDownloadCancelled");
+                if(count>0)msg+="  ("+trf("musicDownloadSaved",count)+")";
+                TextColored(gold,"%s",msg.c_str());
+            }else if(finished&&count>0&&!exDir.empty()){
+                const fs::path p=fs::u8path(exDir);
+                const Str baseName=musicPathText(p.filename());
+                const Str msg=trf("musicDownloadSaved",count)+" — "+(baseName.empty()?exDir:baseName);
+                TextColored(gold,"%s",msg.c_str());
+                if(IsItemHovered())SetTooltip("%s",exDir.c_str());
+                const Str openLabel=Str(tr("musicDownloadOpen"));
+                const float bw=std::max(78.f,CalcTextSize(openLabel.c_str()).x+20.f);
+                SameLine();
+                SetCursorPosX(GetCursorPosX()+std::max(0.f,GetContentRegionAvail().x-bw));
+                if(Button((openLabel+"##musicOpenFolder").c_str(),{bw,20}))musicOpenFolder(exDir);
+            }else{
+                TextDisabled("%s",tr("musicDownloadNote"));
+            }
+            PopFont();
+            PopStyleVar();
         }
         // ---- Selected track facts + pending notices
         {
@@ -331,6 +542,56 @@
             PopFont();
             PopStyleVar();
         }
+        // ---- Overwrite confirmation when files already exist in the folder
+        const Str confirmTitle=Str(tr("musicDownloadExistsTitle"))+"##musicOverwrite";
+        if(musicConfirmJustOpened){
+            OpenPopup(confirmTitle.c_str());
+            musicConfirmJustOpened=false;
+        }
+        SetNextWindowSizeConstraints({420,0},{680,FLT_MAX});
+        PushStyleColor(ImGuiCol_TitleBg,ImVec4(.055f,.135f,.108f,1));
+        PushStyleColor(ImGuiCol_TitleBgActive,ImVec4(.075f,.17f,.135f,1));
+        PushStyleColor(ImGuiCol_Border,ImVec4(.72f,.58f,.34f,.72f));
+        if(BeginPopupModal(confirmTitle.c_str(),&musicConfirmOpen,ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoSavedSettings)){
+            TextWrapped("%s",tr("musicDownloadExistsBody"));
+            int listed=0;
+            if(musicConflicts.is_array())for(const auto& c:musicConflicts){
+                if(listed++>=4){TextDisabled("...");break;}
+                if(c.is_string())TextUnformatted(c.get_ref<const Str&>().c_str());
+            }
+            Spacing();
+            TextWrapped("%s",tr("musicDownloadRights"));
+            Separator();
+            auto dialogButton=[&](const char* label,const char* id,bool primary,ImVec2& point){
+                const float bw=std::max(110.f,CalcTextSize(label).x+30.f);
+                if(primary){
+                    PushStyleColor(ImGuiCol_Button,ImVec4(.88f,.70f,.39f,1));
+                    PushStyleColor(ImGuiCol_ButtonHovered,ImVec4(1,.84f,.54f,1));
+                    PushStyleColor(ImGuiCol_ButtonActive,ImVec4(.78f,.57f,.29f,1));
+                    PushStyleColor(ImGuiCol_Text,ImVec4(.075f,.15f,.12f,1));
+                }
+                const bool pressed=Button((Str(label)+"##"+id).c_str(),{bw,36});
+                if(primary)PopStyleColor(4);
+                point={GetItemRectMin().x+bw*.5f,GetItemRectMin().y+18};
+                return pressed;
+            };
+            const bool replacePressed=dialogButton(tr("musicDownloadReplace"),"musicReplace",false,musicReplacePoint);
+            SameLine();
+            const bool renamePressed=dialogButton(tr("musicDownloadRename"),"musicRename",true,musicRenamePoint);
+            SameLine();
+            const bool cancelPressed=dialogButton(tr("musicDownloadCancel"),"musicCancelReplace",false,musicCancelPoint);
+            if(replacePressed){
+                musicConfirmOpen=false;CloseCurrentPopup();
+                musicRequestExport(musicConfirmDir,musicConfirmTrack,true,false);
+            }else if(renamePressed){
+                musicConfirmOpen=false;CloseCurrentPopup();
+                musicRequestExport(musicConfirmDir,musicConfirmTrack,false,true);
+            }else if(cancelPressed){
+                musicConfirmOpen=false;CloseCurrentPopup();
+            }
+            EndPopup();
+        }
+        PopStyleColor(3);
     }
     // Smoke coverage for the music page: playlist, click-to-play, real audio
     // nodes advancing, pause/resume, prev/next, shuffle, repeat-one, end-of-list
@@ -419,6 +680,117 @@
             snap("generated/ui-music-long.bmp");
             state["music"]["tracks"][0]["title"]=saved;
             musicSelected=0;
+        }
+        // Local download/export through the real buttons: per-track "Baixar",
+        // "Baixar todas", live progress, cancel, overwrite confirmation and an
+        // SDL-decoded WAV. The native folder dialog is bypassed with a test
+        // folder (the same path its callback delivers).
+        {
+            const Str testFolder="generated/export-smoke";
+            std::error_code ec;
+            fs::remove_all(fs::u8path(testFolder),ec);
+            musicStop(true);
+            musicTestFolder=testFolder;
+            musicLastDir.clear();
+            musicExportState=json::object();
+            musicConfirmOpen=false;musicConfirmJustOpened=false;
+            musicSelected=0;
+            page="music";menu();menu();
+            if(musicDownloadPoints.size()!=27)throw std::runtime_error("Music download row buttons");
+            if(!musicDownloadAllDrawn)throw std::runtime_error("Music download all button");
+            auto clickUi=[&](ImVec2 pt){
+                auto& io=GetIO();
+                io.AddMousePosEvent(pt.x,pt.y);io.AddMouseButtonEvent(0,true);menu();
+                io.AddMousePosEvent(pt.x,pt.y);io.AddMouseButtonEvent(0,false);menu();
+                menu();
+            };
+            auto waitExport=[&](int limitMs){
+                for(int waited=0;waited<limitMs&&musicExportActive();waited+=10){SDL_Delay(10);menu();}
+                musicPollExport(true);
+                if(musicExportActive())throw std::runtime_error("Music download did not finish in smoke");
+            };
+            // 1) Play a track and click "Baixar" on track 2 (0:58) while it
+            //    keeps playing: export runs off-thread and playback advances.
+            if(!musicPlayIndex(2))throw std::runtime_error(musicError);
+            for(int i=0;i<4;i++){SDL_Delay(20);menu();}
+            const double playBefore=musicPos;
+            clickUi(musicDownloadPoints[1]);
+            waitExport(30000);
+            for(int i=0;i<6;i++){SDL_Delay(20);menu();}
+            if(!musicPlaying||musicPaused||musicPos<=playBefore||!musicError.empty())
+                throw std::runtime_error("Music playback did not continue during export");
+            if(sound&&SDL_GetAudioStreamQueued(sound)<=0)
+                throw std::runtime_error("Music audio queue empty during export");
+            musicStop(true);
+            if(musicExportState.value("error",Str{}).size()||musicExportState.value("count",0)!=1||
+               !musicExportState.value("finished",false))
+                throw std::runtime_error("Music download one failed: "+musicExportState.value("error",Str{}));
+            const Str oneFile=testFolder+"/02 - Faixa 02.wav";
+            if(!fs::is_regular_file(fs::u8path(oneFile)))
+                throw std::runtime_error("Music download one file missing");
+            {
+                SDL_AudioSpec spec{};Uint8* buf=nullptr;Uint32 len=0;
+                if(!SDL_LoadWAV(oneFile.c_str(),&spec,&buf,&len)||!buf){
+                    const Str err=SDL_GetError();
+                    if(buf)SDL_free(buf);
+                    throw std::runtime_error("Music download WAV load: "+err);
+                }
+                const bool ok=spec.freq==44100&&spec.channels==2&&spec.format==SDL_AUDIO_S16&&len>500000;
+                SDL_free(buf);
+                if(!ok)throw std::runtime_error("Music download WAV format");
+            }
+            menu();
+            snap("generated/ui-music-download.bmp");
+            if(childScrollMax>4.f)throw std::runtime_error("Music download status overflowed the page by "+std::to_string(int(childScrollMax))+" px");
+            // 2) "Baixar todas" into a fresh folder: live progress, screenshot, then cancel.
+            musicTestFolder=testFolder+"/all";
+            clickUi(musicDownloadAllPoint);
+            bool allStarted=false;
+            for(int i=0;i<800&&!allStarted;++i){
+                SDL_Delay(5);menu();
+                if(musicExportActive()&&musicExportState.value("total",0)==27)allStarted=true;
+            }
+            if(!allStarted)throw std::runtime_error("Music download all did not start");
+            for(int i=0;i<3000&&musicExportState.value("done",0)<1;++i){SDL_Delay(5);menu();}
+            SDL_Delay(20);menu();
+            if(!musicExportActive())throw std::runtime_error("Music download all finished before progress check");
+            snap("generated/ui-music-download-progress.bmp");
+            clickUi(musicCancelPoint);
+            for(int i=0;i<1500&&musicExportActive();++i){SDL_Delay(5);menu();}
+            musicPollExport(true);
+            if(musicExportActive())throw std::runtime_error("Music download cancel ignored");
+            if(musicExportState.value("count",0)!=27&&!musicExportState.value("cancelled",false))
+                throw std::runtime_error("Music download all neither cancelled nor complete");
+            musicTestFolder=testFolder;
+            // 3) Per-row "Baixar" again: conflict opens the confirmation modal.
+            clickUi(musicDownloadPoints[1]);
+            menu();menu();
+            if(!musicConfirmOpen)throw std::runtime_error("Music overwrite dialog did not open");
+            snap("generated/ui-music-download-conflict.bmp");
+            clickUi(musicReplacePoint);
+            menu();menu();
+            if(musicConfirmOpen)throw std::runtime_error("Music overwrite dialog did not close");
+            waitExport(30000);
+            if(musicExportState.value("error",Str{}).size()||musicExportState.value("count",0)!=1)
+                throw std::runtime_error("Music overwrite failed: "+musicExportState.value("error",Str{}));
+            // 4) Conflict again, choose "Salvar com outro nome" -> unique file.
+            clickUi(musicDownloadPoints[1]);
+            menu();menu();
+            if(!musicConfirmOpen)throw std::runtime_error("Music rename dialog did not open");
+            clickUi(musicRenamePoint);
+            menu();menu();
+            waitExport(30000);
+            if(musicExportState.value("error",Str{}).size()||musicExportState.value("count",0)!=1||
+               !fs::is_regular_file(fs::u8path(testFolder+"/02 - Faixa 02 (2).wav")))
+                throw std::runtime_error("Music rename export failed");
+            // 5) Nothing left running; page returns to the normal layout.
+            musicTestFolder.clear();
+            fs::remove_all(fs::u8path(testFolder),ec);
+            musicExportState=json::object();
+            musicSelected=0;
+            menu();menu();
+            if(childScrollMax>4.f)throw std::runtime_error("Music page overflow after download");
+            std::cout<<"PASS music download UI: row Baixar, Baixar todas, progress, cancel, overwrite modal, rename\n";
         }
         // Starting the game stops the music so the two never overlap.
         if(!start(false,0))throw std::runtime_error("Music smoke start: "+error);

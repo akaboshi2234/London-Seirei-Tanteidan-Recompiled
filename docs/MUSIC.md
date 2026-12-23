@@ -2,9 +2,11 @@
 
 The launcher has an optional **Music** page (menu entry `Música` / `Music`, or
 "Music" when the UI language is English). It plays the game's own sequenced
-music extracted from the player's disc copy. Nothing musical ships with the
-package or lives in Git: everything is derived at runtime from the disc the
-player already provided.
+music extracted from the player's disc copy, and can save ("Baixar" /
+"Download") any track or all of them as standard WAV files into a folder on
+the player's own computer. Nothing musical ships with the package or lives in
+Git: everything is derived at runtime from the disc the player already
+provided.
 
 ## Where the music is on the disc
 
@@ -201,16 +203,101 @@ game audio never overlap. The music page never touches the game's own PCM
 path. Playback covers one full pass per track (intro through the end of the
 loop body); Repeat continues into the next track or restarts.
 
-Localization: `locales/pt-BR.json` and `locales/en-US.json` carry the 32 new
+Localization: `locales/pt-BR.json` and `locales/en-US.json` carry the 47 new
 keys (`music*`, `setupStepMusic`, `setupDetailMusic`); other locales fall back
 to English through `tr()`.
+
+## Download / export (`Baixar`)
+
+The music page can save tracks to the player's own computer:
+
+- **`Baixar`** on each playlist row exports that track; **`Baixar todas`** on
+  the playlist header exports all 27. A native folder picker asks where to
+  save (default suggestion: `<Music>/London Seirei Tanteidan`, created on
+  first use; the last folder is remembered for the session). On Android, where
+  SDL has no folder picker, the default folder is used directly.
+- While exporting, the row shows a progress bar, `Baixando N / 27 (P%)` and a
+  `Cancelar` button; the download buttons are disabled. Completion shows
+  `N faixa(s) salva(s) — <folder>` plus `Abrir pasta` (a `file://` URL through
+  `SDL_OpenURL`). Errors (no write permission, missing disc/library, ...)
+  appear in red in the same line or in the page error area.
+- Existing files are never overwritten silently: the launcher shows a
+  confirmation modal listing them, with **Substituir**, **Salvar com outro
+  nome** (highlighted as the safe action; appends ` (2)`, ` (3)`...) and
+  **Cancelar**. The modal and the idle hint also state that the files come
+  from the player's own disc and that the work's rights remain with their
+  holders.
+- Every write goes to a `.part` file in the destination folder and is renamed
+  into place after a complete flush; cancelling or failing removes the partial
+  file. Nothing is written into the app, profile, save or config folders, and
+  no music file is ever committed, packaged or fetched from the network.
+
+### Why WAV and where the audio comes from
+
+The disc has no ready-made music files: the single data track has no CD-DA
+and no XA, and `SOUND.PAC` holds only PsyQ VAB banks, SEQ scores and SPU-ADPCM
+VAG samples (see "Where the music is on the disc"). The audible music only
+exists once the SPU synthesizes it. Export therefore renders each track
+offline through the same `lmusic::Player` and SPU mixer as playback, to the
+end of the score (intro, loop body and release tail), trims trailing silent
+frames and writes a standard RIFF/WAVE file: PCM, stereo, 16-bit, 44.1 kHz.
+That is lossless at the source's native rate and resolution and bit-identical
+to the PCM the launcher feeds to SDL (asserted by `testMusic()`); no encoder
+library is bundled, so OGG/FLAC are deliberately not produced. One track is
+typically 10–20 MB (about 343 MiB for all 27). Because trailing silence is
+trimmed, file lengths differ slightly from the score end marker (some tracks
+a little longer from the release tail, a few shorter); the full set exported
+here is 2042.9 s of audio from 2035.1 s of score. On the development host all
+27 tracks exported in 6.4 s (about 320× realtime) on the background worker
+while the launcher UI stayed responsive.
+
+Filenames are `<NN> - <Faixa|Track> <NN>.wav` (the localized track word from
+the UI; a confirmed manifest title would replace it) and WAV `LIST/INFO` tags
+carry the title (`INAM`), composers (`IART`), album (`IPRD`), track number
+(`ITRK`), software (`ISFT`), an informational comment (`ICMT`) naming the
+SOUND.PAC entry, the PSF reference, loop points when present, the unconfirmed
+title status and the renderer/rate, and `ICOP` with the copyright notice.
+Tags are plain ASCII (Portuguese without accents) for maximum reader
+compatibility, since no official track titles exist to tag yet.
+
+Screenshots: `docs/screenshots/launcher-music-download.png` (saved status),
+`launcher-music-download-progress.png` (export running) and
+`launcher-music-download-conflict.png` (overwrite confirmation).
+
+### Export host protocol
+
+| op | argument | result |
+| --- | --- | --- |
+| `musicExportStart` | JSON `{dir, tracks: "all" \| [i,...], overwrite, unique, label}` | starts a background render; reply is the normal status JSON (`music.export`), with `needs_confirm` + `conflicts` when files exist and neither overwrite nor unique was asked |
+| `musicExportState` | – | JSON `{active, finished, done, total, index, title, file, dir, error, cancelled, count, bytes, elapsed, percent, needs_confirm, conflicts?}` |
+| `musicExportCancel` | – | requests cancellation of the running export; returns the current state JSON |
+
+`status()` embeds the same object as `music.export`. Start validates and
+creates the destination folder with a write probe, ensures/rebuilds the music
+library if its cache is missing, copies and hash-verifies the selected tracks'
+assets on the caller's thread, then renders in one worker thread so the UI
+stays responsive. The worker owns its copies of the assets and its own
+`lmusic::Player`, so it never shares the library cache or the player state
+with the launcher's music page.
 
 ## Limitations and pending items
 
 - **Windows was not rebuilt on this host.** The new headers are
   platform-neutral C++20, `install.cpp` uses only `std::filesystem` for phase 8
   and the launcher code uses SDL3/ImGui only, but only the Linux portable and
-  development builds were compiled and executed here.
+  development builds were compiled and executed here. The download action uses
+  `SDL_ShowOpenFolderDialog` (native on Windows/Linux); on Android, where SDL
+  has no folder picker, it saves to the default folder directly and was not
+  compiled or run here. The automated smoke test substitutes a fixed folder
+  for the native dialog (an OS dialog cannot be driven headlessly), so the
+  dialog itself is not covered by an automated click.
+- **Download format is WAV only.** The disc has no premixed audio, so exporting
+  means rendering the score through the same SPU mixer as playback (one pass,
+  no reverb, same as the player). Files are 16-bit stereo 44.1 kHz WAV with
+  ASCII RIFF `INFO` tags; OGG/FLAC would need a bundled encoder and are not
+  produced. Trailing silence is trimmed, so lengths differ slightly from the
+  score end marker. Titles remain unconfirmed and per-track composer
+  attribution is not claimed, as above.
 - **Titles are unconfirmed.** No official track-name list exists in the game
   data or the public sources checked; the page says so. Track 27 (entry 62,
   the prologue cue) has no public counterpart at all.
@@ -236,6 +323,11 @@ to English through `tr()`.
   without clipping or dropped notes, SPU register equality with the game
   capture, seek, state JSON, stop, damaged-asset and missing-manifest recovery,
   and a negative build with a bad disc path that leaves the disc intact.
+  Export coverage: one-track and all-27 WAV export with RIFF/INFO tag and
+  duration checks, PCM byte-identical to the live player, conflict detection,
+  unique names, overwrite of a damaged file, non-folder and read-only
+  destination rejection, cancel without leftover `.part` files, missing
+  cache recovery from the original disc, and a missing disc + cache refusal.
 - `LondonRecompiled --smoke`: `verifyMusic()` drives the real page with the SDL
   renderer: 27 rows, real mouse click on a playlist row starts that track,
   audio frames are queued in the SDL stream and the position advances, pause
@@ -243,7 +335,18 @@ to English through `tr()`.
   restarts the 8.59 s cue, repeat-all wraps the last track to the first,
   repeat-off stops at the end, screenshots `generated/ui-music.bmp` and
   `generated/ui-music-long.bmp` (long accented title wraps in card and row),
-  and starting the game stops the player.
+  and starting the game stops the player. Download coverage clicks a row
+  `Baixar` while a track is playing (SDL's own `SDL_LoadWAV` decodes the saved
+  file and playback keeps advancing), starts `Baixar todas`, checks the
+  progress state, cancels, confirms `Substituir` and `Salvar com outro nome` in
+  the overwrite modal, checks the page does not overflow, and saves
+  screenshots `generated/ui-music-download*.bmp` (archived in
+  `docs/screenshots/launcher-music-download*.png`).
+- CHD and portable Linux: the `build-chd` development build (disc extracted
+  from the CHD at configure time) and the Linux portable build (`--verify
+  --game "<disc>.chd"`, in-app CHD extraction) both pass the full suite,
+  including all export tests; the development build prepared from the BIN
+  passes too.
 - Real audio device: the packaged portable build ran the smoke with the default
   PipeWire/Pulse server; `pactl` showed an uncorked `LondonRecompiled` sink
   input and a 20 s monitor recording of the default sink contained the played

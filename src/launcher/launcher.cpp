@@ -109,6 +109,15 @@ static void SDLCALL cardSelected(void*,const char* const* files,int){
     std::lock_guard guard(lockPath);
     if(files && *files) cardPicked=*files;
 }
+// Folder picker for the music page "Baixar"/"Baixar todas" actions. The
+// callback can arrive on another thread, so the chosen folder is handed over
+// under lockPath and consumed at the start of the next music page frame.
+static Str musicFolderPicked;
+static int musicFolderPickTrack=-1;
+static void SDLCALL musicFolderSelected(void*,const char* const* files,int){
+    std::lock_guard guard(lockPath);
+    if(files && *files) musicFolderPicked=*files;
+}
 
 struct App {
     Host host;

@@ -24,8 +24,10 @@ Yukinori Kikuchi (菊池幸範) and Yuji Ogawa (小川祐司); VGMdb's release e
 composer breakdown were found in the game data or in the public sources
 checked (Zophar PSF set, khinsider, VGMdb), so the launcher numbers tracks in
 the order of the public PSF rip (01–26, used only as a reference) plus the
-prologue cue found on the disc, and marks titles as unconfirmed. The original
-music and its rights remain with the game's rights holders.
+prologue cue found on the disc, and marks titles as unconfirmed. The Music
+page can also save tracks as WAV files on the player's own computer; they are
+generated locally from that same disc copy and are not redistributed. The
+original music and its rights remain with the game's rights holders.
 
 ## Dependencies
 
