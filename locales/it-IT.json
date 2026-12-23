@@ -153,5 +153,13 @@
   "ngplusWarningBody": "Nuova Partita+ ricomincia la campagna originale dal Prologo (capitolo 0) mantenendo i progressi del giocatore: livelli, EXP, HP/SP, attributi, abilità, equipaggiamento, oggetti e denaro. I capitoli sbloccati, i relativi snapshot di inizio capitolo e l'autosalvataggio di replay verranno cancellati. I salvataggi manuali restano intatti e prima viene creata una copia di backup. Continuare?",
   "ngplusCancel": "Annulla",
   "ngplusConfirm": "Conferma",
-  "ngplusStarted": "Nuova Partita+ avviata: campagna ricominciata dal Prologo con i tuoi progressi."
+  "ngplusStarted": "Nuova Partita+ avviata: campagna ricominciata dal Prologo con i tuoi progressi.",
+  "updates": "Aggiornamenti",
+  "updateCheck": "Controlla aggiornamenti",
+  "updateCheckHint": "Opzionale. Controlla le release GitHub e non scarica nulla automaticamente.",
+  "updateChecking": "Controllo aggiornamenti...",
+  "updateAvailable": "Aggiornamento disponibile: v%s",
+  "updateOpen": "Apri release",
+  "updateUpToDate": "Sei aggiornato.",
+  "updateError": "Controllo aggiornamenti fallito"
 }

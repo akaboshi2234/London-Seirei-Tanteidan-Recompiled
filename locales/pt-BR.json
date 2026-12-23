@@ -241,5 +241,13 @@
   "ngplusWarningBody": "O Novo Jogo+ recomeça a campanha original do Prólogo (capítulo 0) mantendo a progressão do jogador: níveis, EXP, HP/SP, atributos, habilidades, equipamentos, itens e dinheiro. A seleção de capítulos desbloqueados, todos os snapshots de capítulo e o autosave de replay serão apagados. Os saves manuais ficam intactos e uma cópia de backup é criada antes. Deseja continuar?",
   "ngplusCancel": "Cancelar",
   "ngplusConfirm": "Confirmar",
-  "ngplusStarted": "Novo Jogo+ iniciado: campanha recomeçada do Prólogo com a sua progressão."
+  "ngplusStarted": "Novo Jogo+ iniciado: campanha recomeçada do Prólogo com a sua progressão.",
+  "updates": "Atualizações",
+  "updateCheck": "Verificar atualizações",
+  "updateCheckHint": "Opcional. Verifica as releases do GitHub quando ativado e nunca baixa nada automaticamente.",
+  "updateChecking": "Verificando atualizações...",
+  "updateAvailable": "Atualização disponível: v%s",
+  "updateOpen": "Abrir release",
+  "updateUpToDate": "Você está atualizado.",
+  "updateError": "Falha ao verificar atualizações"
 }

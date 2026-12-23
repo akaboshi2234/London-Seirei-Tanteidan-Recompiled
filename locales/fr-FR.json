@@ -153,5 +153,13 @@
   "ngplusWarningBody": "Nouvelle Partie+ recommence la campagne d'origine depuis le Prologue (chapitre 0) en conservant la progression du joueur : niveaux, EXP, PV/PS, attributs, compétences, équipement, objets et argent. Les chapitres débloqués, leurs snapshots de début de chapitre et l'autosauvegarde de rejeu seront effacés. Les sauvegardes manuelles restent intactes et une copie de sauvegarde est créée au préalable. Continuer ?",
   "ngplusCancel": "Annuler",
   "ngplusConfirm": "Confirmer",
-  "ngplusStarted": "Nouvelle Partie+ lancée : campagne relancée depuis le Prologue avec votre progression."
+  "ngplusStarted": "Nouvelle Partie+ lancée : campagne relancée depuis le Prologue avec votre progression.",
+  "updates": "Mises à jour",
+  "updateCheck": "Vérifier les mises à jour",
+  "updateCheckHint": "Optionnel. Vérifie les releases GitHub et ne télécharge rien automatiquement.",
+  "updateChecking": "Vérification des mises à jour...",
+  "updateAvailable": "Mise à jour disponible : v%s",
+  "updateOpen": "Ouvrir la release",
+  "updateUpToDate": "Vous êtes à jour.",
+  "updateError": "Échec de la vérification des mises à jour"
 }

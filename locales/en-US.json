@@ -241,5 +241,13 @@
   "ngplusWarningBody": "New Game+ restarts the original campaign from the Prologue (chapter 0) while keeping your player progress: levels, EXP, HP/SP, stats, skills, equipment, items and money. All unlocked chapters, their chapter-start snapshots and the replay autosave will be erased. Manual saves stay untouched and a backup copy is created first. Continue?",
   "ngplusCancel": "Cancel",
   "ngplusConfirm": "Confirm",
-  "ngplusStarted": "New Game+ started: campaign restarted from the Prologue with your progress."
+  "ngplusStarted": "New Game+ started: campaign restarted from the Prologue with your progress.",
+  "updates": "Updates",
+  "updateCheck": "Check for updates",
+  "updateCheckHint": "Opt-in. Checks GitHub Releases once when enabled and never downloads anything automatically.",
+  "updateChecking": "Checking for updates...",
+  "updateAvailable": "Update available: v%s",
+  "updateOpen": "Open release",
+  "updateUpToDate": "You are up to date.",
+  "updateError": "Update check failed"
 }

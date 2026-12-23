@@ -153,5 +153,13 @@
   "ngplusWarningBody": "Neues Spiel+ beginnt die ursprüngliche Kampagne erneut im Prolog (Kapitel 0) und behält den Spielfortschritt: Stufen, EXP, LP/SP, Attribute, Fähigkeiten, Ausrüstung, Gegenstände und Geld. Freigeschaltete Kapitel, ihre Kapitelstart-Snapshots und der Replay-Autosave werden gelöscht. Manuelle Spielstände bleiben unberührt; vorher wird eine Sicherungskopie erstellt. Fortfahren?",
   "ngplusCancel": "Abbrechen",
   "ngplusConfirm": "Bestätigen",
-  "ngplusStarted": "Neues Spiel+ gestartet: Kampagne im Prolog mit deinem Fortschritt neu begonnen."
+  "ngplusStarted": "Neues Spiel+ gestartet: Kampagne im Prolog mit deinem Fortschritt neu begonnen.",
+  "updates": "Updates",
+  "updateCheck": "Updates prüfen",
+  "updateCheckHint": "Opt-in. Prüft GitHub-Releases, wenn aktiv, und lädt nichts automatisch.",
+  "updateChecking": "Prüfe Updates...",
+  "updateAvailable": "Update verfügbar: v%s",
+  "updateOpen": "Release öffnen",
+  "updateUpToDate": "Sie sind aktuell.",
+  "updateError": "Update-Prüfung fehlgeschlagen"
 }

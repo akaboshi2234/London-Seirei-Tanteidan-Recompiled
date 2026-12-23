@@ -28,6 +28,13 @@
 #ifdef LONDON_PORTABLE
 #include "../../install.h"
 #endif
+#ifdef _WIN32
+#include <windows.h>
+#include <winhttp.h>
+#else
+#include <curl/curl.h>
+#include <dlfcn.h>
+#endif
 
 namespace fs=std::filesystem;
 using json=nlohmann::json;
@@ -119,6 +126,105 @@ static void SDLCALL musicFolderSelected(void*,const char* const* files,int){
     if(files && *files) musicFolderPicked=*files;
 }
 
+static const char* APP_VERSION = "0.6.0";
+
+static size_t updateWriteCb(char* ptr,size_t size,size_t nmemb,void* userdata){
+    const size_t n=size*nmemb;
+    auto* out=static_cast<std::string*>(userdata);
+    if(out->size()+n>1024*1024)return 0;
+    out->append(ptr,n);
+    return n;
+}
+
+static bool updateHttpGet(const std::string& url,std::string& body,std::string& err) {
+#ifdef _WIN32
+    HINTERNET session=WinHttpOpen(L"LondonRecompiled/0.6.0",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+        nullptr,nullptr,0);
+    if(!session){err="WinHttpOpen";return false;}
+    HINTERNET conn=WinHttpConnect(session,L"api.github.com",443,0);
+    HINTERNET req=conn?WinHttpOpenRequest(conn,L"GET",
+        L"/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/latest",
+        nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE):nullptr;
+    bool ok=conn&&req&&
+        WinHttpAddRequestHeaders(req,L"Accept: application/vnd.github+json\r\nUser-Agent: LondonRecompiled/0.6.0\r\n",
+            WINHTTP_ADD_REQUEST_HEADERS_FLAG_IGNORE_EXTRA_HEADERS)&&(req,nullptr,0,nullptr,0,0,0)&&WinHttpReceiveResponse(req,nullptr);
+    if(!ok){err="HTTP request failed";if(req)WinHttpCloseHandle(req);if(conn)WinHttpCloseHandle(conn);WinHttpCloseHandle(session);return false;}
+    DWORD status=0,len=sizeof(status);
+    if(!WinHttpQueryHeaders(req,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
+            nullptr,&status,&len,nullptr)||status!=200){
+        err="HTTP "+std::to_string(status);WinHttpCloseHandle(req);WinHttpCloseHandle(conn);WinHttpCloseHandle(session);return false;
+    }
+    body.clear();
+    char buf[16384];DWORD n=0;
+    for(;;){
+        if(!WinHttpReadData(req,buf,sizeof buf,&n)){
+            if(GetLastError()!=ERROR_HANDLE_EOF){err="HTTP read failed";WinHttpCloseHandle(req);WinHttpCloseHandle(conn);WinHttpCloseHandle(session);return false;}
+            break;
+        }
+        if(!n)break;
+        body.append(buf,n);
+        if(body.size()>1024*1024)break;
+    }
+    WinHttpCloseHandle(req);WinHttpCloseHandle(conn);WinHttpCloseHandle(session);
+    return true;
+#else
+    void* lib=dlopen("libcurl.so.4",RTLD_LAZY|RTLD_LOCAL);
+    if(!lib)lib=dlopen("libcurl-gnutls.so.4",RTLD_LAZY|RTLD_LOCAL);
+    if(!lib){err="libcurl not found";return false;}
+    using init_fn=CURL*(*)();
+    using setopt_fn=CURLcode(*)(CURL*,CURLoption,...);
+    using perform_fn=CURLcode(*)(CURL*);
+    using cleanup_fn=void(*)(CURL*);
+    using getinfo_fn=CURLcode(*)(CURL*,CURLINFO,long*);
+    using strerror_fn=const char*(*)(CURLcode);
+    auto init=(init_fn)dlsym(lib,"curl_easy_init");
+    auto setopt=(setopt_fn)dlsym(lib,"curl_easy_setopt");
+    auto perform=(perform_fn)dlsym(lib,"curl_easy_perform");
+    auto cleanup=(cleanup_fn)dlsym(lib,"curl_easy_cleanup");
+    auto getinfo=(getinfo_fn)dlsym(lib,"curl_easy_getinfo");
+    auto strerror=(strerror_fn)dlsym(lib,"curl_easy_strerror");
+    if(!init||!setopt||!perform||!cleanup||!getinfo||!strerror){dlclose(lib);err="libcurl symbols missing";return false;}
+    CURL* curl=init();
+    if(!curl){dlclose(lib);err="curl_easy_init failed";return false;}
+    body.clear();
+    setopt(curl,CURLOPT_URL,url.c_str());
+    setopt(curl,CURLOPT_FOLLOWLOCATION,1L);
+    setopt(curl,CURLOPT_CONNECTTIMEOUT,3L);
+    setopt(curl,CURLOPT_TIMEOUT,5L);
+    setopt(curl,CURLOPT_NOSIGNAL,1L);
+    setopt(curl,CURLOPT_USERAGENT,"LondonRecompiled/0.6.0");
+    setopt(curl,CURLOPT_WRITEFUNCTION,updateWriteCb);
+    setopt(curl,CURLOPT_WRITEDATA,&body);
+    setopt(curl,CURLOPT_MAXFILESIZE_LARGE,(curl_off_t)1024*1024);
+    CURLcode rc=perform(curl);
+    long code=0;getinfo(curl,CURLINFO_RESPONSE_CODE,&code);
+    cleanup(curl);dlclose(lib);
+    if(rc!=CURLE_OK){err=strerror(rc);return false;}
+    if(code!=200){err="HTTP "+std::to_string(code);return false;}
+    return true;
+#endif
+}
+
+static bool parseVersion(const std::string& text,int parts[3]){
+    std::string v=text;
+    if(!v.empty()&&v[0]=='v')v.erase(0,1);
+    int got=0;size_t i=0;
+    while(got<3&&i<v.size()){
+        if(v[i]<'0'||v[i]>'9')break;
+        size_t j=i;while(j<v.size()&&v[j]>='0'&&v[j]<='9')++j;
+        parts[got++]=std::stoi(v.substr(i,j-i));i=j;
+        if(got<3&&i<v.size()&&v[i]=='.')++i;
+    }
+    return got==3;
+}
+
+static bool updateIsNewer(const std::string& current,const std::string& latest){
+    int a[3]={},b[3]={};
+    if(!parseVersion(current,a)||!parseVersion(latest,b))return false;
+    for(int i=0;i<3;++i)if(b[i]!=a[i])return b[i]>a[i];
+    return false;
+}
+
 struct App {
     Host host;
     SDL_Window* win{};
@@ -173,7 +279,11 @@ struct App {
     // inside the 60 Hz grid so the frame lands on the next display refresh.
     bool lowLatency=true;
     // Optional 60 fps display interpolation (docs/60FPS.md). Off by default.
-    bool fps60=false, smokeRun=false;
+    bool fps60=false, smokeRun=false, checkUpdates=false;
+    bool updateRunning=false, updateChecked=false;
+    std::mutex updateMu;
+    Str updateError, updateVersion, updateUrl;
+    std::thread updateThread;
     london60::Smooth60 smooth;
     int aspect=0;
     SDL_Texture* landscape{};
@@ -263,6 +373,37 @@ struct App {
 #include "presets.inc"
 #include "devices.inc"
 #include "display.inc"
+    void startUpdateCheck(){
+        if(updateRunning)return;
+        {
+            std::lock_guard<std::mutex> lk(updateMu);
+            updateRunning=true;updateChecked=false;updateError.clear();updateVersion.clear();updateUrl.clear();
+        }
+        updateThread=std::thread([this]{
+            std::string body,err;
+            const bool ok=updateHttpGet("https://api.github.com/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/latest",body,err);
+            std::lock_guard<std::mutex> lk(updateMu);
+            if(!ok)updateError=err;
+            else{
+                auto j=json::parse(body,nullptr,false);
+                if(!j.is_object())updateError="invalid JSON";
+                else{
+                    const Str tag=j.value("tag_name",Str());
+                    const Str url=j.value("html_url",Str());
+                    if(tag.empty()||tag[0]!='v'||
+                       url.rfind("https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/",0)!=0)
+                        updateError="unexpected release";
+                    else{
+                        updateVersion=tag.substr(1);
+                        updateUrl=url;
+                        if(!updateIsNewer(APP_VERSION,updateVersion))updateVersion.clear();
+                    }
+                }
+            }
+            updateRunning=false;updateChecked=true;
+        });
+        updateThread.detach();
+    }
     void store(){
         rememberLayout();
         cfg={{"schema",controlsSchema},{"controls",{{"active",activeDevice},{"devices",layouts}}},
@@ -274,7 +415,8 @@ struct App {
              {"memoryCard",memoryCard},{"memoryCard2",memoryCard2},
              {"memoryCardFile1",memCardFile1},{"memoryCardFile2",memCardFile2},
              {"enhancedAudio",enhancedAudio},{"gameVolume",gameVolume},
-             {"musicVolume",musicVolume},{"musicRepeat",musicRepeat},{"musicShuffle",musicShuffle}};
+             {"musicVolume",musicVolume},{"musicRepeat",musicRepeat},{"musicShuffle",musicShuffle},
+             {"checkUpdates",checkUpdates}};
         cfg.update(picture());
         command("settings",cfg.dump());
     }
@@ -367,11 +509,13 @@ struct App {
         musicVolume=std::clamp(cfg.value("musicVolume",80),0,100);
         musicRepeat=std::clamp(cfg.value("musicRepeat",0),0,2);
         musicShuffle=cfg.value("musicShuffle",false);
+        checkUpdates=cfg.value("checkUpdates",false);
         const bool legacyControls=!(cfg.contains("schema") && cfg["schema"].is_number_integer() &&
                                    cfg["schema"].get<int>()>=controlsSchema);
         loadControls(cfg);
         if(legacyControls)store(); // Persist the migrated schema 2 layout.
         languages();
+        if(checkUpdates)startUpdateCheck();
         win=SDL_CreateWindow("London Seirei Tanteidan Recompiled",1040,720,
             SDL_WINDOW_RESIZABLE|(smoke?SDL_WINDOW_HIDDEN:0));
         if(win)SDL_SetWindowMinimumSize(win,400,240);
@@ -762,6 +906,32 @@ struct App {
             if(tab("debugTab",3)){
                 if(Checkbox((Str(tr("debugSurvival"))+"##debugSurvival").c_str(),&debugSurvival))store();
                 TextWrapped("%s",tr("debugHint"));
+                EndTabItem();
+            }
+            if(tab("updates",4)){
+                if(Checkbox((Str(tr("updateCheck"))+"##updateCheck").c_str(),&checkUpdates)){
+                    if(checkUpdates)startUpdateCheck();
+                    else{
+                        std::lock_guard<std::mutex> lk(updateMu);
+                        updateChecked=false;updateError.clear();updateVersion.clear();updateUrl.clear();
+                    }
+                    store();
+                }
+                TextWrapped("%s",tr("updateCheckHint"));
+                bool busy=false,hasResult=false,hasError=false,hasUpdate=false;
+                Str err,ver;
+                {
+                    std::lock_guard<std::mutex> lk(updateMu);
+                    busy=updateRunning;hasResult=updateChecked;hasError=!updateError.empty();
+                    ver=updateVersion;err=updateError;
+                }
+                if(busy)TextColored(ImVec4(1,.77f,.44f,1),"%s",tr("updateChecking"));
+                else if(hasError)TextColored(ImVec4(1,.42,.42,1),"%s: %s",tr("updateError"),err.c_str());
+                else if(hasResult&&ver.empty())TextColored(ImVec4(1,.77f,.44f,1),"%s",tr("updateUpToDate"));
+                else if(!ver.empty()){
+                    TextColored(ImVec4(1,.77f,.44f,1),"%s",trf("updateAvailable",ver).c_str());
+                    if(action("updateOpen")&&!SDL_OpenURL(updateUrl.c_str()))error=SDL_GetError();
+                }
                 EndTabItem();
             }
             EndTabBar();
