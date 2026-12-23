@@ -163,6 +163,6 @@
   "updateUpToDate": "最新です。",
   "updateError": "アップデートの確認に失敗しました",
   "feedback": "エラーを報告",
-  "feedbackHint": "バグや翻訳エラーをランチャーの作者へ直接送れます。WhatsAppに下書きが開くので、詳細を追加して送信してください。",
-  "feedbackButton": "WhatsAppで送信"
+  "feedbackHint": "バグや翻訳エラーをランチャーの作者へ直接送れます。メールアプリに下書きが開くので、詳細を追加して送信してください。",
+  "feedbackButton": "メールで送信"
 }

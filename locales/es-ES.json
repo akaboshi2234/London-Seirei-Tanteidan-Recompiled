@@ -163,6 +163,6 @@
   "updateUpToDate": "Estás actualizado.",
   "updateError": "Falló la comprobación de actualizaciones",
   "feedback": "Reportar un error",
-  "feedbackHint": "Envíe un fallo o error de traducción directamente al autor. WhatsApp abre con un mensaje listo; añada los detalles y envíe.",
-  "feedbackButton": "Enviar por WhatsApp"
+  "feedbackHint": "Envíe un fallo o error de traducción directamente al autor. Su aplicación de correo se abre con un mensaje listo; añada los detalles y envíe.",
+  "feedbackButton": "Enviar por correo electrónico"
 }

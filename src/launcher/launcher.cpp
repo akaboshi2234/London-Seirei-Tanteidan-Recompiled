@@ -655,7 +655,9 @@ struct App {
         Str msg="Bug/erro de tradução no London Seirei Tanteidan Recompiled v";
         msg+=APP_VERSION;
         msg+=".\n\nO que aconteceu:\n\nOnde estava:\n\nO que esperava:\n";
-        const Str url="https://wa.me/553888521869?text="+urlEncodeText(msg);
+        Str subject="Bug/erro de tradução - London Seirei Tanteidan Recompiled v";
+        subject+=APP_VERSION;
+        const Str url="mailto:forjamarciana@gmail.com?subject="+urlEncodeText(subject)+"&body="+urlEncodeText(msg);
         if(!SDL_OpenURL(url.c_str()))error=SDL_GetError();
     }
     void store(){

@@ -163,6 +163,6 @@
   "updateUpToDate": "Sie sind aktuell.",
   "updateError": "Update-Prüfung fehlgeschlagen",
   "feedback": "Fehler melden",
-  "feedbackHint": "Senden Sie einen Fehler oder Übersetzungsfehler direkt an den Autor. WhatsApp öffnet mit einer Vorbereitung; details ergänzen und senden.",
-  "feedbackButton": "Über WhatsApp senden"
+  "feedbackHint": "Senden Sie einen Fehler oder Übersetzungsfehler direkt an den Autor. Ihr E-Mail-Programm öffnet mit einer Vorbereitung; ergänzen Sie die Details und senden Sie.",
+  "feedbackButton": "Über E-Mail senden"
 }

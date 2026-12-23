@@ -163,6 +163,6 @@
   "updateUpToDate": "已是最新版本。",
   "updateError": "檢查更新失敗",
   "feedback": "報告錯誤",
-  "feedbackHint": "將 bug 或翻譯錯誤直接發送給啟動器作者。WhatsApp 會開啟一段預設訊息，請補充細節後送出。",
-  "feedbackButton": "透過 WhatsApp 發送"
+  "feedbackHint": "將 bug 或翻譯錯誤直接發送給啟動器作者。郵件程式會開啟一段預設訊息，請補充細節後送出。",
+  "feedbackButton": "透過電子郵件送出"
 }

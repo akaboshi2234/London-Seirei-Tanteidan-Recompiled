@@ -163,6 +163,6 @@
   "updateUpToDate": "Vous êtes à jour.",
   "updateError": "Échec de la vérification des mises à jour",
   "feedback": "Signaler une erreur",
-  "feedbackHint": "Envoyez un bug ou une erreur de traduction directement à l’auteur. WhatsApp s’ouvre avec un message prêt ; ajoutez les détails et envoyez.",
-  "feedbackButton": "Envoyer via WhatsApp"
+  "feedbackHint": "Envoyez un bug ou une erreur de traduction directement à l’auteur. Votre application de messagerie s’ouvre avec un message prêt ; ajoutez les détails et envoyez.",
+  "feedbackButton": "Envoyer par e-mail"
 }
