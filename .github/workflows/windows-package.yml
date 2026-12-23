@@ -58,9 +58,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $zip = Join-Path $env:RUNNER_TEMP 'zig-windows-x86_64.zip'
           # ziglang.org is occasionally unreachable from hosted runners; this
-          # mirror serves the same archive and the SHA-256 check below still
-          # verifies it.
-          Invoke-WebRequest -Uri "https://sourceforge.net/projects/asc-downloads/files/zig-0.13.0-cf90dfd-20240607/zig-windows-x86_64-0.13.0.zip/download" -OutFile $zip -TimeoutSec 300
+          # community mirror serves the same archive and the SHA-256 check below
+          # still verifies it.
+          Invoke-WebRequest -Uri "https://pkg.hexops.org/zig/$env:ZIG_VERSION/zig-windows-x86_64-$env:ZIG_VERSION.zip" -OutFile $zip -TimeoutSec 300
           $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($hash -ne $env:ZIG_ZIP_SHA256) { throw "Zig archive SHA-256 mismatch: $hash" }
           $root = Join-Path $env:RUNNER_TEMP 'zig'
