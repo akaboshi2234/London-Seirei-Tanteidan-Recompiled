@@ -148,7 +148,7 @@ static bool updateHttpGet(const std::string& url,std::string& body,std::string& 
         nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE):nullptr;
     bool ok=conn&&req&&
         WinHttpAddRequestHeaders(req,L"Accept: application/vnd.github+json\r\nUser-Agent: LondonRecompiled/0.6.0\r\n",
-            WINHTTP_ADD_REQUEST_HEADERS_FLAG_IGNORE_EXTRA_HEADERS)&&(req,nullptr,0,nullptr,0,0,0)&&WinHttpReceiveResponse(req,nullptr);
+            static_cast<DWORD>(len(L"Accept: application/vnd.github+json\r\nUser-Agent: LondonRecompiled/0.6.0\r\n")))&&(req,nullptr,0,nullptr,0,0,0)&&WinHttpReceiveResponse(req,nullptr);
     if(!ok){err="HTTP request failed";if(req)WinHttpCloseHandle(req);if(conn)WinHttpCloseHandle(conn);WinHttpCloseHandle(session);return false;}
     DWORD status=0,len=sizeof(status);
     if(!WinHttpQueryHeaders(req,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
