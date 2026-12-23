@@ -1,0 +1,37 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "London Seirei Tanteidan",
+  "system": "PS1",
+  "type": "recomp",
+  "original": {
+    "region": "Japan",
+    "serial": "SLPS-01787",
+    "sha1": "b0dedb87ebaf39bcaf16507efc4e9820cc2fb7e8"
+  },
+  "project": "London Seirei Tanteidan Recompiled",
+  "status": "released",
+  "targets": [
+    "Windows",
+    "Linux"
+  ],
+  "approach": "Static recompilation into native C++ modules, built locally from the player's own disc.",
+  "maintainers": [
+    {
+      "name": "akaboshi2234",
+      "link": "https://github.com/akaboshi2234"
+    }
+  ],
+  "launchers": [
+    {
+      "path": "recomplauncher.json",
+      "in": "repo",
+      "format": "recomplauncher"
+    }
+  ],
+  "tags": [
+    "ps1",
+    "rpg",
+    "jrpg"
+  ],
+  "notes": "Public Windows and Linux builds. Bring your own Japanese SLPS-01787 disc; the launcher builds the game and the fan English patch locally. Brazilian Portuguese localization in progress."
+}
