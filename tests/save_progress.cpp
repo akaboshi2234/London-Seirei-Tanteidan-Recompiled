@@ -40,7 +40,9 @@ int main(){
     require(word(m.ram+0xaa85c)==0,"battle end instruction clears mode");
     std::cout<<"PASS module progress events\n";
 
-    auto frame=[&](unsigned events=0){game->advanceProgress(events);};
+    // Advance one progress frame; automatic saves run on the background
+    // writer, so flush it before the checks below read save files.
+    auto frame=[&](unsigned events=0){game->advanceProgress(events);flushPendingSaves();};
     m.ram[0xab2f8]=0;
     put(m.at(0xaa840),0);put(m.at(0xaa85c),1);m.ram[0xaa60b]=0;
     m.ram[0xba71a]=3;m.ram[0xba71b]=0;

@@ -12,6 +12,12 @@
 #include <atomic>
 #include <bit>
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+#ifdef __linux__
+#include <sched.h>
+#endif
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -89,6 +95,54 @@ static void put(void* p,U n){memcpy(p,&n,4);}
 static B bcd(U v){return B(v/10*16+v%10);}
 static U decimal(B v){return v/16*10+v%16;}
 
+// Opening a game module used to hash the whole 238 MB disc image on every
+// launch (2-10 s of disk I/O). The SHA-256 result is cached in the profile
+// keyed by the image path, size, mtime and content samples from five spots;
+// a mismatch or a missing entry falls back to the full hash. `--verify` (and
+// LONDON_FULL_VERIFY=1) always re-hashes the complete image.
+static bool fullDiscVerify=false;
+static S discIdentity(const fs::path& image){
+    std::error_code ec;
+    auto size=fs::file_size(image,ec);
+    require(!ec&&size==sectors*2048,"Unexpected disc size");
+    auto mtime=fs::last_write_time(image,ec);
+    require(!ec,"Unexpected disc size");
+    S key=utf(image)+"|"+std::to_string(size)+"|"+
+        std::to_string(int64_t(mtime.time_since_epoch().count()))+"|";
+    std::ifstream in(image,std::ios::binary);
+    require(bool(in),"Disc unavailable");
+    constexpr size_t chunk=16384;
+    std::vector<B> buf(chunk);
+    picosha2::hash256_one_by_one sample;
+    for(int i=0;i<5;i++){
+        uint64_t off=i==0?0:i==1?size/4:i==2?size/2:i==3?size*3/4:size-chunk;
+        in.clear();
+        in.seekg(std::streamoff(off));
+        require(bool(in.read((char*)buf.data(),chunk)),"Disc sample read failed");
+        sample.process(buf.begin(),buf.end());
+    }
+    sample.finish();
+    return key+picosha2::get_hash_hex_string(sample);
+}
+static bool discCacheHit(const S& identity,const S& expected){
+    try{
+        auto doc=readJson(root/"disc-verified.json");
+        if(!doc.is_object()||!doc.contains("entries")||!doc["entries"].is_object())return false;
+        auto it=doc["entries"].find(hexDigest(identity));
+        return it!=doc["entries"].end()&&it->is_string()&&it->get<S>()==expected;
+    }catch(...){return false;}
+}
+static void discCacheStore(const S& identity,const S& expected){
+    try{
+        auto file=root/"disc-verified.json";
+        auto doc=fs::exists(file)?readJson(file):J::object();
+        if(!doc.is_object())doc=J::object();
+        if(!doc.contains("entries")||!doc["entries"].is_object())doc["entries"]=J::object();
+        doc["entries"][hexDigest(identity)]=expected;
+        writeFile(file,doc.dump());
+    }catch(...){} // The cache is only an optimization; the image was just verified.
+}
+
 // Stable little-endian runtime ABI shared with both translated modules.
 struct Cpu{
     U r[32],hi,lo,pc,next,pending,value,bad,count;
@@ -142,13 +196,17 @@ struct Module{
         require(fs::file_size(image)==sectors*2048,"Unexpected disc size");
         disc.open(image,std::ios::binary);
         require(bool(disc),"Disc unavailable");
-        picosha2::hash256_one_by_one hash;
-        std::vector<B> chunk(1024*1024);
-        while(disc.read((char*)chunk.data(),chunk.size())||disc.gcount())
-            hash.process(chunk.begin(),chunk.begin()+disc.gcount());
-        hash.finish();
-        require(picosha2::get_hash_hex_string(hash)==isoHash[en],"Invalid disc SHA-256");
-        disc.clear();
+        const S identity=discIdentity(image);
+        if(fullDiscVerify||!discCacheHit(identity,isoHash[en])){
+            picosha2::hash256_one_by_one hash;
+            std::vector<B> chunk(1024*1024);
+            while(disc.read((char*)chunk.data(),chunk.size())||disc.gcount())
+                hash.process(chunk.begin(),chunk.begin()+disc.gcount());
+            hash.finish();
+            require(picosha2::get_hash_hex_string(hash)==isoHash[en],"Invalid disc SHA-256");
+            discCacheStore(identity,isoHash[en]);
+            disc.clear();
+        }
 #ifdef _WIN32
         S lib=utf(runtimeDir/(en?"program_en.dll":"program.dll"));
 #elif defined(__ANDROID__)
@@ -249,6 +307,102 @@ struct Slot{
         return payload;
     }
 };
+// Automatic saves fire right after map/battle/chapter transitions. Writing the
+// 3.6 MB snapshot, hashing it twice, rotating the previous copy and storing
+// the preview used to block the transition frame for 75-500 ms. The snapshot
+// and signature key are captured synchronously; the file work runs in FIFO
+// order on one background writer. Any op that reads saves flushes it first.
+struct PendingSave{fs::path dir;bool legacy=false;S payload,key,preview;};
+static std::mutex pendingSaveMutex;
+static std::condition_variable pendingSaveCv;
+static std::deque<PendingSave> pendingSaves;
+static bool pendingSaveBusy=false,pendingSaveQuit=false,pendingSaveStarted=false;
+static std::thread pendingSaveThread;
+static unsigned long pendingSaveErrors=0;
+static S pendingSaveLastError;
+static void writeSaveJob(const PendingSave& job){
+    Slot slot{job.dir,job.legacy};
+    S data=job.payload;
+    data+=mac(job.key,data);
+    if(fs::exists(slot.main())){
+        bool valid=true;
+        try{slot.verified(slot.main());}
+        catch(...){valid=false;slot.verified(slot.previous());}
+        if(valid)writeFile(slot.previous(),readFile(slot.main()));
+    }
+    writeFile(slot.main(),data);
+    if(!job.preview.empty())writeFile(slot.dir/"preview.rgb",job.preview);
+}
+static void pendingSaveWorker(){
+#ifdef __linux__
+    // The snapshot is already captured; finish the file work only on spare
+    // CPU so the write never competes with the frame being presented.
+    sched_param idle{};
+    sched_setscheduler(0,SCHED_IDLE,&idle);
+#endif
+    for(;;){
+        PendingSave job;
+        {
+            std::unique_lock<std::mutex> lock(pendingSaveMutex);
+            pendingSaveCv.wait(lock,[]{return !pendingSaves.empty()||pendingSaveQuit;});
+            if(pendingSaves.empty()&&pendingSaveQuit)return;
+            job=std::move(pendingSaves.front());
+            pendingSaves.pop_front();
+            pendingSaveBusy=true;
+        }
+        try{writeSaveJob(job);}
+        catch(const std::exception& e){
+            std::lock_guard<std::mutex> lock(pendingSaveMutex);
+            pendingSaveLastError=e.what();pendingSaveErrors++;
+        }
+        {
+            std::lock_guard<std::mutex> lock(pendingSaveMutex);
+            pendingSaveBusy=false;
+        }
+        pendingSaveCv.notify_all();
+    }
+}
+static void startSaveWriter(){
+    if(pendingSaveStarted)return;
+    pendingSaveStarted=true;
+    pendingSaveThread=std::thread(pendingSaveWorker);
+}
+static void flushPendingSaves(){
+    if(!pendingSaveStarted)return;
+    S message;
+    bool failed=false;
+    {
+        std::unique_lock<std::mutex> lock(pendingSaveMutex);
+        pendingSaveCv.wait(lock,[]{return pendingSaves.empty()&&!pendingSaveBusy;});
+        if(pendingSaveErrors){
+            failed=true;
+            message=pendingSaveLastError;
+            pendingSaveLastError.clear();
+            pendingSaveErrors=0;
+        }
+    }
+    if(failed)throw std::runtime_error(message.empty()?"Save failed":message);
+}
+static void enqueuePendingSave(PendingSave&& job){
+    startSaveWriter();
+    {
+        std::lock_guard<std::mutex> lock(pendingSaveMutex);
+        pendingSaves.push_back(std::move(job));
+    }
+    pendingSaveCv.notify_all();
+}
+struct PendingSaveShutdown{
+    ~PendingSaveShutdown(){
+        if(!pendingSaveStarted)return;
+        {
+            std::lock_guard<std::mutex> lock(pendingSaveMutex);
+            pendingSaveQuit=true;
+        }
+        pendingSaveCv.notify_all();
+        if(pendingSaveThread.joinable())pendingSaveThread.join();
+    }
+};
+static PendingSaveShutdown pendingSaveShutdown;
 static std::vector<Slot> slots;
 static constexpr int kChapterCount=20;
 static std::set<int> unlockedChapters;
@@ -1397,12 +1551,8 @@ struct Game{
         m.resume(1);
     }
     void save(const Slot& slot){
-        J ev=J::object();
-        for(auto& [id,v]:events)ev[std::to_string(id)]=v;
-        J meta={{"abi",abi},{"size",sizeof cpu},{"boot",false},{"english",english},
-                {"events",ev},{"enabled",enabled},{"pending",pending},{"lba",lba<0?J(nullptr):J(lba)}};
-        S data=magic+meta.dump();
-        data.append((const char*)&cpu,sizeof cpu);
+        flushPendingSaves();
+        S data=savePayload();
         data+=mac(slot.key(true),data);
         if(fs::exists(slot.main())){
             bool valid=true;
@@ -1412,7 +1562,25 @@ struct Game{
         }
         writeFile(slot.main(),data);
     }
+    S savePayload(){
+        J ev=J::object();
+        for(auto& [id,v]:events)ev[std::to_string(id)]=v;
+        J meta={{"abi",abi},{"size",sizeof cpu},{"boot",false},{"english",english},
+                {"events",ev},{"enabled",enabled},{"pending",pending},{"lba",lba<0?J(nullptr):J(lba)}};
+        S data=magic+meta.dump();
+        data.append((const char*)&cpu,sizeof cpu);
+        return data;
+    }
+    void saveInBackground(const Slot& slot,const std::vector<B>* preview=nullptr){
+        PendingSave job;
+        job.dir=slot.dir;job.legacy=slot.legacy;
+        job.payload=savePayload();
+        job.key=slot.key(true);
+        if(preview)job.preview=S((const char*)preview->data(),preview->size());
+        enqueuePendingSave(std::move(job));
+    }
     void load(const Slot& slot){
+        flushPendingSaves();
         refreshView=true;
         S data;
         try{data=slot.verified(slot.main());}
@@ -1442,20 +1610,21 @@ struct Game{
     int modeValue()const{return int(word(cpu.ram+0xaa85c));}
     int chapterValue()const{return int(word(cpu.ram+0xaa840));}
     int mapValue()const{return int(cpu.ram[0xba71a]|(U(cpu.ram[0xba71b])<<8));}
+    int fadeValue()const{return int(cpu.ram[0xaa60b]);}
     void saveAutomatic(){
         // The automatic save only ever writes slot 0 (or the separate replay
-        // autosave during a chapter replay), never a manual slot.
+        // autosave during a chapter replay), never a manual slot. The frame
+        // and preview are captured now; the files are written in background.
         const Slot target=replayChapter>=0?replaySlot():slots.front();
-        save(target);
         std::vector<B> shot(230400,0);
         module(english).rgb(&cpu,shot.data());
-        writeFile(target.dir/"preview.rgb",S((const char*)shot.data(),shot.size()));
+        saveInBackground(target,&shot);
     }
     void saveChapterStart(int chapter){
         if(chapter<0||chapter>=kChapterCount)return;
         auto slot=chapterSlot(chapter);
         if(replayChapter>=0&&slot.exists())return;
-        save(slot);
+        saveInBackground(slot);
     }
     // New Game+ carries the player's progression into the freshly started
     // campaign once the Prologue reaches its stable opening frame.
@@ -2765,6 +2934,9 @@ static bool launcherArt(bool title,void* dst){
 static int dispatch(const char* operation,const char* argument,int keys,void* rgb,void* samples,char* out){
     try{
         S op=operation,arg=argument;
+        // Save files may still be settling in the background writer; every op
+        // except the per-frame tick reads or replaces them.
+        if(op!="playTick"&&op!="tick")flushPendingSaves();
 #ifndef __ANDROID__
         if(op=="campaign"){
             auto saved=lastCampaign(slots);
@@ -3493,6 +3665,8 @@ int main(int argc,char** argv){
     try{
         S option=argc>1?argv[1]:"";
         smoke=option=="--smoke"||option=="--verify";
+        fullDiscVerify=option=="--verify";
+        if(const char* force=SDL_getenv("LONDON_FULL_VERIFY"))if(*force)fullDiscVerify=true;
         bool direct=false;
 #ifdef LONDON_PORTABLE
         base=fs::u8path(SDL_GetBasePath());
