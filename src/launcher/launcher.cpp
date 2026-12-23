@@ -17,6 +17,7 @@
 #include <mutex>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <thread>
 #include <atomic>
 #include <chrono>
@@ -218,11 +219,37 @@ static bool parseVersion(const std::string& text,int parts[3]){
     return got==3;
 }
 
+static Str urlEncodeText(const Str& text){
+    Str out;
+    static const char* hex="0123456789ABCDEF";
+    for(unsigned char c:text){
+        if((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.'||c=='~')
+            out+=char(c);
+        else if(c==' ')out+='+';
+        else {out+='%';out+=hex[c>>4];out+=hex[c&15];}
+    }
+    return out;
+}
+
 static bool updateIsNewer(const std::string& current,const std::string& latest){
     int a[3]={},b[3]={};
     if(!parseVersion(current,a)||!parseVersion(latest,b))return false;
     for(int i=0;i<3;++i)if(b[i]!=a[i])return b[i]>a[i];
     return false;
+}
+
+static Str guideTimeLabel(long long t){
+    if(t<=0)return "-";
+    std::time_t tt=(std::time_t)t;
+    std::tm tmv{};
+#ifdef _WIN32
+    localtime_s(&tmv,&tt);
+#else
+    localtime_r(&tt,&tmv);
+#endif
+    char b[48];
+    std::strftime(b,sizeof b,"%d/%m/%Y %H:%M",&tmv);
+    return b;
 }
 
 struct App {
@@ -253,6 +280,14 @@ struct App {
     Str memCardFile1="card1.mcd", memCardFile2="card2.mcd";
     json cardInfo;
     int cardSlot=0, cardSaveIndex=0;
+    // Guia de Londres (enemy guide): profile-scoped record fed by the host's
+    // battle observer (guide op) and sprites served as raw RGBA (guideArt).
+    json guideData;
+    bool guideLoaded=false;
+    int guideSel=-1, guideFilter=0;
+    char guideSearch[80]{};
+    SDL_Texture* guideTex{};
+    int guideTexId=-1;
     float pendingScroll=-1;
     // 14 game actions plus two launcher actions available while playing:
     // fast-forward (hold) and rewind (hold), both remappable per device.
@@ -303,6 +338,217 @@ struct App {
             auto doc=json::parse(output);
             if(doc.is_object() && doc.contains("cards")) cardInfo=std::move(doc);
         }catch(const std::exception&){}
+    }
+    // Guia de Londres: the state (guide) and the sprite pixels (guideArt) come
+    // from the host's profile-scoped battle observer. Nothing here writes to
+    // saves; the guide only reads that host op.
+    void destroyGuideSprite(){
+        if(guideTex){SDL_DestroyTexture(guideTex);guideTex=nullptr;}
+        guideTexId=-1;
+    }
+    void loadGuide(){
+        guideLoaded=true;
+        destroyGuideSprite();
+        guideData=json::object();
+        if(host("guide","",0,rgb.data(),pcm.data(),output)<0)return;
+        try{
+            auto doc=json::parse(output);
+            if(doc.is_object()&&doc.contains("entries"))guideData=std::move(doc);
+        }catch(const std::exception&){}
+    }
+    bool loadGuideSprite(int id){
+        if(guideTex&&guideTexId==id)return true;
+        destroyGuideSprite();
+        if(id<1)return false;
+        Str arg=std::to_string(id);
+        if(host("guideArt",arg.c_str(),0,rgb.data(),pcm.data(),output)<0)return false;
+        int gw=0,gh=0;
+        if(std::sscanf(output,"%d %d",&gw,&gh)!=2||gw<=0||gh<=0)return false;
+        if(size_t(gw)*size_t(gh)*4>rgb.size())return false;
+        SDL_Texture* tex=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,gw,gh);
+        if(!tex)return false;
+        SDL_SetTextureBlendMode(tex,SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(tex,SDL_SCALEMODE_NEAREST);
+        if(!SDL_UpdateTexture(tex,nullptr,rgb.data(),gw*4)){SDL_DestroyTexture(tex);return false;}
+        guideTex=tex;guideTexId=id;
+        return true;
+    }
+    // Fold accents/case for the search box (pt-BR names).
+    static Str guideFold(const Str& in){
+        Str out;
+        const unsigned char* s=(const unsigned char*)in.data();
+        const size_t n=in.size();
+        for(size_t i=0;i<n;){
+            unsigned cp=0;size_t len=1;
+            if(s[i]<0x80)cp=s[i];
+            else if((s[i]&0xE0)==0xC0&&i+1<n){cp=((s[i]&0x1Fu)<<6)|(s[i+1]&0x3Fu);len=2;}
+            else if((s[i]&0xF0)==0xE0&&i+2<n){cp=((s[i]&0x0Fu)<<12)|((s[i+1]&0x3Fu)<<6)|(s[i+2]&0x3Fu);len=3;}
+            else {++i;continue;}
+            i+=len;
+            if(cp>='A'&&cp<='Z')cp+=32;
+            else if(cp>=0xC0&&cp<=0xDE){
+                if(cp<=0xC5||cp==0xE0||cp==0xE1||cp==0xE2||cp==0xE3||cp==0xE4||cp==0xE5)cp='a';
+                else if(cp==0xC7||cp==0xE7)cp='c';
+                else if((cp>=0xC8&&cp<=0xCB)||(cp>=0xE8&&cp<=0xEB))cp='e';
+                else if((cp>=0xCC&&cp<=0xCF)||(cp>=0xEC&&cp<=0xEF))cp='i';
+                else if(cp==0xD1||cp==0xF1)cp='n';
+                else if((cp>=0xD2&&cp<=0xD6)||(cp>=0xF2&&cp<=0xF6)||cp==0xD8||cp==0xF8)cp='o';
+                else if((cp>=0xD9&&cp<=0xDC)||(cp>=0xF9&&cp<=0xFC))cp='u';
+                else if(cp==0xDD||cp==0xFD||cp==0xFF)cp='y';
+                else cp=' ';
+            }
+            else if(cp>=0xDF&&cp<=0xFF){
+                if(cp==0xE7)cp='c';
+                else if(cp>=0xE8&&cp<=0xEB)cp='e';
+                else if(cp==0xF1)cp='n';
+                else if(cp==0xDF)cp='s';
+                else cp=' ';
+            }
+            if(cp<0x80)out+=char(cp);
+            else if(cp<0x800){out+=char(0xC0|(cp>>6));out+=char(0x80|(cp&0x3F));}
+            else {out+=char(0xE0|(cp>>12));out+=char(0x80|((cp>>6)&0x3F));out+=char(0x80|(cp&0x3F));}
+        }
+        return out;
+    }
+    void guidePage(){
+        ImVec4 gold{1,.77f,.44f,1};
+        if(!guideLoaded)loadGuide();
+        TextWrapped("%s",tr("guideHint"));
+        if(!guideData.is_object()||!guideData.contains("entries")||!guideData["entries"].is_array()){
+            TextDisabled("%s",tr("guideEmpty"));
+            return;
+        }
+        auto& entries=guideData["entries"];
+        int total=guideData.value("total",80),seen=guideData.value("seen",0),defeated=guideData.value("defeated",0);
+        SetNextItemWidth(std::min(180.f,std::max(110.f,childSize.x*.40f)));
+        InputTextWithHint("##guideSearch",tr("guideSearchHint"),guideSearch,sizeof guideSearch);
+        SameLine();
+        static const char* filterKeys[]={"guideFilterAll","guideFilterSeen","guideFilterUnseen","guideFilterDefeated"};
+        for(int i=0;i<4;i++){
+            if(i)SameLine();
+            PushID(i);
+            if(RadioButton(tr(filterKeys[i]),guideFilter==i))guideFilter=i;
+            PopID();
+        }
+        if(seen==0){
+            TextWrapped("%s",tr("guideEmpty"));
+            TextDisabled("%s",tr("guideProfileNote"));
+            return;
+        }
+        char line[160];
+        std::snprintf(line,sizeof line,tr("guideCount"),seen,total,defeated);
+        TextDisabled("%s",line);
+        Separator();
+        Str search=guideFold(guideSearch);
+        float listH=std::clamp(childSize.y*.36f,104.f,232.f);
+        BeginChild("##guideList",{0,listH},ImGuiChildFlags_Borders);
+        int shown=0;
+        for(const auto& e:entries){
+            if(!e.is_object())continue;
+            int id=e.value("id",0);
+            if(id<1)continue;
+            bool eseen=e.value("seen",false),edef=e.value("defeated",false);
+            if(guideFilter==1&&!eseen)continue;
+            if(guideFilter==2&&eseen)continue;
+            if(guideFilter==3&&!(eseen&&edef))continue;
+            Str name=eseen?e.value("name",Str("?")):Str("???");
+            if(!search.empty()){
+                if(!eseen)continue;
+                Str idtxt=std::to_string(id);
+                if(guideFold(name).find(search)==Str::npos&&idtxt.find(guideSearch)==Str::npos)continue;
+            }
+            char num[24];
+            std::snprintf(num,sizeof num,"#%03d",id);
+            Str label=Str(num)+"  "+name+"  —  ";
+            label+=tr(eseen?(edef?"guideStatusDefeated":"guideStatusNotDefeated"):"guideUnseenShort");
+            PushID(id);
+            if(Selectable((label+"##row").c_str(),guideSel==id))guideSel=id;
+            PopID();
+            ++shown;
+        }
+        if(!shown)TextDisabled("%s",tr("guideNoMatch"));
+        EndChild();
+        Separator();
+        if(guideSel<0){
+            TextWrapped("%s",tr("guideSelect"));
+            TextDisabled("%s",tr("guideProfileNote"));
+            return;
+        }
+        const json* chosen=nullptr;
+        for(const auto& e:entries)
+            if(e.is_object()&&e.value("id",-1)==guideSel){chosen=&e;break;}
+        char num[32];
+        std::snprintf(num,sizeof num,"Nº %03d",guideSel);
+        if(!chosen||!chosen->value("seen",false)){
+            TextColored(gold,"%s",num);
+            TextWrapped("%s",tr("guideUnseenTitle"));
+            TextDisabled("%s",tr("guideUnseenHint"));
+            return;
+        }
+        const auto& e=*chosen;
+        Str name=e.value("name",Str(""));
+        bool edef=e.value("defeated",false);
+        int sw=0,sh=0;
+        if(e.contains("sprite")&&e["sprite"].is_object()){
+            sw=e["sprite"].value("w",0);sh=e["sprite"].value("h",0);
+        }
+        bool hasSprite=sw>0&&sh>0&&loadGuideSprite(guideSel);
+        if(hasSprite&&guideTex){
+            const float box=120.f;
+            float sc=std::min((box-8.f)/float(sw),(box-8.f)/float(sh));
+            float dw=std::max(1.f,std::floor(sw*sc)),dh=std::max(1.f,std::floor(sh*sc));
+            Image((ImTextureID)(intptr_t)guideTex,{dw,dh});
+            SameLine();
+            BeginGroup();
+            TextColored(gold,"%s",name.c_str());
+            TextDisabled("%s",num);
+            if(edef)TextColored(gold,"%s",tr("guideStatusDefeated"));
+            else TextDisabled("%s",tr("guideStatusNotDefeated"));
+            TextWrapped("%s",tr("guideProfileNote"));
+            EndGroup();
+        }else{
+            TextColored(gold,"%s",name.c_str());
+            TextDisabled("%s",num);
+            if(edef)TextColored(gold,"%s",tr("guideStatusDefeated"));
+            else TextDisabled("%s",tr("guideStatusNotDefeated"));
+            TextDisabled("%s",tr("guideSpriteMissing"));
+            TextWrapped("%s",tr("guideProfileNote"));
+        }
+        Separator();
+        auto stamp=[&](long long at,int ch){
+            Str when=guideTimeLabel(at);
+            Str chap=ch<0?Str(tr("guideChapterUnknown")):chapterName(ch);
+            return chap+" — "+when;
+        };
+        char buf[384];
+        std::snprintf(buf,sizeof buf,tr("guideFirstSeen"),
+                      stamp(e.value("seenAt",(long long)0),e.value("seenChapter",-1)).c_str());
+        TextWrapped("%s",buf);
+        if(edef){
+            std::snprintf(buf,sizeof buf,tr("guideFirstDefeat"),
+                          stamp(e.value("defeatAt",(long long)0),e.value("defeatChapter",-1)).c_str());
+            TextWrapped("%s",buf);
+            Separator();
+            TextColored(gold,"%s",tr("guideStatsTitle"));
+            int hp=-1,sp=-1,atk=-1,def=-1;
+            if(e.contains("stats")&&e["stats"].is_object()){
+                hp=e["stats"].value("hp",-1);sp=e["stats"].value("sp",-1);
+                atk=e["stats"].value("atk",-1);def=e["stats"].value("def",-1);
+            }
+            auto row=[&](const char* label,int value){
+                TextUnformatted(label);
+                SameLine(std::max(120.f,childSize.x*.45f));
+                if(value>=0){Str v=std::to_string(value);TextUnformatted(v.c_str());}
+                else TextDisabled("%s",tr("guideNotAvailable"));
+            };
+            row(tr("guideHp"),hp);
+            row(tr("guideSp"),sp);
+            row(tr("guideAtk"),atk);
+            row(tr("guideDef"),def);
+            row(tr("guideSpd"),-1);
+        }else{
+            TextDisabled("%s",tr("guideStatsLocked"));
+        }
     }
     const char* tr(const Str& k){
         auto& t=lang.contains(k)?lang:english;
@@ -403,6 +649,13 @@ struct App {
             updateRunning=false;updateChecked=true;
         });
         updateThread.detach();
+    }
+    void openFeedback(){
+        Str msg="Bug/erro de tradução no London Seirei Tanteidan Recompiled v";
+        msg+=APP_VERSION;
+        msg+=".\n\nO que aconteceu:\n\nOnde estava:\n\nO que esperava:\n";
+        const Str url="https://wa.me/553888521869?text="+urlEncodeText(msg);
+        if(!SDL_OpenURL(url.c_str()))error=SDL_GetError();
     }
     void store(){
         rememberLayout();
@@ -934,6 +1187,11 @@ struct App {
                 }
                 EndTabItem();
             }
+            if(tab("feedback",5)){
+                TextWrapped("%s",tr("feedbackHint"));
+                if(Button((Str(tr("feedbackButton"))+"##feedback").c_str(),{-1,40}))openFeedback();
+                EndTabItem();
+            }
             EndTabBar();
         }
         if(action("resetPicture")){
@@ -1085,7 +1343,7 @@ struct App {
     ImVec2 probeHover{-1,-1},childPos{},childSize{};
     float probeScrollY=-1,childScrollMax=0;
     int probeTab=-1;
-    ImVec2 backCenter{},modeButtons[3]{},homeButtons[9]{};
+    ImVec2 backCenter{},modeButtons[3]{},homeButtons[10]{};
     bool quitFocused=false;
     void menu(int click=-1){
         musicPump();
@@ -1212,11 +1470,15 @@ struct App {
                 EndDisabled();
             }
             int row=0;
-            for(auto name:{"import","settings","controls","music","language","chapters","saves","about"}){
+            for(auto name:{"import","settings","controls","music","language","chapters","guide","saves","about"}){
 #ifdef LONDON_PORTABLE
                 if(std::string_view(name)=="import")continue;
 #endif
-                if(action(name)){page=name;notice.clear();if(page=="saves"){refreshCards();thumbnail();}}
+                if(action(name)){
+                    page=name;notice.clear();
+                    if(page=="saves"){refreshCards();thumbnail();}
+                    if(page=="guide"){guideSel=-1;guideFilter=0;guideSearch[0]=0;loadGuide();}
+                }
                 auto pos=GetItemRectMin();
                 homeButtons[row++]={pos.x+10,pos.y+10};
             }
@@ -1343,7 +1605,8 @@ struct App {
                     PopID();
                 }
             }
-        }else if(page=="music")musicPage();
+        }else if(page=="guide")guidePage();
+        else if(page=="music")musicPage();
         else if(page=="about"){
             auto shortcut=[&](const Str& key,const char* label){
                 const float column=std::max(148.f,CalcTextSize(key.c_str()).x+24.f);
@@ -1796,7 +2059,7 @@ struct App {
             return;
         }
         int steps=state["slots"][0]==""?1:2;
-        for(auto target:{"import","settings","controls","music","language","chapters","saves","about"}){
+        for(auto target:{"import","settings","controls","music","language","chapters","guide","saves","about"}){
 #ifdef LONDON_PORTABLE
             if(std::string_view(target)=="import")continue;
 #endif
@@ -1837,6 +2100,74 @@ struct App {
         SDL_CloseGamepad(pad);pad=nullptr;
         SDL_DetachVirtualJoystick(id);
         std::cout<<"PASS virtual gamepad, dead zone and single-step menu navigation\n";
+    }
+    void verifyGuide(bool capture){
+        json savedLang=lang;
+        const Str savedLanguage=language;
+        const Str savedLocaleId=localeId;
+        const Str savedPage=page;
+        const int savedSel=guideSel,savedFilter=guideFilter;
+        language="pt-BR";lang=locales.at("pt-BR");localeId="pt-BR";
+        for(auto key:{"guide","guideHint","guideSearchHint","guideFilterAll","guideFilterSeen",
+                      "guideFilterUnseen","guideFilterDefeated","guideCount","guideEmpty","guideNoMatch",
+                      "guideSelect","guideUnseenTitle","guideUnseenHint","guideUnseenShort",
+                      "guideStatusDefeated","guideStatusNotDefeated","guideFirstSeen","guideFirstDefeat",
+                      "guideStatsTitle","guideStatsLocked","guideHp","guideSp","guideAtk","guideDef",
+                      "guideSpd","guideNotAvailable","guideSpriteMissing","guideProfileNote","guideChapterUnknown"})
+            if(!locales["pt-BR"].contains(key)||!locales["en-US"].contains(key))
+                throw std::runtime_error(Str("Guide locale key: ")+key);
+        if(Str(tr("guide"))!="Guia de Londres")throw std::runtime_error("Guide title pt-BR");
+        loadGuide();
+        int seen=guideData.value("seen",0);
+        if(seen>0){
+            const json* pick=nullptr;const json* seenOnly=nullptr;
+            for(const auto& e:guideData["entries"]){
+                if(!e.is_object()||!e.value("seen",false))continue;
+                if(!e.value("defeated",false)&&!seenOnly)seenOnly=&e;
+                if(e.value("defeated",false)){pick=&e;break;}
+            }
+            if(!pick)pick=seenOnly;
+            if(!pick)throw std::runtime_error("Guide entries unreadable");
+            int id=pick->value("id",0);
+            int sw=0,sh=0;
+            if(pick->contains("sprite")&&(*pick)["sprite"].is_object()){
+                sw=(*pick)["sprite"].value("w",0);sh=(*pick)["sprite"].value("h",0);
+            }
+            if(sw<=0||sh<=0)throw std::runtime_error("Guide entry without sprite");
+            if(pick->value("defeated",false)){
+                if(!pick->contains("stats")||(*pick)["stats"].value("hp",-1)<0||
+                   (*pick)["stats"].value("atk",-1)<0||(*pick)["stats"].value("def",-1)<0)
+                    throw std::runtime_error("Guide stats missing after defeat");
+            }
+            guideSel=id;guideFilter=0;guideSearch[0]=0;
+            page="guide";lastPage.clear();menu();menu();
+            if(!guideTex||guideTexId!=id)throw std::runtime_error("Guide sprite did not load");
+            if(capture){
+                auto snap=[&](const char* name){
+                    auto* surface=SDL_RenderReadPixels(renderer,nullptr);
+                    if(!surface)throw std::runtime_error(SDL_GetError());
+                    std::error_code ec;fs::create_directories("generated",ec);
+                    SDL_SaveBMP(surface,name);SDL_DestroySurface(surface);
+                };
+                snap("generated/ui-guide-pt-BR.bmp");
+                std::snprintf(guideSearch,sizeof guideSearch,"a");
+                guideFilter=1;menu();menu();snap("generated/ui-guide-seen-pt-BR.bmp");
+                guideFilter=2;menu();menu();snap("generated/ui-guide-unseen-pt-BR.bmp");
+                guideFilter=3;menu();menu();snap("generated/ui-guide-defeated-pt-BR.bmp");
+                guideSearch[0]=0;guideFilter=0;menu();menu();
+            }
+        }else if(capture){
+            page="guide";lastPage.clear();menu();menu();
+            auto* surface=SDL_RenderReadPixels(renderer,nullptr);
+            if(surface){
+                std::error_code ec;fs::create_directories("generated",ec);
+                SDL_SaveBMP(surface,"generated/ui-guide-empty-pt-BR.bmp");SDL_DestroySurface(surface);
+            }
+        }
+        page=savedPage;lastPage.clear();
+        guideSel=savedSel;guideFilter=savedFilter;
+        language=savedLanguage;localeId=savedLocaleId;lang=std::move(savedLang);
+        std::cout<<"PASS London Guide page ("<<seen<<" entries in profile)\n";
     }
     void verifyCoverage(){
         auto sample=json::parse(R"({
@@ -1959,7 +2290,7 @@ struct App {
         try{
             struct Pass{const char* page;int tab;};
             std::vector<Pass> passes;
-            for(auto name:{"home","import","settings","controls","music","language","chapters","saves","about"}){
+            for(auto name:{"home","import","settings","controls","music","language","chapters","guide","saves","about"}){
 #ifdef LONDON_PORTABLE
                 if(std::string_view(name)=="import")continue;
 #endif
@@ -2386,6 +2717,7 @@ struct App {
             verifyNgplus();
             verifyCoverage();
             verifyWidgetIds();
+            verifyGuide(false);
             if(state.value("ptCount",0)>0){
                 Str previous=state.value("portuguese",false)?"pt-BR":state["english"].get<bool>()?"en":"ja";
                 if(!command("edition","pt-BR")||!state.value("portuguese",false)||!state["english"].get<bool>())
@@ -2403,6 +2735,7 @@ struct App {
                 if(!aiNoticeShown)throw std::runtime_error("Missing pt-BR AI translation notice");
                 snapshot("generated/ui-language-pt-BR.bmp");
                 page="home";menu();snapshot("generated/ui-home-pt-BR.bmp");
+                verifyGuide(true);
                 if(!command("edition","ja")||state.value("portuguese",false)||!command("edition",previous))
                     throw std::runtime_error("Language restore");
                 std::cout<<"PASS partial pt-BR selection and return to Japanese\n";
@@ -2435,7 +2768,7 @@ struct App {
             std::cout<<"PASS quick setup buttons and manual restore\n";
             page="home";menu();menu();
             int click=8;
-            for(auto target:{"import","settings","controls","music","language","chapters","saves","about"}){
+            for(auto target:{"import","settings","controls","music","language","chapters","guide","saves","about"}){
 #ifdef LONDON_PORTABLE
                 if(std::string_view(target)=="import")continue;
 #endif

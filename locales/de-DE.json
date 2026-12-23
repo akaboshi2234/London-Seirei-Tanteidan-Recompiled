@@ -161,5 +161,8 @@
   "updateAvailable": "Update verfügbar: v%s",
   "updateOpen": "Release öffnen",
   "updateUpToDate": "Sie sind aktuell.",
-  "updateError": "Update-Prüfung fehlgeschlagen"
+  "updateError": "Update-Prüfung fehlgeschlagen",
+  "feedback": "Fehler melden",
+  "feedbackHint": "Senden Sie einen Fehler oder Übersetzungsfehler direkt an den Autor. WhatsApp öffnet mit einer Vorbereitung; details ergänzen und senden.",
+  "feedbackButton": "Über WhatsApp senden"
 }

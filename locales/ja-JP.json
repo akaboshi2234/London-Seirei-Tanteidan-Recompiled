@@ -161,5 +161,8 @@
   "updateAvailable": "アップデートがあります: v%s",
   "updateOpen": "リリースを開く",
   "updateUpToDate": "最新です。",
-  "updateError": "アップデートの確認に失敗しました"
+  "updateError": "アップデートの確認に失敗しました",
+  "feedback": "エラーを報告",
+  "feedbackHint": "バグや翻訳エラーをランチャーの作者へ直接送れます。WhatsAppに下書きが開くので、詳細を追加して送信してください。",
+  "feedbackButton": "WhatsAppで送信"
 }

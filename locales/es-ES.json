@@ -161,5 +161,8 @@
   "updateAvailable": "Actualización disponible: v%s",
   "updateOpen": "Abrir release",
   "updateUpToDate": "Estás actualizado.",
-  "updateError": "Falló la comprobación de actualizaciones"
+  "updateError": "Falló la comprobación de actualizaciones",
+  "feedback": "Reportar un error",
+  "feedbackHint": "Envíe un fallo o error de traducción directamente al autor. WhatsApp abre con un mensaje listo; añada los detalles y envíe.",
+  "feedbackButton": "Enviar por WhatsApp"
 }
