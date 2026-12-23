@@ -153,6 +153,10 @@ struct App {
     bool debugSurvival=false;
     int volume=80, mode=0, size=0, dead=22;
     bool vsync=true, crt=false;
+    // Low input latency (docs/INPUT-LATENCY.md). On by default: menus wake
+    // the idle wait on queued input and vsync'd gameplay ticks start late
+    // inside the 60 Hz grid so the frame lands on the next display refresh.
+    bool lowLatency=true;
     int aspect=0;
     SDL_Texture* landscape{};
     std::vector<unsigned char> widePixels;
@@ -245,7 +249,7 @@ struct App {
         rememberLayout();
         cfg={{"schema",controlsSchema},{"controls",{{"active",activeDevice},{"devices",layouts}}},
              {"language",language},{"volume",volume},{"mode",mode},{"size",size},{"custom",custom},
-             {"viewMode",int(viewMode)},{"manualView",manualView},{"eco",eco},{"touchOn",touchOn},
+             {"viewMode",int(viewMode)},{"manualView",manualView},{"eco",eco},{"lowLatency",lowLatency},{"touchOn",touchOn},
              {"useTouchSize",useTouchSize},{"useTouchAlpha",useTouchAlpha},{"useTouchY",useTouchY},
              {"touchSize",touchSize},{"touchAlpha",touchAlpha},{"touchY",touchY},
              {"debugSurvival",debugSurvival},
@@ -705,6 +709,7 @@ struct App {
 
         if(changed)editPicture();
         if(Checkbox((Str(tr("eco"))+"##eco").c_str(),&eco))store();
+        if(Checkbox((Str(tr("lowLatency"))+"##lowLatency").c_str(),&lowLatency))store();
     }
     void audioOptions(){
         if(SliderInt((Str(tr("volume"))+"##volume").c_str(),&volume,0,100,"%d%%")){
@@ -1689,6 +1694,176 @@ struct App {
         return cap>=16 && fringe>=6 && coat>=10 && trousers>=10 &&
             (party.find('1')==Str::npos||hrn>=16) && (party.find('2')==Str::npos||aib>=16);
     }
+    // Frame pacing. The game clock is a fixed 60 Hz grid (idle menus 30 Hz
+    // with "eco"), so recorded input and replay never depend on the display.
+    // The low-latency option only moves work inside that grid:
+    //  * menus wake the idle wait as soon as an input event is queued, so the
+    //    response frame is drawn immediately instead of at the next slot;
+    //  * when SDL_RenderPresent blocks on a display refresh that is a multiple
+    //    of 60 Hz (vsync), the gameplay tick starts late enough that present
+    //    is queued just before the next vblank: input is sampled as late as
+    //    possible and the frame shows at that refresh instead of one later.
+    struct FrameClock {
+        static constexpr Uint64 tick=1000000000ull/60;
+        static constexpr Uint64 idle=1000000000ull/30;
+        Uint64 next=0;
+        Uint64 busy[16]{};      // frame start -> present call
+        int busyN=0,busyI=0;
+        int blocked=0;          // consecutive presents blocked on a refresh
+        bool late=false;        // vsync block detected: late ticks are safe
+        bool wasLate=false;
+        void reset(){next=SDL_GetTicksNS();busyN=busyI=blocked=0;late=false;wasLate=false;}
+        void observe(Uint64 frameStart,Uint64 presentCall,Uint64 presentReturn){
+            busy[busyI]=presentCall-frameStart;busyI=(busyI+1)%16;
+            if(busyN<16)++busyN;
+            if(presentReturn-presentCall>=1000000ull){if(blocked<1000)++blocked;}
+            else blocked=0;
+            late=blocked>=8;
+        }
+        // Time to keep free before the predicted vblank for the next frame:
+        // the slowest recent frame plus a margin, capped so the sample point
+        // still stays as late as possible.
+        Uint64 lead(Uint64 period)const{
+            Uint64 high=0;
+            for(int i=0;i<busyN;i++)if(busy[i]>high)high=busy[i];
+            Uint64 value=high+1500000ull;
+            if(value<3000000ull)value=3000000ull;
+            if(value>12000000ull)value=12000000ull;
+            if(value+1500000ull>period)value=period>3000000ull?period-1500000ull:period/2;
+            return value;
+        }
+        // Deadline for the next frame; call right after present returned.
+        // allowLate is false for menus and for displays that are not paced by
+        // a 60 Hz-multiple refresh. early marks a frame woken by an input
+        // event inside the wait: it must not push the scheduled slot.
+        Uint64 frameDeadline(Uint64 presentReturn,Uint64 period,bool allowLate,bool early){
+            if(allowLate && late){
+                Uint64 deadline=presentReturn+period-lead(period);
+                if(deadline<presentReturn)deadline=presentReturn;
+                wasLate=true;
+                return next=deadline;
+            }
+            if(wasLate){wasLate=false;next=presentReturn;}
+            if(!early)next+=period;
+            Uint64 deadline=next;
+            if(deadline<presentReturn && presentReturn-deadline>33333334ull)next=deadline=presentReturn;
+            return deadline;
+        }
+        // Menu wait: return as soon as any SDL event is queued (a key, button,
+        // mouse move or window event) and leave it queued for events().
+        static bool waitInput(Uint64 deadline){
+            for(;;){
+                Uint64 now=SDL_GetTicksNS();
+                if(now>=deadline)return false;
+                SDL_PumpEvents();
+                if(SDL_HasEvents(SDL_EVENT_FIRST,SDL_EVENT_LAST))return true;
+                Uint64 remain=deadline-SDL_GetTicksNS();
+                if(remain>2000000ull)remain=2000000ull;
+                if(remain)SDL_DelayNS(remain);
+            }
+        }
+    };
+    // A 60 Hz tick can only land on vblanks when the refresh is a multiple of
+    // 60 Hz (60, 120, 180, 240...). Other panels (144, 165, 75 Hz) keep the
+    // plain grid so the clock never quantises to their refresh.
+    bool displayVblank60()const{
+#ifndef __ANDROID__
+        const SDL_DisplayMode* mode=SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win));
+        if(!mode)return false;
+        double hz=mode->refresh_rate_denominator>0
+            ?double(mode->refresh_rate_numerator)/double(mode->refresh_rate_denominator)
+            :double(mode->refresh_rate);
+        if(hz<30)return false;
+        return std::abs(hz-std::round(hz/60.0)*60.0)<0.75;
+#else
+        return false;
+#endif
+    }
+    void verifyLatency(){
+        // 1. Plain grid: 60 Hz frames and 30 Hz eco slots never drift, whatever
+        //    the display does (present returns instantly or blocks).
+        FrameClock grid;grid.reset();grid.next=0;
+        Uint64 start=0;
+        for(int i=0;i<180;i++){
+            const Uint64 presentReturn=start+4000000ull+(i%3)*1000000ull;
+            start=grid.frameDeadline(presentReturn,FrameClock::tick,false,false);
+        }
+        if(start!=180*FrameClock::tick)throw std::runtime_error("Frame clock drift");
+        FrameClock ecoClock;ecoClock.reset();ecoClock.next=0;
+        start=0;
+        for(int i=0;i<90;i++)start=ecoClock.frameDeadline(start+2000000ull,FrameClock::idle,false,false);
+        if(start!=90*FrameClock::idle)throw std::runtime_error("Menu clock drift");
+        // An early menu frame must not push the scheduled slot.
+        FrameClock menuClock;menuClock.reset();menuClock.next=0;
+        Uint64 slot=menuClock.frameDeadline(2000000ull,FrameClock::idle,false,false);
+        if(slot!=FrameClock::idle)throw std::runtime_error("Menu slot");
+        Uint64 after=menuClock.frameDeadline(slot-20000000ull,FrameClock::idle,false,true);
+        if(after!=slot)throw std::runtime_error("Early frame moved the schedule");
+        // 2. Model a 60 Hz display: present blocks to the next vblank and the
+        //    frame is shown there. Compare displayed latency of a press in the
+        //    middle of each frame (average and worst case) with late ticks.
+        auto simulated=[&](bool allowLate,double& mean,double& worst){
+            FrameClock c;c.reset();c.next=0;
+            const Uint64 work=5000000ull;
+            Uint64 frameStart=0,prevStart=0,settledGap=0;
+            mean=worst=0;int counts=0;
+            for(int i=0;i<600;i++){
+                const Uint64 presentCall=frameStart+work;
+                const Uint64 vblank=((presentCall/FrameClock::tick)+1)*FrameClock::tick;
+                c.observe(frameStart,presentCall,vblank);
+                const Uint64 next=c.frameDeadline(vblank,FrameClock::tick,allowLate,false);
+                if(i>=300){
+                    // Presses inside the interval sampled at frameStart; the
+                    // frame they change is displayed at this frame's vblank.
+                    for(int k=1;k<8;k++){
+                        const Uint64 press=prevStart+(frameStart-prevStart)*Uint64(k)/8;
+                        const double lat=double(vblank-press)/1e6;
+                        mean+=lat;worst=std::max(worst,lat);counts++;
+                    }
+                    settledGap=vblank-frameStart;
+                }
+                prevStart=frameStart;frameStart=next;
+            }
+            mean/=std::max(1,counts);
+            if(!allowLate)return;
+            if(!c.late)throw std::runtime_error("Late ticks not engaged");
+            // Sampling happens `lead` before the refresh the frame lands on,
+            // never a whole frame, and the frame is queued before the vblank.
+            if(settledGap>c.lead(FrameClock::tick)+1000000ull||
+               settledGap+work>FrameClock::tick)
+                throw std::runtime_error("Late tick missed the vblank");
+        };
+        double legacyMean=0,legacyWorst=0,lateMean=0,lateWorst=0;
+        simulated(false,legacyMean,legacyWorst);
+        simulated(true,lateMean,lateWorst);
+        if(!(lateMean+3.0<legacyMean)||!(lateWorst+3.0<legacyWorst))
+            throw std::runtime_error("Late ticks did not cut displayed latency");
+        // 3. Menu wait wakes on a queued key before its deadline and leaves
+        //    the event for events().
+        SDL_Event key{};
+        key.type=SDL_EVENT_KEY_DOWN;
+        key.key.scancode=SDL_SCANCODE_F13;key.key.key=SDLK_F13;key.key.down=true;
+        key.key.windowID=SDL_GetWindowID(win);
+        SDL_PushEvent(&key);
+        const Uint64 wakeAt=SDL_GetTicksNS();
+        const bool woke=FrameClock::waitInput(wakeAt+100000000ull);
+        const double wakeMs=double(SDL_GetTicksNS()-wakeAt)/1e6;
+        if(!woke||wakeMs>25||!SDL_HasEvent(SDL_EVENT_KEY_DOWN))
+            throw std::runtime_error("Menu input wake");
+        SDL_Event drain;
+        while(SDL_PollEvent(&drain)){}
+        if(FrameClock::waitInput(SDL_GetTicksNS()+12000000ull))
+            throw std::runtime_error("Menu wait without input");
+        // 4. Option persistence.
+        const bool saved=lowLatency;
+        lowLatency=false;store();
+        if(!command("init")||state["config"].value("lowLatency",true)!=false)
+            throw std::runtime_error("Low latency option persistence");
+        lowLatency=saved;store();
+        std::cout<<"PASS input latency: frame grid, early menu wake, late vsync ticks "
+                 <<"(60 Hz model mean "<<legacyMean<<" -> "<<lateMean<<" ms, worst "
+                 <<legacyWorst<<" -> "<<lateWorst<<" ms) and option persistence\n";
+    }
     void run(bool smoke){
         if(smoke){
 #ifndef __ANDROID__
@@ -1736,7 +1911,7 @@ struct App {
                     throw std::runtime_error("Language restore");
                 std::cout<<"PASS partial pt-BR selection and return to Japanese\n";
             }
-            verifyModes();verifyDisplay();verifyTouch();
+            verifyModes();verifyDisplay();verifyTouch();verifyLatency();
             verifyMusic();page="home";
             for(int bonus=0;bonus<=3;++bonus)for(int rate=0;rate<=2;++rate){
                 xpBonus=bonus;encounterRate=rate;store();
@@ -1780,8 +1955,11 @@ struct App {
                 throw std::runtime_error("Settings did not persist");
             std::cout<<"PASS clicks and Back on seven menus without focusing Quit, saved volume\n";
         }
-        Uint64 next=SDL_GetTicksNS();
+        FrameClock clock;
+        clock.reset();
+        bool early=false;
         for(int n=0;running;n++){
+            const Uint64 frameStart=SDL_GetTicksNS();
             events();
             SDL_SetRenderDrawColor(renderer,0,0,0,255);
             SDL_RenderClear(renderer);
@@ -1833,12 +2011,19 @@ struct App {
 #endif
                 SDL_DestroySurface(surf);
             }
+            const Uint64 presentCall=SDL_GetTicksNS();
             SDL_RenderPresent(renderer);
+            const Uint64 presentReturn=SDL_GetTicksNS();
+            clock.observe(frameStart,presentCall,presentReturn);
             // Only idle UI frames are throttled. Preserve the game tick rate.
-            next+=1000000000ull/((playing||smoke||!eco)?60:30);
-            auto now=SDL_GetTicksNS();
-            if(next>now)SDL_DelayPrecise(next-now);
-            else if(now-next>33333334)next=now;
+            const Uint64 period=(playing||smoke||!eco)?FrameClock::tick:FrameClock::idle;
+            const bool allowLate=lowLatency&&playing&&!smoke&&vsync&&displayVblank60();
+            const Uint64 deadline=clock.frameDeadline(presentReturn,period,allowLate,early);
+            early=false;
+            if(deadline>presentReturn){
+                if(lowLatency&&!playing&&!smoke)early=FrameClock::waitInput(deadline);
+                else SDL_DelayPrecise(deadline-presentReturn);
+            }
         }
     }
     ~App(){

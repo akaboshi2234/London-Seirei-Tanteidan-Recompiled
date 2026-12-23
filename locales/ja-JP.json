@@ -89,6 +89,7 @@
   "modernHint": "対応マップで自動ワイド表示。",
   "manualHint": "お好みの画面設定を保存します。",
   "eco": "メニューの省電力設定 (30 FPS)",
+  "lowLatency": "入力遅延を抑える",
   "touchOn": "タッチ操作を表示",
   "aspect": "画面比率",
   "adaptive": "自動",

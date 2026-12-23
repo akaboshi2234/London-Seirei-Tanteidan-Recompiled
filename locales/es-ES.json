@@ -89,6 +89,7 @@
   "modernHint": "Pantalla ancha automática en mapas compatibles.",
   "manualHint": "Aquí se guardan tus ajustes de imagen.",
   "eco": "Ahorrar energía en el menú (30 FPS)",
+  "lowLatency": "Baja latencia de entrada",
   "touchOn": "Mostrar controles táctiles",
   "aspect": "Proporción",
   "adaptive": "Adaptativa",

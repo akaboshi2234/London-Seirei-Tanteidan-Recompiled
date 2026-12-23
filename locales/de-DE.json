@@ -89,6 +89,7 @@
   "modernHint": "Automatisches Breitbild auf unterstützten Karten.",
   "manualHint": "Hier werden deine Bildeinstellungen gespeichert.",
   "eco": "Energie sparen im Menü (30 FPS)",
+  "lowLatency": "Geringe Eingabelatenz",
   "touchOn": "Touch-Steuerung anzeigen",
   "aspect": "Seitenverhältnis",
   "adaptive": "Automatisch",

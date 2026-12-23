@@ -89,6 +89,7 @@
   "modernHint": "Automatic widescreen on compatible maps.",
   "manualHint": "Your custom picture settings are saved here.",
   "eco": "Save power in menus (30 FPS)",
+  "lowLatency": "Low input latency",
   "touchOn": "Show touch controls",
   "aspect": "Aspect ratio",
   "adaptive": "Adaptive",

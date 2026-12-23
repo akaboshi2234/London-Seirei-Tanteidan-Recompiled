@@ -89,6 +89,7 @@
   "modernHint": "지원 맵에서 와이드 화면을 자동 적용합니다.",
   "manualHint": "사용자 화면 설정을 저장합니다.",
   "eco": "메뉴 절전 모드 (30 FPS)",
+  "lowLatency": "입력 지연 최소화",
   "touchOn": "터치 버튼 표시",
   "aspect": "화면 비율",
   "adaptive": "자동",

@@ -89,6 +89,7 @@
   "modernHint": "支援的地圖會自動啟用寬螢幕。",
   "manualHint": "在此儲存自訂畫面設定。",
   "eco": "選單省電模式 (30 FPS)",
+  "lowLatency": "低輸入延遲",
   "touchOn": "顯示觸控按鈕",
   "aspect": "畫面比例",
   "adaptive": "自適應",

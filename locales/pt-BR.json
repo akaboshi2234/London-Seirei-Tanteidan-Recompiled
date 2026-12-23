@@ -89,6 +89,7 @@
   "modernHint": "Widescreen automático em mapas compatíveis.",
   "manualHint": "Sua configuração de imagem fica salva aqui.",
   "eco": "Economizar energia no menu (30 FPS)",
+  "lowLatency": "Baixa latência dos controles",
   "touchOn": "Mostrar controles de toque",
   "aspect": "Proporção",
   "adaptive": "Adaptativa",

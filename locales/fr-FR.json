@@ -89,6 +89,7 @@
   "modernHint": "Écran large automatique sur les cartes compatibles.",
   "manualHint": "Vos réglages d’image sont enregistrés ici.",
   "eco": "Économie d’énergie dans le menu (30 FPS)",
+  "lowLatency": "Faible latence des commandes",
   "touchOn": "Afficher les commandes tactiles",
   "aspect": "Format",
   "adaptive": "Adaptatif",
