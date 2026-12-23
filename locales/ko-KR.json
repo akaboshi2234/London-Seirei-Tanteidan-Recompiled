@@ -161,8 +161,5 @@
   "updateAvailable": "업데이트가 있습니다: v%s",
   "updateOpen": "릴리스 열기",
   "updateUpToDate": "최신 상태입니다.",
-  "updateError": "업데이트 확인 실패",
-  "feedback": "오류 보고",
-  "feedbackHint": "버그나 번역 오류를 런처 제작자에게 직접 보내세요. 이메일 앱에 초안이 열리면 세부 정보를 추가해 보내면 됩니다.",
-  "feedbackButton": "이메일로 보내기"
+  "updateError": "업데이트 확인 실패"
 }

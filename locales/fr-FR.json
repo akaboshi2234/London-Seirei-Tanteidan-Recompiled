@@ -161,8 +161,5 @@
   "updateAvailable": "Mise à jour disponible : v%s",
   "updateOpen": "Ouvrir la release",
   "updateUpToDate": "Vous êtes à jour.",
-  "updateError": "Échec de la vérification des mises à jour",
-  "feedback": "Signaler une erreur",
-  "feedbackHint": "Envoyez un bug ou une erreur de traduction directement à l’auteur. Votre application de messagerie s’ouvre avec un message prêt ; ajoutez les détails et envoyez.",
-  "feedbackButton": "Envoyer par e-mail"
+  "updateError": "Échec de la vérification des mises à jour"
 }

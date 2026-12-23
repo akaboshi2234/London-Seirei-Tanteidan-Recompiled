@@ -221,18 +221,6 @@ static bool parseVersion(const std::string& text,int parts[3]){
     return got==3;
 }
 
-static Str urlEncodeText(const Str& text){
-    Str out;
-    static const char* hex="0123456789ABCDEF";
-    for(unsigned char c:text){
-        if((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.'||c=='~')
-            out+=char(c);
-        else if(c==' ')out+='+';
-        else {out+='%';out+=hex[c>>4];out+=hex[c&15];}
-    }
-    return out;
-}
-
 static bool updateIsNewer(const std::string& current,const std::string& latest){
     int a[3]={},b[3]={};
     if(!parseVersion(current,a)||!parseVersion(latest,b))return false;
@@ -651,15 +639,6 @@ struct App {
             updateRunning=false;updateChecked=true;
         });
         updateThread.detach();
-    }
-    void openFeedback(){
-        Str msg="Bug/erro de tradução no London Seirei Tanteidan Recompiled v";
-        msg+=APP_VERSION;
-        msg+=".\n\nO que aconteceu:\n\nOnde estava:\n\nO que esperava:\n";
-        Str subject="Bug/erro de tradução - London Seirei Tanteidan Recompiled v";
-        subject+=APP_VERSION;
-        const Str url="mailto:forjamarciana@gmail.com?subject="+urlEncodeText(subject)+"&body="+urlEncodeText(msg);
-        if(!SDL_OpenURL(url.c_str()))error=SDL_GetError();
     }
     void store(){
         rememberLayout();
@@ -1189,11 +1168,6 @@ struct App {
                     TextColored(ImVec4(1,.77f,.44f,1),"%s",trf("updateAvailable",ver).c_str());
                     if(action("updateOpen")&&!SDL_OpenURL(updateUrl.c_str()))error=SDL_GetError();
                 }
-                EndTabItem();
-            }
-            if(tab("feedback",5)){
-                TextWrapped("%s",tr("feedbackHint"));
-                if(Button((Str(tr("feedbackButton"))+"##feedback").c_str(),{-1,40}))openFeedback();
                 EndTabItem();
             }
             EndTabBar();

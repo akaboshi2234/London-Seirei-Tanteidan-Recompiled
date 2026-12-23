@@ -161,8 +161,5 @@
   "updateAvailable": "Aggiornamento disponibile: v%s",
   "updateOpen": "Apri release",
   "updateUpToDate": "Sei aggiornato.",
-  "updateError": "Controllo aggiornamenti fallito",
-  "feedback": "Segnala un errore",
-  "feedbackHint": "Invia un bug o un errore di traduzione direttamente all’autore. Il tuo programma di posta si apre con un messaggio pronto; aggiungi i dettagli e invia.",
-  "feedbackButton": "Invia via e-mail"
+  "updateError": "Controllo aggiornamenti fallito"
 }
