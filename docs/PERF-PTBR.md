@@ -196,7 +196,7 @@ LONDON_PT_PERF=1 LONDON_TEST_ROOT=/path/to/private/profile \
   removed a patched block; that happens on 59 of 1800 frames and costs
   microseconds.
 * Windows uses the same `host.cpp`; the Windows portable build is compiled by
-  the GitHub Actions workflow on push to `linux-port`/`main`.
+  the GitHub Actions workflow on push to `main`.
 
 ## v0.5.2: full-game audit (frame time, FPS, input latency)
 

@@ -2,7 +2,7 @@ name: Linux portable package
 
 on:
   push:
-    branches: [main, linux-port]
+    branches: [main]
     tags: ['v*']
   pull_request:
   workflow_dispatch:

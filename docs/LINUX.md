@@ -107,7 +107,7 @@ them. It also never contains Windows-only `vendor/SDL3/lib` binaries.
 Use the `London-Recompiled-Linux-x64` artifact from the **Linux portable
 package** workflow for the exact release commit, not a launcher built on your
 workstation. Extract the workflow ZIP to get the versioned `.tar.gz`. Pushes to
-`linux-port`, `main` and `v*` tags produce artifacts without modifying releases.
+`main` and `v*` tags produce artifacts without modifying releases.
 
 The workflow builds the launcher and static SDL3 inside Ubuntu 22.04. It
 extracts the archive and rejects a GLIBC requirement above 2.35, missing
