@@ -30,6 +30,7 @@
 #include "../../install.h"
 #endif
 #ifdef _WIN32
+#define NOMINMAX
 #include <windows.h>
 #include <winhttp.h>
 #else
@@ -148,7 +149,7 @@ static bool updateHttpGet(const std::string& url,std::string& body,std::string& 
         nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE):nullptr;
     const wchar_t headers[]=L"Accept: application/vnd.github+json\r\nUser-Agent: LondonRecompiled/0.6.0\r\n";
     bool ok=conn&&req&&
-        WinHttpAddRequestHeaders(req,headers)&&
+        WinHttpAddRequestHeaders(req,headers,sizeof(headers)-sizeof(wchar_t),0)&&
         WinHttpSendRequest(req,nullptr,0,nullptr,0,0,0)&&WinHttpReceiveResponse(req,nullptr);
     if(!ok){err="HTTP request failed";if(req)WinHttpCloseHandle(req);if(conn)WinHttpCloseHandle(conn);WinHttpCloseHandle(session);return false;}
     DWORD status=0,len=sizeof(status);
