@@ -4,6 +4,7 @@
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
 #include "json.hpp"
+#include "audio_output.hpp"
 #include <array>
 #include <vector>
 #include <algorithm>
@@ -114,6 +115,10 @@ struct App {
     SDL_Renderer* renderer{};
     SDL_Texture *screen{},*preview{};
     SDL_AudioStream* sound{};
+    bool enhancedAudio=false;
+    int gameVolume=100, audioPrimeFrames=800;
+    london::audio::Output audioOutput;
+    std::array<float,2*london::audio::Output::maxFrames(london::audio::tickFrames)> enhancedPcm{};
     SDL_AudioDeviceID device{};
     SDL_Gamepad* pad{};
     std::array<unsigned char,230400> rgb{};
@@ -255,19 +260,56 @@ struct App {
              {"debugSurvival",debugSurvival},
              {"memoryCard",memoryCard},{"memoryCard2",memoryCard2},
              {"memoryCardFile1",memCardFile1},{"memoryCardFile2",memCardFile2},
+             {"enhancedAudio",enhancedAudio},{"gameVolume",gameVolume},
              {"musicVolume",musicVolume},{"musicRepeat",musicRepeat},{"musicShuffle",musicShuffle}};
         cfg.update(picture());
         command("settings",cfg.dump());
     }
+    void clearAudio(){
+        if(sound)SDL_ClearAudioStream(sound);
+        audioOutput.reset();
+    }
     void audio(SDL_AudioDeviceID id){
-        if(sound) SDL_DestroyAudioStream(sound);
-        SDL_AudioSpec spec{SDL_AUDIO_S16,2,44100};
+        using namespace london::audio;
+        if(sound)SDL_DestroyAudioStream(sound);
+        audioOutput.reset();
+        SDL_AudioSpec spec{enhancedAudio?SDL_AUDIO_F32:SDL_AUDIO_S16,2,enhancedAudio?enhancedRate:sourceRate};
+        const bool periodHint=enhancedAudio && !SDL_GetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES) &&
+            SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES,"512");
         sound=SDL_OpenAudioDeviceStream(id,&spec,nullptr,nullptr);
+        if(!sound)error=SDL_GetError();
+        if(periodHint)SDL_ResetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES);
         device=id;
         if(sound){
+            int period=0;
+            SDL_AudioSpec actual{};
+            SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(sound),&actual,&period);
+            audioPrimeFrames=primeFrames(period,actual.freq);
             SDL_SetAudioStreamGain(sound,volume/100.f);
             SDL_ResumeAudioStreamDevice(sound);
-        }else error=SDL_GetError();
+        }
+    }
+    int audioBlockBytes()const{return enhancedAudio?sizeof(enhancedPcm):sizeof(pcm);}
+    void queueAudio(int frames,int gainPercent,bool prime){
+        if(!sound)return;
+        if(enhancedAudio){
+            if(prime&&SDL_GetAudioStreamQueued(sound)==0){
+                static const std::array<float,1600> silence{};
+                SDL_PutAudioStreamData(sound,silence.data(),audioPrimeFrames*2*sizeof(float));
+            }
+            const int count=audioOutput.process(pcm.data(),frames,enhancedPcm.data(),gainPercent/100.f);
+            SDL_PutAudioStreamData(sound,enhancedPcm.data(),count*2*sizeof(float));
+        }else{
+            if(prime&&SDL_GetAudioStreamQueued(sound)==0){
+                static const short silence[1470]{};
+                SDL_PutAudioStreamData(sound,silence,sizeof silence);
+            }
+            if(gainPercent!=100){
+                const float gain=gainPercent/100.f;
+                for(int i=0;i<frames*2;++i)pcm[i]=static_cast<short>(std::lround(pcm[i]*gain));
+            }
+            SDL_PutAudioStreamData(sound,pcm.data(),frames*2*sizeof(short));
+        }
     }
     void video(){
 #ifndef __ANDROID__
@@ -307,6 +349,8 @@ struct App {
         custom[1]=std::clamp(custom[1],240,4320);
         editSize=custom;
         volume=std::clamp(cfg.value("volume",80),0,100);
+        gameVolume=std::clamp(cfg.value("gameVolume",100),0,100);
+        enhancedAudio=cfg.value("enhancedAudio",false);
         musicVolume=std::clamp(cfg.value("musicVolume",80),0,100);
         musicRepeat=std::clamp(cfg.value("musicRepeat",0),0,2);
         musicShuffle=cfg.value("musicShuffle",false);
@@ -375,7 +419,7 @@ struct App {
         refreshCampaign=true;
         playing=false; page="home";lastPage.clear();
         navArmed=false;GetIO().ClearInputKeys();GetIO().ClearEventsQueue();
-        if(sound) SDL_ClearAudioStream(sound);
+        clearAudio();
 #ifdef __ANDROID__
         fingers.clear();
 #endif
@@ -385,7 +429,7 @@ struct App {
         musicStop(true);
         if(!command(load?"load":"new",std::to_string(index))) return false;
         playing=true; error.clear(); notice.clear();
-        if(sound) SDL_ClearAudioStream(sound);
+        clearAudio();
         return true;
     }
     bool replay(int index){
@@ -393,7 +437,7 @@ struct App {
         musicStop(true);
         if(!command("replay",std::to_string(index))) return false;
         playing=true; error.clear(); notice.clear();
-        if(sound) SDL_ClearAudioStream(sound);
+        clearAudio();
         return true;
     }
     bool resumeCampaign(){
@@ -401,7 +445,7 @@ struct App {
         musicStop(true);
         if(!command("resumeCampaign"))return false;
         playing=true; error.clear(); notice.clear();
-        if(sound) SDL_ClearAudioStream(sound);
+        clearAudio();
         return true;
     }
     // Hidden New Game+: only reachable after the confirmation dialog. Nothing
@@ -411,7 +455,7 @@ struct App {
         musicStop(true);
         if(!command("newGamePlus"))return false;
         playing=true; error.clear(); notice=tr("ngplusStarted");
-        if(sound) SDL_ClearAudioStream(sound);
+        clearAudio();
         return true;
     }
     bool ngplusDialog=false,ngplusWarningShown=false,ngplusButtonDrawn=false;
@@ -716,6 +760,13 @@ struct App {
             if(sound) SDL_SetAudioStreamGain(sound,volume/100.f);
             store();
         }
+        if(SliderInt((Str(tr("audioGameVolume"))+"##audio-game-volume").c_str(),&gameVolume,0,100,"%d%%"))store();
+        if(SliderInt((Str(tr("audioPlayerVolume"))+"##audio-player-volume").c_str(),&musicVolume,0,100,"%d%%"))store();
+        if(Checkbox((Str(tr("audioEnhanced"))+"##audio-enhanced").c_str(),&enhancedAudio)){
+            audio(device);
+            store();
+        }
+        TextWrapped("%s",tr("audioEnhancedHint"));
         const char* current=device==SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK?tr("auto"):SDL_GetAudioDeviceName(device);
         const Str audioLabel=Str(tr("audio"))+"##audio";
         if(BeginCombo(audioLabel.c_str(),current?current:tr("auto"))){
@@ -1171,14 +1222,11 @@ struct App {
             if(result<0){error=output;pause();return false;}
             if(result&1)break;
         }
-        if(sound && rate!=1)SDL_ClearAudioStream(sound);
+        if(sound && rate!=1)clearAudio();
         if(sound && rate==1){
-            if((result&1) || SDL_GetAudioStreamQueued(sound)>2940*6)SDL_ClearAudioStream(sound);
-            if(SDL_GetAudioStreamQueued(sound)==0){
-                static const short silence[1470]{};
-                SDL_PutAudioStreamData(sound,silence,sizeof silence);
-            }
-            SDL_PutAudioStreamData(sound,pcm.data(),2940);
+            const int maxBlocks=enhancedAudio?3:6;
+            if((result&1) || SDL_GetAudioStreamQueued(sound)>audioBlockBytes()*maxBlocks)clearAudio();
+            queueAudio(london::audio::tickFrames,gameVolume,true);
         }
 
         int width=(result&2)?requested:320;
@@ -1563,6 +1611,51 @@ struct App {
             std::cout<<"PASS pt-BR coverage parser, fallback label and locale keys\n";
         }
     }
+    void verifyAudio(){
+        const Str savedPage=page;
+        const json savedLang=lang;
+        const auto savedDevice=device;
+        const bool savedEnhanced=enhancedAudio;
+        const int savedGame=gameVolume,savedMusic=musicVolume;
+        if(locales.size()!=10)throw std::runtime_error("Expected ten launcher locales");
+        for(const auto& [id,dict]:locales)
+            for(const auto* key:{"audioGameVolume","audioPlayerVolume","audioEnhanced","audioEnhancedHint"})
+                if(dict.value(key,Str{}).empty())throw std::runtime_error(id+": missing "+key);
+        SDL_AudioSpec format{};
+        for(bool enhanced:{false,true}){
+            enhancedAudio=enhanced;
+            audio(savedDevice);
+            if(!sound||!SDL_GetAudioStreamFormat(sound,&format,nullptr)||
+               format.freq!=(enhanced?48000:44100)||format.format!=(enhanced?SDL_AUDIO_F32:SDL_AUDIO_S16))
+                throw std::runtime_error("Wrong audio output format");
+            // Pause the consumer to count precisely what was submitted.
+            SDL_PauseAudioStreamDevice(sound);
+            pcm.fill(0);
+            queueAudio(london::audio::tickFrames,100,true);
+            const int prime=enhanced?audioPrimeFrames*2*int(sizeof(float)):audioBlockBytes();
+            if(SDL_GetAudioStreamQueued(sound)!=audioBlockBytes()+prime)
+                throw std::runtime_error("Unexpected audio priming size");
+        }
+        gameVolume=67;musicVolume=45;store();
+        if(!command("init")||state["config"]["enhancedAudio"]!=true||
+           state["config"]["gameVolume"]!=67||state["config"]["musicVolume"]!=45)
+            throw std::runtime_error("Audio settings did not persist");
+        page="settings";probeTab=1;lastPage.clear();
+        fs::create_directories("generated");
+        for(const auto* id:{"pt-BR","en-US","ja-JP"}){
+            lang=locales.at(id);
+            menu();menu();
+            auto* surface=SDL_RenderReadPixels(renderer,nullptr);
+            if(!surface)throw std::runtime_error(SDL_GetError());
+            const bool saved=SDL_SaveBMP(surface,(Str("generated/ui-audio-")+id+".bmp").c_str());
+            SDL_DestroySurface(surface);
+            if(!saved)throw std::runtime_error(SDL_GetError());
+        }
+        probeTab=-1;page=savedPage;lang=savedLang;lastPage.clear();
+        enhancedAudio=savedEnhanced;gameVolume=savedGame;musicVolume=savedMusic;
+        audio(savedDevice);store();
+        std::cout<<"PASS audio modes, queue priming, separate volumes and ten locales\n";
+    }
     void verifyWidgetIds(){
         auto& io=GetIO();
         const bool previousDebug=io.ConfigDebugHighlightIdConflicts;
@@ -1912,7 +2005,7 @@ struct App {
                 std::cout<<"PASS partial pt-BR selection and return to Japanese\n";
             }
             verifyModes();verifyDisplay();verifyTouch();verifyLatency();
-            verifyMusic();page="home";
+            verifyAudio();verifyMusic();page="home";
             for(int bonus=0;bonus<=3;++bonus)for(int rate=0;rate<=2;++rate){
                 xpBonus=bonus;encounterRate=rate;store();
                 if(!command("init")||state["config"]["xpBonus"]!=bonus||state["config"]["encounterRate"]!=rate)
