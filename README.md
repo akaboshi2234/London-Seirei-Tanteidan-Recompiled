@@ -9,7 +9,7 @@ A fan-made PC port of the Japanese PlayStation RPG *London Seirei Tanteidan*, ru
 **Windows**
 1. Download the ZIP and extract it to a short, writable folder (for example `C:\LondonRecompiled`).
 2. Open `LondonRecompiled.exe` and pick your Japanese disc: a `.bin` or a `.chd`.
-3. The first run prepares the game and builds it locally — this takes a few minutes. When the launcher opens, choose your language and press Play.
+3. The first run prepares the game and builds it locally — usually less than a minute on a typical PC. When the launcher opens, choose your language and press Play.
 
 **Linux**
 1. Download the `.tar.gz` and extract it. Starting with v0.4.2, Linux packages target **x86-64 with glibc 2.35 or newer** and include SDL3. The package also includes the full launcher source and `scripts/build-launcher-linux.sh` if you prefer to build it yourself.
@@ -58,7 +58,7 @@ Measured on a clean Linux setup; Windows prepares the same game files. `recompda
 
 ## More
 
-- [Linux guide](docs/LINUX.md) · [Gameplay settings](docs/GAMEPLAY.md) · [Music player](docs/MUSIC.md) · [Screens/widescreen](docs/WIDESCREEN.md)
+- [Linux guide](docs/LINUX.md) · [Gameplay settings](docs/GAMEPLAY.md) · [Music player](docs/MUSIC.md) · [Screens/widescreen](docs/WIDESCREEN.md) · [Setup speed](docs/SETUP-SPEED.md)
 - [Credits](CREDITS.md) · [License](LICENSE)
 
 When reporting an issue, say which OS you're on, the game language, the scene and what you did. Keep your disc image, saves and generated files private — they are yours.

@@ -121,6 +121,7 @@
   "setupStepDownload": "Baixando patch em inglês...",
   "setupStepJp": "Preparando versão japonesa...",
   "setupStepEn": "Preparando versão em inglês...",
+  "setupStepCompile": "Compilando os módulos japonês e inglês...",
   "setupStepCompileJp": "Compilando módulo japonês...",
   "setupStepCompileEn": "Compilando módulo em inglês...",
   "setupStepReady": "Pronto!",

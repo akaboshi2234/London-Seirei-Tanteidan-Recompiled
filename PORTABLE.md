@@ -3,9 +3,9 @@
 Extract the entire ZIP into a short, writable path. Open LondonRecompiled.exe
 and select your clean Japanese SLPS-01787 BIN or CHD. A preparation window shows the
 current step and progress while setup runs. Keep the window open until setup
-finishes. The first run builds both editions locally and can take several
-minutes. Subsequent launches use the prepared files. No Python, system compiler
-or administrator access is needed.
+finishes. The first run builds both editions locally in parallel and usually
+takes about a minute. Subsequent launches use the prepared files. No Python,
+system compiler or administrator access is needed.
 
 For CHD only, put MAME's `chdman.exe` in `tools` beside the launcher or on PATH.
 `RECOMPLAUNCHER_CHDMAN` overrides both with an explicit executable path.

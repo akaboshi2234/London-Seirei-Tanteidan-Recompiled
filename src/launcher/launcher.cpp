@@ -2092,7 +2092,7 @@ static const char* prepPhaseKey(int phase,const Str& detail){
     case 2:return detail=="download"?"setupStepDownload":"setupStepPatch";
     case 3:return "setupStepJp";
     case 4:return "setupStepEn";
-    case 5:return "setupStepCompileJp";
+    case 5:return "setupStepCompile";
     case 6:return "setupStepCompileEn";
     case 7:return "setupStepReady";
     case 8:return "setupStepMusic";

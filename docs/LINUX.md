@@ -26,7 +26,9 @@ file dialog, patcher download and compiler invocation have platform layers.
 - To build the game modules on first run: a C++20 compiler (`g++` or `clang++`
   from PATH, or set `CXX`), **or** a Linux Zig binary placed at `tools/zig/zig`
   (with its `lib/` directory) in the executable folder. Bundled Zig takes
-  precedence over the system compiler.
+  precedence over the system compiler. `clang++` is preferred when available
+  because it compiles the generated module about three times faster than `g++`;
+  both editions are compiled at the same time.
 - Internet access to download the Cabal Translations 1.2.2 patch with `curl`
   or `wget`, or put `english.xdelta` beside `LondonRecompiled` for offline use.
 - About 1 GB of free space for the first setup: the prepared runtime and music take about 488 MB, and peak disk use during setup is about 541 MB.
@@ -143,11 +145,16 @@ The launcher then:
    `331a2f5686ad5cfce10dd5c5f2ad4ab718b9a0d3d9719a9e13e4e8af8f617b4d`)
    using `curl`, then `wget`.
 2. Runs `prepare()` for the Japanese and English editions and compiles both
-   modules locally, writing progress lines and `compile.log` on failure.
+   modules locally in parallel, writing progress lines and `compile.log` on
+   failure.
 3. Writes everything derived from the disc into `recompdata/runtime-v3` beside
    the executable, including `original.iso`, `generated/`, the prepared
    executables, `disc.json` and the compiled modules, then adds the `complete`
    marker and starts the launcher.
+
+On a typical PC this first run takes about half a minute with `clang++`
+(about 80 s with only `g++`); `docs/SETUP-SPEED.md` has the measured per-phase
+timings.
 
 For headless or scripted setup, or to choose the file explicitly:
 

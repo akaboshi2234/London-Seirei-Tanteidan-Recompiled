@@ -121,6 +121,7 @@
   "setupStepDownload": "Downloading English patch...",
   "setupStepJp": "Preparing Japanese version...",
   "setupStepEn": "Preparing English version...",
+  "setupStepCompile": "Compiling Japanese and English modules...",
   "setupStepCompileJp": "Compiling Japanese module...",
   "setupStepCompileEn": "Compiling English module...",
   "setupStepReady": "Ready!",
