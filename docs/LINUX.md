@@ -127,11 +127,9 @@ python3 scripts/check-linux-abi.py /path/to/unpacked-package/LondonRecompiled
 ./LondonRecompiled
 ```
 
-For CHD only, install `chdman` (often `mame-tools`) on PATH or put it in
-`tools/chdman` beside the launcher. Set `RECOMPLAUNCHER_CHDMAN` to an executable
-path to override both. Setup runs `chdman extractcd` in a temporary directory
-under `recompdata`, removes the CUE and BIN after validation, and skips
-conversion when the prepared runtime is complete.
+For CHD, setup decodes the image natively (built-in CHD reader, no extra
+tools). It rebuilds the BIN in memory, validates it, and skips everything
+when the prepared runtime is complete.
 
 Select the original Japanese **SLPS-01787** BIN or CHD. Setup checks the raw BIN (SHA-256
 `c0924299959a03393bab8d0aa986456135a098d9b3a402ba8a9347cdcc1eab5f`,
