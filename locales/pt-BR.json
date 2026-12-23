@@ -278,5 +278,11 @@
   "guideNotAvailable": "não disponível",
   "guideSpriteMissing": "Sprite não disponível para este registro",
   "guideProfileNote": "Guia por perfil: sobrevive a reinícios e à troca de saves; não modifica os saves do jogo.",
-  "guideChapterUnknown": "Capítulo desconhecido"
+  "guideChapterUnknown": "Capítulo desconhecido",
+  "battleSpeed": "Velocidade da batalha",
+  "battleNormal": "Normal",
+  "battleInstant": "Instantânea",
+  "battleSpeedHint": "2x, 4x e Instantânea aceleram só as batalhas e suas animações. A música e os efeitos sonoros continuam na velocidade normal.",
+  "autobattle": "Batalha automática",
+  "autobattleHint": "Ataca e confirma os alvos automaticamente durante as batalhas."
 }

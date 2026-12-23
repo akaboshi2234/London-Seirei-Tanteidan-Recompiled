@@ -161,5 +161,11 @@
   "updateAvailable": "업데이트가 있습니다: v%s",
   "updateOpen": "릴리스 열기",
   "updateUpToDate": "최신 상태입니다.",
-  "updateError": "업데이트 확인 실패"
+  "updateError": "업데이트 확인 실패",
+  "battleSpeed": "전투 속도",
+  "battleNormal": "보통",
+  "battleInstant": "즉시",
+  "battleSpeedHint": "2x, 4x, 즉시는 전투와 그 연출만 빠르게 합니다. 음악과 효과음은 원래 속도를 유지합니다.",
+  "autobattle": "자동 전투",
+  "autobattleHint": "전투 중 자동으로 공격하고 대상을 확인합니다."
 }

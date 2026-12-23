@@ -161,5 +161,11 @@
   "updateAvailable": "Update verfügbar: v%s",
   "updateOpen": "Release öffnen",
   "updateUpToDate": "Sie sind aktuell.",
-  "updateError": "Update-Prüfung fehlgeschlagen"
+  "updateError": "Update-Prüfung fehlgeschlagen",
+  "battleSpeed": "Kampfgeschwindigkeit",
+  "battleNormal": "Normal",
+  "battleInstant": "Sofort",
+  "battleSpeedHint": "2x, 4x und Sofort beschleunigen nur Kämpfe und ihre Animationen. Musik und Effekte behalten ihre normale Geschwindigkeit.",
+  "autobattle": "Autokampf",
+  "autobattleHint": "Greift in Kämpfen automatisch an und bestätigt Ziele."
 }

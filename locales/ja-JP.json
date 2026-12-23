@@ -161,5 +161,11 @@
   "updateAvailable": "アップデートがあります: v%s",
   "updateOpen": "リリースを開く",
   "updateUpToDate": "最新です。",
-  "updateError": "アップデートの確認に失敗しました"
+  "updateError": "アップデートの確認に失敗しました",
+  "battleSpeed": "戦闘速度",
+  "battleNormal": "通常",
+  "battleInstant": "即時",
+  "battleSpeedHint": "2x・4x・即時は戦闘とその演出だけを高速化します。音楽と効果音は通常の速度のままです。",
+  "autobattle": "オートバトル",
+  "autobattleHint": "戦闘中に自動で攻撃し、対象を決定します。"
 }

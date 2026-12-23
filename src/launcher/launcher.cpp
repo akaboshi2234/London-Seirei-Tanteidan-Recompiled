@@ -296,6 +296,10 @@ struct App {
     const std::array<int,actionCount> defaultKeys=keys,defaultButtons=buttons;
     std::array<int,2> custom{1280,960},editSize{1280,960};
     int xpBonus=0,encounterRate=0;
+    // Battle speed (0 normal, 1 2x, 2 4x, 3 instant) and simple autobattle.
+    // Applied only inside battles; music and sound effects keep normal speed.
+    int battleSpeed=0;
+    bool autobattle=false;
     bool debugSurvival=false;
     int volume=80, mode=0, size=0, dead=22;
     bool vsync=true, crt=false;
@@ -651,10 +655,17 @@ struct App {
              {"memoryCard",memoryCard},{"memoryCard2",memoryCard2},
              {"memoryCardFile1",memCardFile1},{"memoryCardFile2",memCardFile2},
              {"enhancedAudio",enhancedAudio},{"gameVolume",gameVolume},
+             {"battleSpeed",battleSpeed},{"autobattle",autobattle},
              {"musicVolume",musicVolume},{"musicRepeat",musicRepeat},{"musicShuffle",musicShuffle},
              {"checkUpdates",checkUpdates}};
         cfg.update(picture());
         command("settings",cfg.dump());
+    }
+    // Read the battle speed and autobattle keys so missing keys keep the
+    // faithful defaults (normal speed, no autobattle).
+    void loadBattleOptions(const json& c){
+        battleSpeed=std::clamp(c.value("battleSpeed",0),0,3);
+        autobattle=c.value("autobattle",false);
     }
     void clearAudio(){
         if(sound)SDL_ClearAudioStream(sound);
@@ -719,6 +730,7 @@ struct App {
         if(!command("init")) throw std::runtime_error(error);
         cfg=state["config"];
         debugSurvival=cfg.contains("debugSurvival")&&cfg["debugSurvival"]==true;
+        loadBattleOptions(cfg);
         memoryCard=cfg.value("memoryCard",true);
         memoryCard2=cfg.value("memoryCard2",false);
         if(cfg.contains("memoryCardFile1")&&cfg["memoryCardFile1"].is_string())memCardFile1=cfg["memoryCardFile1"].get<Str>();
@@ -1137,6 +1149,13 @@ struct App {
                 SetNextItemWidth(-1);
                 if(Combo("##encounterRate",&encounterRate,rates,3))editPicture();
                 TextWrapped("%s",tr("encounterHint"));
+                const char* speeds[]={tr("battleNormal"),"2x","4x",tr("battleInstant")};
+                TextUnformatted(tr("battleSpeed"));
+                SetNextItemWidth(-1);
+                if(Combo("##battleSpeed",&battleSpeed,speeds,4))store();
+                TextWrapped("%s",tr("battleSpeedHint"));
+                if(Checkbox((Str(tr("autobattle"))+"##autobattle").c_str(),&autobattle))store();
+                TextWrapped("%s",tr("autobattleHint"));
                 EndTabItem();
             }
             if(tab("debugTab",3)){
@@ -2246,6 +2265,52 @@ struct App {
         audio(savedDevice);store();
         std::cout<<"PASS audio modes, queue priming, separate volumes and ten locales\n";
     }
+    void verifyBattleSpeed(){
+        const json savedLang=lang;
+        const Str savedPage=page;
+        const int savedSpeed=battleSpeed,savedTab=probeTab;
+        const bool savedAuto=autobattle;
+        if(locales.size()!=10)throw std::runtime_error("Expected ten launcher locales");
+        for(const auto& [id,dict]:locales)
+            for(const auto* key:{"battleSpeed","battleNormal","battleInstant","battleSpeedHint","autobattle","autobattleHint"})
+                if(dict.value(key,Str{}).empty())throw std::runtime_error(id+": missing "+key);
+        // Persistence of every battle speed and the autobattle toggle.
+        for(int speed=0;speed<=3;++speed)for(int on=0;on<=1;++on){
+            battleSpeed=speed;autobattle=on!=0;store();
+            if(!command("init")||state["config"].value("battleSpeed",-1)!=speed||
+               state["config"].value("autobattle",on==0)!=bool(on))
+                throw std::runtime_error("Battle speed settings persistence");
+        }
+        // Absent keys keep the faithful defaults (normal speed, no autobattle).
+        {
+            cfg.erase("battleSpeed");cfg.erase("autobattle");
+            if(!command("settings",cfg.dump()))throw std::runtime_error(error);
+            if(!command("init"))throw std::runtime_error(error);
+            cfg=state["config"];
+            if(cfg.contains("battleSpeed")||cfg.contains("autobattle"))
+                throw std::runtime_error("Battle speed absent keys");
+            loadBattleOptions(cfg);
+            if(battleSpeed!=0||autobattle)throw std::runtime_error("Battle speed defaults");
+        }
+        battleSpeed=savedSpeed;autobattle=savedAuto;store();
+        if(!command("init")||state["config"].value("battleSpeed",-1)!=savedSpeed||
+           state["config"].value("autobattle",false)!=savedAuto)
+            throw std::runtime_error("Battle speed restore");
+        page="settings";probeTab=2;lastPage.clear();
+        fs::create_directories("generated");
+        for(const auto* id:{"pt-BR","en-US","ja-JP"}){
+            lang=locales.at(id);
+            menu();menu();
+            auto* surface=SDL_RenderReadPixels(renderer,nullptr);
+            if(!surface)throw std::runtime_error(SDL_GetError());
+            const bool saved=SDL_SaveBMP(surface,(Str("generated/ui-gameplay-")+id+".bmp").c_str());
+            SDL_DestroySurface(surface);
+            if(!saved)throw std::runtime_error(SDL_GetError());
+        }
+        probeTab=savedTab;page=savedPage;lang=savedLang;lastPage.clear();
+        battleSpeed=savedSpeed;autobattle=savedAuto;store();
+        std::cout<<"PASS battle speed and autobattle options, ten locales and persistence\n";
+    }
     void verifyWidgetIds(){
         auto& io=GetIO();
         const bool previousDebug=io.ConfigDebugHighlightIdConflicts;
@@ -2719,7 +2784,7 @@ struct App {
                 std::cout<<"PASS partial pt-BR selection and return to Japanese\n";
             }
             verifyModes();verifyDisplay();verifyTouch();verifyLatency();
-            verifyAudio();verifyMusic();verify60fps();page="home";
+            verifyAudio();verifyBattleSpeed();verifyMusic();verify60fps();page="home";
             for(int bonus=0;bonus<=3;++bonus)for(int rate=0;rate<=2;++rate){
                 xpBonus=bonus;encounterRate=rate;store();
                 if(!command("init")||state["config"]["xpBonus"]!=bonus||state["config"]["encounterRate"]!=rate)

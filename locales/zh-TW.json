@@ -161,5 +161,11 @@
   "updateAvailable": "有可用更新：v%s",
   "updateOpen": "開啟發布",
   "updateUpToDate": "已是最新版本。",
-  "updateError": "檢查更新失敗"
+  "updateError": "檢查更新失敗",
+  "battleSpeed": "戰鬥速度",
+  "battleNormal": "正常",
+  "battleInstant": "即時",
+  "battleSpeedHint": "2x、4x 與即時只加快戰鬥及其動畫。音樂與音效維持正常速度。",
+  "autobattle": "自動戰鬥",
+  "autobattleHint": "在戰鬥中自動攻擊並確認目標。"
 }

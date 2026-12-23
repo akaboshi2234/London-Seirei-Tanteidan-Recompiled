@@ -13,6 +13,13 @@
 static unsigned xpBonus=0, encounterMode=0;
 static bool debugSurvival=false;
 static unsigned gameEvents=0;
+// Battle speed (host option): during battle the host runs extra game frames
+// per displayed frame with this flag set. Those subtick frames must keep the
+// music/sound clock at 1x, so the vblank-scheduled audio update is skipped
+// while the flag is set (see run()). The host still mixes one 735-frame SPU
+// tick per displayed frame.
+static bool battleHoldAudio=false;
+EXPORT void battle_hold_audio(unsigned hold){battleHoldAudio=hold!=0;}
 EXPORT unsigned module_api_version(){return LONDON_MODULE_API_VERSION;}
 EXPORT unsigned take_game_events(){unsigned e=gameEvents;gameEvents=0;return e;}
 EXPORT void debug_survival(unsigned enabled){debugSurvival=enabled!=0;}
@@ -525,11 +532,18 @@ struct Machine {
         unsigned char spec[1024];
         std::memcpy(spec,specialPages().t,sizeof spec);
         spec[(stop>>10)&1023u]=1;
+        if(battleHoldAudio)spec[(0x800826fcu>>10)&1023u]=1;
         const U bonus=xpBonus,enc=encounterMode;
         while(budget--){
             const U slot=(pc>>10)&1023u;
             const bool special=spec[slot]!=0;
             if(special){
+            if(battleHoldAudio && pc==0x800826fcu){
+                // Subtick battle frame: skip the game's per-vblank audio/sound
+                // update (music driver, sequencer and voice mix) so the audio
+                // clock stays at 1x. Game logic in this frame runs normally.
+                pc=r[31];next=pc+4;continue;
+            }
             if(ptbrHooksActive){
                 // Main battle result tail plus the three standalone result
                 // functions (defeated / escaped / close call) after their

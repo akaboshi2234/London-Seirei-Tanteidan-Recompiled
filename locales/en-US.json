@@ -278,5 +278,11 @@
   "guideNotAvailable": "not available",
   "guideSpriteMissing": "Sprite not available for this entry",
   "guideProfileNote": "Per-profile guide: survives restarts and switching saves; it does not modify game saves.",
-  "guideChapterUnknown": "Unknown chapter"
+  "guideChapterUnknown": "Unknown chapter",
+  "battleSpeed": "Battle speed",
+  "battleNormal": "Normal",
+  "battleInstant": "Instant",
+  "battleSpeedHint": "2x, 4x and Instant speed up only battles and their animations. Music and sound effects keep their normal speed.",
+  "autobattle": "Autobattle",
+  "autobattleHint": "Attacks and confirms targets automatically during battles."
 }

@@ -161,5 +161,11 @@
   "updateAvailable": "Aggiornamento disponibile: v%s",
   "updateOpen": "Apri release",
   "updateUpToDate": "Sei aggiornato.",
-  "updateError": "Controllo aggiornamenti fallito"
+  "updateError": "Controllo aggiornamenti fallito",
+  "battleSpeed": "Velocità battaglia",
+  "battleNormal": "Normale",
+  "battleInstant": "Istantanea",
+  "battleSpeedHint": "2x, 4x e Istantanea accelerano solo le battaglie e le loro animazioni. Musica ed effetti sonori mantengono la velocità normale.",
+  "autobattle": "Battaglia automatica",
+  "autobattleHint": "Attacca e conferma i bersagli automaticamente durante le battaglie."
 }

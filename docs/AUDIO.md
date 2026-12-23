@@ -6,6 +6,8 @@ The default keeps the original 44.1 kHz stereo S16 stream. **Enhanced audio (48 
 
 The soundtrack player's **Repeat one** uses the sequence's own loop markers in enhanced mode, with a 30 ms crossfade that keeps the stream running. Tracks without suitable markers still use the previous restart behavior. This does not change any in-game loops or timing: the SPU still produces 735 stereo frames per tick, including in battle. The output stage emits 800 frames at 48 kHz for the same tick duration.
 
+Battle speed options (Settings → Gameplay, see [GAMEPLAY.md](GAMEPLAY.md)) also leave this clock untouched: accelerated battle ticks skip the guest sound update and mix no audio, so music and effects keep 1× speed and pitch.
+
 ## Local checks
 
 ```sh

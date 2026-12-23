@@ -239,11 +239,25 @@ static_assert(sizeof(Cpu)==LONDON_MODULE_LAYOUT_SIZE);
 static_assert(offsetof(Cpu,ram)==160 && alignof(Cpu)>=4 && alignof(U)==4);
 #include "src/runtime/memcard.hpp"
 static U xpOption=0,encounterOption=0,survivalOption=0;
+// Battle speed (Settings -> Gameplay): 0 normal, 1 2x, 2 4x, 3 instant.
+// Applied only to battle frames (mode 6); music/sound keep their 1x clock.
+static int battleSpeedOption=0;
+static bool autoBattleOption=false;
+// Subtick game frames per displayed frame for 1x/2x/4x/instant. 2x/4x run
+// 2/4 game frames per displayed frame; instant runs up to 16 game frames,
+// capped by a wall-clock budget so turn and result animations finish in a few
+// displayed frames while the launcher still handles input between them.
+static constexpr int kBattleSpeedSubticks[]={0,1,3,15};
+static constexpr double kBattleInstantBudgetMs=80.0;
+static unsigned long long battleKeyFrame=0;
+static bool battleAutoWindow=false;
+static void resetBattleState(){battleKeyFrame=0;battleAutoWindow=false;}
 static bool legacyRuntime=false;
 static unsigned runtimeApi=1;
 struct Module{
     void (*survival)(U)=nullptr;
     void (*gameplayOptions)(U,U)=nullptr;
+    void (*battleHold)(U)=nullptr;
     SDL_SharedObject* obj=nullptr;
     int (*execute)(Cpu*,U,U)=nullptr;
     unsigned (*takeEvents)()=nullptr;
@@ -322,6 +336,7 @@ struct Module{
         takeEvents=(decltype(takeEvents))SDL_LoadFunction(obj,"take_game_events");
         gameplayOptions=(decltype(gameplayOptions))SDL_LoadFunction(obj,"gameplay_options");
         survival=(decltype(survival))SDL_LoadFunction(obj,"debug_survival");
+        battleHold=(decltype(battleHold))SDL_LoadFunction(obj,"battle_hold_audio");
         if(survival)survival(survivalOption);
         if(gameplayOptions)gameplayOptions(xpOption,encounterOption);
     }
@@ -345,6 +360,10 @@ static void applyGameplayOptions(const J& settings){
     xpOption=option("xpBonus",3);
     encounterOption=option("encounterRate",2);
     survivalOption=settings.contains("debugSurvival")&&settings["debugSurvival"]==true;
+    battleSpeedOption=option("battleSpeed",3);
+    const bool autoBefore=autoBattleOption;
+    autoBattleOption=settings.contains("autobattle")&&settings["autobattle"]==true;
+    if(autoBefore!=autoBattleOption)battleAutoWindow=false;
     for(auto& item:modules)if(item){
         if(item->gameplayOptions)item->gameplayOptions(xpOption,encounterOption);
         if(item->survival)item->survival(survivalOption);
@@ -1782,7 +1801,7 @@ struct Game{
         }
         if(automatic)saveAutomatic();
     }
-    bool tick(U keys,B* rgb,short* pcm,bool present=true){
+    bool tick(U keys,B* rgb,short* pcm,bool present=true,bool mix=true){
         auto& m=cpu;
         if(m.pad)put(m.at(m.pad),~keys);
         U stop=0x8007070c;
@@ -1797,7 +1816,7 @@ struct Game{
                     U handler=word(m.at(m.hook-0x34));
                     if(handler)interrupt(handler);
                 }
-                module(english).audio(&m,pcm);
+                if(mix)module(english).audio(&m,pcm);
                 if(present)module(english).rgb(&m,rgb);
                 advanceProgress(events);
                 return false;
@@ -3497,6 +3516,7 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             memCards.resetRuntime();
             fastLoadResume=false;
             fastLoadLastFade=0;
+            resetBattleState();
         }
         if(op=="rewind"){
             int width=std::stoi(arg);
@@ -3543,7 +3563,45 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
                 source.viewBegin(&game->cpu,width);
             }
             int mapBefore=game->mapValue(),chapterBefore=game->chapterValue(),modeBefore=game->modeValue();
-            bool restored=game->tick(keys,(B*)rgb,(short*)samples);
+            // Battle speed and autobattle (Settings -> Gameplay). Subtick game
+            // frames run only while mode==6, with the module's audio hold flag
+            // set and without mixing SPU output: the guest audio engine keeps
+            // its 1x clock and the displayed frame still mixes one 735-frame
+            // tick, so music/sound speed and pitch stay normal. Autobattle
+            // injects a confirm press in game frames (2 pressed / 6 released)
+            // from battle start through the result screens.
+            auto autoKey=[&]()->U{
+                if(!autoBattleOption)return 0;
+                const int m=game->modeValue();
+                if(m==6)battleAutoWindow=true;
+                else if(m==1)battleAutoWindow=false;
+                return battleAutoWindow&&(battleKeyFrame%8)<2?0x20u:0u;
+            };
+            if(autoBattleOption&&game->modeValue()==6&&!battleAutoWindow)resetBattleState();
+            bool restored=false;
+            const int speed=op=="playTick"?std::clamp(battleSpeedOption,0,3):0;
+            const int extras=kBattleSpeedSubticks[speed];
+            auto& holdModule=module(game->english);
+            if(extras>0&&modeBefore==6&&holdModule.battleHold){
+                const auto start=std::chrono::steady_clock::now();
+                for(int k=0;k<extras;k++){
+                    if(game->modeValue()!=6)break;
+                    if(k>0&&speed==3&&
+                       std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()>kBattleInstantBudgetMs)
+                        break;
+                    ++battleKeyFrame;
+                    const U frameKeys=keys|autoKey();
+                    holdModule.battleHold(1);
+                    const bool r=game->tick(frameKeys,(B*)rgb,(short*)samples,false,false);
+                    holdModule.battleHold(0);
+                    if(portuguese&&game->english)patchEnglishDialogue(*game);
+                    if(r){restored=true;break;}
+                }
+            }
+            if(!restored){
+                ++battleKeyFrame;
+                restored=game->tick(keys|autoKey(),(B*)rgb,(short*)samples,true,true);
+            }
             if(fastLoad&&op=="playTick"&&!restored&&game->fadeValue()!=0){
                 int mode=game->modeValue();
                 int fade=game->fadeValue();
@@ -4368,6 +4426,24 @@ static void testRun(bool en){
         applyGameplayOptions(J::object());
         hit(0,5,5,0,0);
         std::cout<<"PASS Debugging party HP floor, enemy, empty slot, KO and disable "<<en<<"\n";
+    }
+    {
+        // Battle speed and autobattle options: faithful defaults, every valid
+        // value, invalid fallback, and the runtime's audio-hold export that
+        // keeps the guest sound clock at 1x during accelerated battle frames.
+        applyGameplayOptions(J::object());
+        require(battleSpeedOption==0&&!autoBattleOption,"Battle speed defaults");
+        require(module(en).battleHold!=nullptr,"Runtime module lacks battle_hold_audio");
+        for(int speed=0;speed<=3;++speed){
+            const bool autoOn=speed%2==0;
+            applyGameplayOptions(J{{"battleSpeed",speed},{"autobattle",autoOn}});
+            require(battleSpeedOption==speed&&autoBattleOption==autoOn,"Battle speed setting");
+        }
+        applyGameplayOptions(J{{"battleSpeed",9},{"autobattle","true"}});
+        require(battleSpeedOption==0&&!autoBattleOption,"Battle speed invalid fallback");
+        applyGameplayOptions(J::object());
+        resetBattleState();
+        std::cout<<"PASS battle speed options, defaults, validation and audio-hold runtime export "<<en<<"\n";
     }
 #ifndef __ANDROID__
     // Use isolated signed fixtures, never write to a player's slots.
