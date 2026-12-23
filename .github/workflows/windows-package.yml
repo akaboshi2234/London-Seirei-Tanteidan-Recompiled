@@ -57,7 +57,12 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $zip = Join-Path $env:RUNNER_TEMP 'zig-windows-x86_64.zip'
-          Invoke-WebRequest -Uri "https://ziglang.org/download/$env:ZIG_VERSION/zig-windows-x86_64-$env:ZIG_VERSION.zip" -OutFile $zip
+          try {
+            Invoke-WebRequest -Uri "https://ziglang.org/download/$env:ZIG_VERSION/zig-windows-x86_64-$env:ZIG_VERSION.zip" -OutFile $zip -TimeoutSec 120
+          } catch {
+            Write-Output "ziglang.org download failed; using the official release mirror"
+            Invoke-WebRequest -Uri "https://sourceforge.net/projects/asc-downloads/files/zig-0.13.0-cf90dfd-20240607/zig-windows-x86_64-0.13.0.zip/download" -OutFile $zip -TimeoutSec 300
+          }
           $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($hash -ne $env:ZIG_ZIP_SHA256) { throw "Zig archive SHA-256 mismatch: $hash" }
           $root = Join-Path $env:RUNNER_TEMP 'zig'
@@ -151,7 +156,7 @@ jobs:
           compression-level: 0
 
       - name: Attach ZIP to release (v* tags or attach_tag input)
-        if: inputs.attach_tag != ''
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.attach_tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
           ATTACH_TAG: ${{ inputs.attach_tag }}
