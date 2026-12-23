@@ -197,3 +197,246 @@ LONDON_PT_PERF=1 LONDON_TEST_ROOT=/path/to/private/profile \
   microseconds.
 * Windows uses the same `host.cpp`; the Windows portable build is compiled by
   the GitHub Actions workflow on push to `linux-port`/`main`.
+
+## v0.5.2: full-game audit (frame time, FPS, input latency)
+
+The v0.5 fixes above were measured with `bench_menus` (menus only). To audit
+every scene and the real launcher loop, two deterministic drivers are used:
+
+* **`tools/dev/bench_scenes.cpp`** – `bench_scenes <en|pt|ja> <scenario>`
+  drives `dispatch("playTick")` like the launcher with a fixed key script
+  (plans in `scenarioPlan()` or `--plan FILE`): `title`, `opening` (new game:
+  logos, title, prologue narration, field), `field_fresh`, `field`, `dialogue`
+  (chapter replay), `equip`, `items`, `status`, `battle`, `shop`, `save`,
+  `load`, `transition`. It prints mean/p50/p95/p99/max ms/frame, synthetic FPS
+  (`1000/mean`), `slow_ops(>=2ms)`, `slow_frames(>=8ms)` (whole run, including
+  warm-up), patched-range counters and SHA-256 of guest RAM, the last 320×240
+  frame and rendered captions. `--breakdown` splits tick/patch/view/caption;
+  `--out DIR [--every N]` writes PPM captures.
+* **`tools/dev/probe_input_lag.cpp`** – drives the real launcher `App` loop
+  headless with a virtual gamepad, injects the press in the middle of the
+  60 Hz frame wait and reports press→poll, press→tick start, press→tick end,
+  `playticks_before_apply` and frame time. (Shared with the launcher
+  input-latency work; the numbers below used the probe's original gamepad
+  mode with `PROBE_EDITION`, `PROBE_FRAMES=240`, `--smoke`.)
+
+Setup: Linux x86_64, 6 cores, Release `-O3`, `taskset -c 3`,
+`SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy`; a clean copy of the private
+test profile per run (`cp -a --reflink=always`). Before = `999d150` (v0.5.1),
+after = `7ee5a51` + `46bf1d2` (HEAD when measured). "no fast-load" is the same
+after build with `LONDON_NO_FAST_LOAD=1`.
+
+### What changed (v0.5.2)
+
+* **`7ee5a51` – disc verification cache.** `Module::open` SHA-256-hashed the
+  whole 238 MB image on every launch/edition switch. `discIdentity()` samples
+  16 KB at five positions (start, 1/4, 1/2, 3/4, end) and keys a cache by
+  image path, size, mtime and samples; a hit compares the stored expected hash;
+  a miss hashes the complete image and stores it in
+  `<profile>/disc-verified.json`. `--verify` and `LONDON_FULL_VERIFY=1` always
+  re-hash the full image.
+* **`7ee5a51` – automatic saves in the background.** Battle-end/area autosaves,
+  chapter snapshots and the autosave preview wrote and hashed 3.67 MB
+  synchronously inside the frame (75–1035 ms hitches). `saveInBackground()`
+  captures the payload and preview synchronously (CPU snapshot + 230 KB
+  software render) and hands file I/O, MAC, rotation (`quick.lstr` →
+  `previous.lstr`) and the preview file to one FIFO writer thread (Linux
+  `SCHED_IDLE`). Every host op except `playTick`/`tick`, and process exit,
+  flush it (`flushPendingSaves()`), so save listings and `load` always see
+  settled files.
+* **`46bf1d2` – fast-forward load fades.** `dispatch("playTick")` recognises a
+  load fade (scene/map/chapter/mode change, mode 1/6 fade ≥ 64, or a second
+  changing mode-0 fade ≥ 64) and runs the remaining fade ticks back-to-back
+  with neutral input and no intermediate RGB renders, calling
+  `patchEnglishDialogue` between ticks like the normal loop. Static dark
+  overlays (battle result at fade 32, menus waiting for input) keep waiting.
+  Cap 240 ticks, 60-tick stall guard; the first render after the warp is
+  redrawn from the final CPU state; `LONDON_NO_FAST_LOAD=1` restores
+  frame-by-frame playback.
+
+### Frame times (ms/frame)
+
+pt-BR, 13 scenarios (measured window; `fps` = 1000/mean, synthetic headless):
+
+| cenário     | v0.5.1 m / p50 / p95 / max | agora m / p50 / p95 / max | fps m antes→agora | sem fast-load m / max |
+|-------------|----------------------------|---------------------------|-------------------|-----------------------|
+| title       | 2.68 / 2.87 / 3.17 / 3.4  | 2.72 / 2.88 / 3.21 / 3.9  | 373 → 368         | 2.66 / 3.7            |
+| opening     | 3.60 / 2.93 / 5.69 / 636.8| 3.39 / 2.88 / 5.62 / 173.5| 278 → 295         | 3.10 / 27.8           |
+| field_fresh | 4.14 / 4.39 / 6.19 / 6.9  | 4.07 / 4.32 / 6.20 / 7.1  | 242 → 246         | 4.06 / 7.5            |
+| field       | 3.76 / 3.79 / 6.28 / 6.7  | 3.72 / 3.71 / 6.17 / 6.7  | 266 → 269         | 3.70 / 6.9            |
+| dialogue    | 3.62 / 3.55 / 5.99 / 6.4  | 3.58 / 3.53 / 5.90 / 6.4  | 276 → 279         | 3.54 / 6.2            |
+| equip       | 3.96 / 2.66 / 6.52 / 8.1  | 3.79 / 2.61 / 6.11 / 7.2  | 253 → 264         | 3.79 / 7.2            |
+| items       | 3.92 / 2.84 / 6.44 / 8.1  | 3.83 / 2.62 / 6.24 / 7.5  | 255 → 261         | 3.88 / 7.6            |
+| status      | 3.93 / 2.80 / 6.43 / 7.8  | 3.80 / 2.76 / 6.13 / 7.6  | 254 → 263         | 3.85 / 8.0            |
+| battle      | 5.80 / 3.99 / 6.03 / 234.6| 5.03 / 3.84 / 5.51 / 191.4| 172 → 199         | 3.77 / 14.3           |
+| shop        | 3.36 / 2.59 / 5.36 / 6.6  | 3.28 / 2.72 / 5.19 / 6.0  | 298 → 305         | 3.22 / 5.9            |
+| save        | 3.81 / 4.22 / 4.83 / 5.1  | 3.75 / 4.45 / 4.75 / 5.1  | 262 → 267         | 3.66 / 4.8            |
+| load        | 3.53 / 3.90 / 4.65 / 5.1  | 3.53 / 4.00 / 4.71 / 4.8  | 283 → 283         | 3.52 / 4.9            |
+| transition  | 3.45 / 2.19 / 5.51 / 5.7  | 3.44 / 2.27 / 5.54 / 5.9  | 290 → 291         | 3.56 / 6.2            |
+
+EN and JA, mean / p95 before → after (from the same matrix, 39 runs):
+
+| cenário     | EN antes → depois | JP antes → depois |
+|-------------|-------------------|-------------------|
+| title       | 2.36/3.23 → 2.32/2.86 | 2.31/2.73 → 2.29/2.78 |
+| opening     | 3.62/5.28 → 2.95/5.13 | 3.98/5.17 → 2.90/5.12 |
+| field_fresh | 3.72/5.98 → 3.70/5.95 | 3.61/5.75 → 3.56/5.73 |
+| field       | 3.81/6.34 → 3.69/6.13 | 3.80/6.34 → 3.72/6.23 |
+| dialogue    | 3.61/5.95 → 3.54/5.84 | 3.63/5.97 → 3.56/5.91 |
+| equip       | 3.47/5.89 → 3.40/5.76 | 3.50/5.96 → 3.39/5.72 |
+| items       | 3.51/6.05 → 3.40/5.79 | 3.52/5.99 → 3.42/5.84 |
+| status      | 3.47/5.89 → 3.39/5.76 | 3.52/5.96 → 3.38/5.73 |
+| battle      | 12.55/6.24 → 4.37/4.09| 4.93/5.92 → 4.40/4.13 |
+| shop        | 3.06/4.99 → 2.82/4.70 | 2.95/5.04 → 2.89/5.01 |
+| save        | 3.35/4.41 → 3.32/4.25 | 3.32/4.33 → 3.34/4.24 |
+| load        | 3.19/4.30 → 3.15/4.28 | 3.14/4.35 → 3.30/4.36 |
+| transition  | 3.46/5.61 → 3.51/5.80 | 3.49/5.62 → 3.41/5.52 |
+
+Frame times are identical across languages within noise (±0.15 ms); "load" JA
+after includes the fresh-profile-path rehash outside the measured window (not
+in the frame numbers above; see startup ops).
+
+Worst measured frame (max, ms) – where the regressions were:
+
+| cena        | EN antes → agora (sem fast-load) | PT antes → agora (sem fast-load) | JP antes → agora (sem fast-load) |
+|-------------|----------------------------------|----------------------------------|----------------------------------|
+| opening     | 941.9 → 143.0 (10.4)             | 636.8 → 173.5 (27.8)             | 1862.2 → 140.6 (16.7)            |
+| field_fresh | 6.6 → 7.3 (7.1)                  | 6.9 → 7.1 (7.5)                  | 6.8 → 6.6 (6.4)                  |
+| battle      | 1034.6 → 164.9 (9.7)             | 234.6 → 191.4 (14.3)             | 193.4 → 165.6 (9.7)              |
+| shop        | 82.9 → 5.5 (5.7)                 | 6.6 → 6.0 (5.9)                  | 6.5 → 5.9 (5.5)                  |
+
+Every other scene had max ≤ 8.1 ms before and after. With fast-load, the
+remaining 140–191 ms frames are the fade warp itself: the fade frames are
+skipped (no intermediate renders) and paid for back-to-back in one host tick;
+`LONDON_NO_FAST_LOAD=1` removes them (max ≤ 28 ms) at the cost of playing all
+fade frames at 60 Hz. Without a warp the worst frame in the whole matrix is
+27.8 ms; typical p95 is 5–6 ms, giving 240–370 synthetic fps (headless, no
+vsync; the launcher still presents at 60 Hz).
+
+Startup and load host operations `slow_ops` (pt-BR; time in ms, outside or
+inside the first frame depending on the op):
+
+| operação                                   | v0.5.1            | agora                    |
+|--------------------------------------------|-------------------|--------------------------|
+| `new` (abrir módulo + novo jogo)           | 1770.6 – 1793.5   | 7.7 – 8.5                |
+| `replay:0` (snapshot de capítulo + módulo) | 3697.5            | 1939.0                   |
+| `load:3` / `load:4` (carregar save)        | 1945 – 2023       | 174 – 216                |
+| `loadfile:*` (batalha/loja/load)           | 1927 – 1962       | 183 – 203 (1 pico de 584, ruído de I/O) |
+| JP `new`, primeiro launch num perfil novo  | 1769.6            | 1769.6 (miss; 7.9 no 2º launch no mesmo caminho) |
+
+The English/pt-BR editions hash `generated/english/disc.iso` (fixed path), so
+their second launch hits the cache directly. The Japanese clean disc lives at
+`<profile>/disc.iso`; the identity includes the image path, so a profile copied
+or moved to another path hashes the original disc once, then hits.
+
+### pt-BR overhead breakdown (`--breakdown`, direct tick path)
+
+| cena        | EN tick | PT tick | PT patch (host) | delta tick |
+|-------------|--------:|--------:|----------------:|-----------:|
+| title       | 2.10    | 2.40    | 0.10            | +0.30      |
+| opening     | 2.60    | 2.90    | 0.10            | +0.30      |
+| field_fresh | 3.50    | 3.90    | 0.10            | +0.40      |
+| field       | 3.61    | 3.62    | 0.00            | +0.01      |
+| dialogue    | 3.52    | 3.49    | 0.00            | -0.03      |
+| equip       | 3.29    | 3.60    | 0.10            | +0.31      |
+| items       | 3.29    | 3.60    | 0.10            | +0.31      |
+| status      | 3.29    | 3.70    | 0.10            | +0.41      |
+| battle      | 3.10    | 3.50    | 0.10            | +0.40      |
+| shop        | 2.68    | 3.00    | 0.10            | +0.32      |
+| save        | 3.09    | 3.40    | 0.06            | +0.31      |
+| load        | 2.85    | 3.21    | 0.06            | +0.36      |
+| transition  | 3.33    | 3.37    | 0.00            | +0.04      |
+
+`patch` is the host's whole `patchEnglishDialogue` (active-block hash, scan
+dirty check, range validation) – 0.06–0.10 ms/frame even with 717–899 patched
+ranges. `view` and `caption` are 0.00 in every scene. The residual +0.3–0.4 ms
+in text-heavy scenes is inside the module's tick (text hooks/glyph layout for
+the longer translated strings), unchanged by the host work and far below the
+16.7 ms 60 Hz budget. Scenes without active text (field, dialogue after the
+text has settled, transition) run at EN speed.
+
+### Input latency
+
+Probe: 240 frames at 60 Hz (period p50 16.667 ms), 5 presses per run, 2 runs
+per build/edition, press injected at the middle of the remaining wait, button
+evaluated by the launcher's `input()` each loop iteration:
+
+| edição | build | latência m / p50 / p95 (ms) | `playticks_before_apply` | frame m (ms) |
+|--------|-------|-----------------------------|--------------------------|--------------|
+| pt-BR  | v0.5.1 | 8.12 / 8.09–8.70 / 9.23–9.26 | 0 | 4.06 |
+| pt-BR  | agora  | 8.18 / 8.14–8.22 / 9.34      | 0 | 4.07 |
+| EN     | v0.5.1 | 10.59 / 10.99–11.11 / 12.07–12.09 | 0 | 3.64 |
+| EN     | agora  | 10.49 / 11.18–11.28 / 11.64–11.76 | 0 | 3.61 |
+
+No input buffer was added or removed: in every run the press is already in
+the controls mask of the very next `playTick` (`playticks_before_apply=0`;
+press→poll ~3.3 ms pt / ~6.3 ms en because the injection point is a fraction
+of the remaining wait). The EN mean is larger only because EN frames end
+~0.45 ms earlier, so the same mid-wait press lands earlier within the 60 Hz
+wait; both editions respond on the next loop iteration and the commits did
+not change input latency.
+
+### Correctness (v0.5.2)
+
+* 13 scenarios × 3 languages (39 runs): with `LONDON_NO_FAST_LOAD=1` the
+  `ram_sha`, `frame_sha`, `caption_sha`, `patchedRanges`, `extraAccents` and
+  `pageRegion` are byte-identical to v0.5.1 in all 39 runs. Default (fast-load)
+  matches everywhere except `opening`, `field_fresh`, `battle` and `load` –
+  exactly the plans that contain a fade warp; the warp skips intermediate fade
+  frames, so the state at a fixed host-frame count is further along.
+* `--smoke` PASS; `--verify` PASS (10 checks, 12418/12418 records, page
+  archive 131/131, music 27 tracks); `test_script_ui` PASS (12398/12398 static
+  entries); `test_skills` PASS (794 slots, 1484 total, 0 failures);
+  `test_battle` PASS; `tests/save_progress` 15 PASS; `tests/memcard` 7 PASS;
+  `tools/dev/test_visible.py` 8 tests OK.
+* pt-BR prints captured from this build: title menu (`Continuar` / `Novo
+  Jogo`), opening narration with accents (`Londres, século XIX...`), battle
+  `Vitória!`; see `--out` in `bench_scenes`.
+
+### Reproduce (v0.5.2)
+
+```sh
+# from build-linux/play, after `ninja -C build-linux program program_en LondonRecompiled`
+c++ -O3 -DNDEBUG -std=gnu++20 -I vendor tools/dev/bench_scenes.cpp \
+    -o build-linux/play/bench_scenes -lSDL3
+cd build-linux/play
+export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
+root=$(mktemp -d); cp -a /path/to/private/profile/. "$root/"
+LONDON_TEST_ROOT="$root" taskset -c 3 ./bench_scenes pt equip --breakdown
+LONDON_TEST_ROOT="$root" taskset -c 3 ./bench_scenes pt battle
+LONDON_TEST_ROOT="$root" LONDON_NO_FAST_LOAD=1 taskset -c 3 ./bench_scenes pt battle
+LONDON_TEST_ROOT="$root" taskset -c 3 ./bench_scenes pt equip --out shots/equip --every 80
+
+# input probe (shared with the launcher input-latency work; see docs/INPUT-LATENCY.md)
+c++ -O3 -DNDEBUG -std=gnu++20 -I vendor -I vendor/imgui -I vendor/imgui/backends \
+    tools/dev/probe_input_lag.cpp host.cpp vendor/imgui/imgui.cpp \
+    vendor/imgui/imgui_draw.cpp vendor/imgui/imgui_widgets.cpp \
+    vendor/imgui/imgui_tables.cpp vendor/imgui/backends/imgui_impl_sdl3.cpp \
+    vendor/imgui/backends/imgui_impl_sdlrenderer3.cpp \
+    -o build-linux/play/probe_input_lag -lSDL3
+LONDON_TEST_ROOT="$root" PROBE_EDITION=pt-BR PROBE_FRAMES=240 \
+    taskset -c 3 ./probe_input_lag --smoke
+```
+
+### Trade-offs (v0.5.2)
+
+* Fast-load trades a burst of emulated ticks for skipped fade frames: worst
+  frame becomes 140–191 ms when a warp triggers (vs ≤ 28 ms with
+  `LONDON_NO_FAST_LOAD=1`), and input pressed during the warp is serviced on
+  the next host frame. Rewind history only records host frames, so a rewind
+  during a transition returns to the frame before the warp. The cap (240
+  ticks) and stall guard (60 ticks without fade/read/map/chapter/mode change)
+  bound the burst.
+* Disc cache trusts path+size+mtime+5 sample hash to decide whether to redo
+  the full SHA-256; a crafted image with the same metadata and samples could
+  reuse a cached result on normal launches. `--verify` and
+  `LONDON_FULL_VERIFY=1` always hash the complete image, and the cache only
+  ever stores a hash that was verified once for that identity.
+* Background saves capture the snapshot synchronously but perform MAC, write,
+  rotation and preview in the worker; all host ops except `playTick`/`tick`
+  and process exit wait for it. Killing the process before the write completes
+  leaves the previous save valid but can lose the newest autosave; a write
+  that fails is reported on the next flushing op.
+* `patchedRanges` grows with copied translated strings (717–899 in text-heavy
+  scenes); `ptSyncPatchedRanges` validates them per frame in ~0.1 ms total.
+  The remaining pt-BR delta is module-side text drawing, not host patching.

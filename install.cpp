@@ -9,6 +9,7 @@
 #include <chrono>
 #include <ctime>
 #include <mutex>
+#include <signal.h>
 #include <unistd.h>
 #include <sys/wait.h>
 #include <fcntl.h>
@@ -42,8 +43,7 @@ static int phaseFor(const char* message){
     if(strstr(message,"English patch"))return 2;
     if(strstr(message,"Preparing Japanese game"))return 3;
     if(strstr(message,"Applying English translation"))return 4;
-    if(strstr(message,"Compiling Japanese module"))return 5;
-    if(strstr(message,"Compiling English module"))return 6;
+    if(strstr(message,"Compiling Japanese and English modules"))return 5;
     if(strstr(message,"Ready"))return 7;
     return 0;
 }
@@ -109,13 +109,13 @@ static bool executable(const S& command){
     }
     return false;
 }
-// Runs a helper without a shell. Output is appended to logPath, which keeps
-// paths with spaces and non-ASCII characters intact.
-static int runProcess(const vector<S>& args,const fs::path& work,const fs::path& logPath,bool append){
+// Starts a helper without a shell. Output is appended to logPath, which keeps
+// paths with spaces and non-ASCII characters intact. The child only calls
+// async-signal-safe functions: everything is built before fork() because the
+// UI thread may hold the allocator lock.
+static pid_t startProcess(const vector<S>& args,const fs::path& work,const fs::path& logPath,bool append){
     int log=open(pathUtf8(logPath).c_str(),O_WRONLY|O_CREAT|(append?O_APPEND:O_TRUNC),0644);
     check(log>=0,"Cannot open process log: "+pathUtf8(logPath));
-    // Build everything before fork(): the UI thread may hold the allocator
-    // lock, so the child must only call async-signal-safe functions.
     vector<char*> argv;
     for(const auto& arg:args)argv.push_back(const_cast<char*>(arg.c_str()));
     argv.push_back(nullptr);
@@ -131,12 +131,18 @@ static int runProcess(const vector<S>& args,const fs::path& work,const fs::path&
         _exit(127);
     }
     close(log);
+    return pid;
+}
+static int waitProcess(pid_t pid){
     int status=0;
     while(waitpid(pid,&status,0)<0){
         if(errno==EINTR)continue;
         check(false,"Cannot wait for process");
     }
     return WIFEXITED(status)?WEXITSTATUS(status):128;
+}
+static int runProcess(const vector<S>& args,const fs::path& work,const fs::path& logPath,bool append){
+    return waitProcess(startProcess(args,work,logPath,append));
 }
 static Bytes englishPatch(const fs::path& data){
     const char* error="Cannot download Cabal 1.2.2. Check your connection or place english.xdelta beside LondonRecompiled.";
@@ -216,21 +222,32 @@ static S moduleName(bool en){
 #endif
 }
 
+struct NativeCompile {
 #ifdef _WIN32
-static void compileEdition(const fs::path& base,const fs::path& work,bool en){
+    HANDLE process=nullptr;
+#else
+    pid_t pid=-1;
+#endif
+    fs::path work, output;
+};
+
+#ifdef _WIN32
+static NativeCompile startCompileEdition(const fs::path& base,const fs::path& work,bool en){
+    NativeCompile job;
+    job.work=work;
+    job.output=work/(en?"program_en.dll":"program.dll");
     auto zig=base/"tools/zig/zig.exe";
     auto src=base/"src/runtime/cpu/program.cpp";
     auto inc=work/"generated";
     if(en)inc/="english";
-    auto output=work/(en?"program_en.dll":"program.dll");
     auto quote=[](const fs::path& p){return L"\""+p.wstring()+L"\"";};
-    auto args=quote(zig)+L" c++ -target x86_64-windows-gnu -std=c++20 -O1 -shared -Wno-tautological-compare -I"
-        +quote(inc)+L" "+quote(src)+L" -o "+quote(output);
+    auto args=quote(zig)+L" c++ -target x86_64-windows-gnu -std=c++20 -O1 -g0 -shared -Wno-tautological-compare -I"
+        +quote(inc)+L" "+quote(src)+L" -o "+quote(job.output);
     if(activeProgress)activeProgress->setLog(pathUtf8(work/"compile.log"));
     STARTUPINFOW si{sizeof(si)};
     PROCESS_INFORMATION pi{};
     SECURITY_ATTRIBUTES inherit{sizeof(inherit),nullptr,TRUE};
-    HANDLE log=CreateFileW((work/"compile.log").c_str(),FILE_APPEND_DATA,FILE_SHARE_READ,
+    HANDLE log=CreateFileW((work/"compile.log").c_str(),FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,
         &inherit,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
     check(log!=INVALID_HANDLE_VALUE,"Cannot open compiler log");
     si.dwFlags=STARTF_USESTDHANDLES;
@@ -240,37 +257,73 @@ static void compileEdition(const fs::path& base,const fs::path& work,bool en){
     CloseHandle(log);
     check(started,"Cannot run bundled Zig. Extract the entire Windows ZIP.");
     CloseHandle(pi.hThread);
+    job.process=pi.hProcess;
+    return job;
+}
+static int waitCompileEdition(NativeCompile& job){
     DWORD code=1;
-    if(WaitForSingleObject(pi.hProcess,INFINITE)==WAIT_OBJECT_0)GetExitCodeProcess(pi.hProcess,&code);
-    CloseHandle(pi.hProcess);
-    check(code==0&&fs::is_regular_file(output),"Native build failed. See "+pathUtf8(work/"compile.log")+". Check free space and extract to a short writable path.");
+    if(job.process){
+        if(WaitForSingleObject(job.process,INFINITE)==WAIT_OBJECT_0)GetExitCodeProcess(job.process,&code);
+        CloseHandle(job.process);
+        job.process=nullptr;
+    }
+    return int(code);
+}
+static void cancelCompileEdition(NativeCompile& job){
+    if(job.process){
+        TerminateProcess(job.process,1);
+        WaitForSingleObject(job.process,5000);
+        CloseHandle(job.process);
+        job.process=nullptr;
+    }
 }
 #else
-static void compileEdition(const fs::path& base,const fs::path& work,bool en){
+static NativeCompile startCompileEdition(const fs::path& base,const fs::path& work,bool en){
+    NativeCompile job;
+    job.work=work;
+    job.output=work/(en?"libprogram_en.so":"libprogram.so");
     auto src=base/"src/runtime/cpu/program.cpp";
     auto inc=work/"generated";
     if(en)inc/="english";
-    auto output=work/(en?"libprogram_en.so":"libprogram.so");
     check(fs::is_regular_file(src),"Missing runtime source: "+pathUtf8(src)+". Extract the entire Linux archive.");
     vector<S> args;
     auto zig=base/"tools/zig/zig";
     if(fs::is_regular_file(zig) && executable(pathUtf8(zig))){
-        args={pathUtf8(zig),"c++","-std=c++20","-O1","-shared","-fPIC",
-            "-Wno-tautological-compare","-fvisibility=hidden","-I"+pathUtf8(inc),
-            pathUtf8(src),"-o",pathUtf8(output)};
+        // Zig 0.13's ELF shared libraries register static destructors with a
+        // zero __dso_handle, so dlclose() leaves dangling atexit entries;
+        // nodelete keeps the module mapped and makes runtime checks safe.
+        args={pathUtf8(zig),"c++","-std=c++20","-O1","-g0","-shared","-fPIC",
+            "-Wno-tautological-compare","-fvisibility=hidden","-Wl,-z,nodelete","-I"+pathUtf8(inc),
+            pathUtf8(src),"-o",pathUtf8(job.output)};
     }else{
         S compiler;
         if(const char* chosen=getenv("CXX");chosen&&*chosen&&executable(chosen))compiler=chosen;
-        for(const char* name:{"g++","clang++","c++"})
+        // clang++ compiles the generated module about three times faster than
+        // g++; the output matched g++ in the deterministic frame benchmark.
+        for(const char* name:{"clang++","g++","c++"})
             if(compiler.empty()&&executable(name))compiler=name;
         check(!compiler.empty(),"No C++ compiler found. Install g++ or clang++, or bundle Zig at tools/zig/zig.");
-        args={compiler,"-std=c++20","-O1","-shared","-fPIC",
+        bool clang=pathUtf8(fs::u8path(compiler).filename()).find("clang")!=S::npos;
+        args={compiler,"-std=c++20",clang?"-O3":"-O1","-shared","-fPIC",
             "-Wno-tautological-compare","-fvisibility=hidden","-I"+pathUtf8(inc),
-            pathUtf8(src),"-o",pathUtf8(output)};
+            pathUtf8(src),"-o",pathUtf8(job.output)};
     }
     if(activeProgress)activeProgress->setLog(pathUtf8(work/"compile.log"));
-    auto code=runProcess(args,work,work/"compile.log",true);
-    check(code==0&&fs::is_regular_file(output),"Native build failed. See "+pathUtf8(work/"compile.log")+". Check free space and the compiler installation.");
+    job.pid=startProcess(args,work,work/"compile.log",true);
+    return job;
+}
+static int waitCompileEdition(NativeCompile& job){
+    if(job.pid<=0)return 1;
+    pid_t pid=job.pid;
+    job.pid=-1;
+    return waitProcess(pid);
+}
+static void cancelCompileEdition(NativeCompile& job){
+    if(job.pid<=0)return;
+    kill(job.pid,SIGTERM);
+    int status=0;
+    while(waitpid(job.pid,&status,0)<0&&errno==EINTR){}
+    job.pid=-1;
 }
 #endif
 
@@ -551,7 +604,8 @@ fs::path runInstall(InstallRequest& request,const fs::path& base,InstallProgress
     auto bytes=localPatch?readInput(patch,39704524,sha):englishPatch(data);
 #endif
     if(!localPatch)progress("0.12 Checking English patch (Cabal Translations)");
-    check(picosha2::hash256_hex_string(bytes)==sha,"Invalid Cabal 1.2.2 patch.");
+    // readInput() already verified the local file's SHA-256.
+    if(!localPatch)check(picosha2::hash256_hex_string(bytes)==sha,"Invalid Cabal 1.2.2 patch.");
     auto id=setupId();
     auto work=data/("setup-"+id);
     fs::create_directories(data);
@@ -572,10 +626,25 @@ fs::path runInstall(InstallRequest& request,const fs::path& base,InstallProgress
     setenv("ZIG_GLOBAL_CACHE_DIR",pathUtf8(data/"zig-global").c_str(),1);
     setenv("ZIG_LOCAL_CACHE_DIR",pathUtf8(data/"zig-local").c_str(),1);
 #endif
-    progress("0.40 Compiling Japanese module (this can take several minutes)");
-    compileEdition(base,work,false);
-    progress("0.75 Compiling English module");
-    compileEdition(base,work,true);
+    progress("0.40 Compiling Japanese and English modules (this can take several minutes)");
+    NativeCompile japanese, englishModule;
+    try{
+        japanese=startCompileEdition(base,work,false);
+        englishModule=startCompileEdition(base,work,true);
+    }catch(...){
+        cancelCompileEdition(japanese);
+        cancelCompileEdition(englishModule);
+        throw;
+    }
+    int japaneseCode=waitCompileEdition(japanese);
+    int englishCode=waitCompileEdition(englishModule);
+#ifdef _WIN32
+    check(japaneseCode==0&&englishCode==0&&fs::is_regular_file(japanese.output)&&fs::is_regular_file(englishModule.output),
+        "Native build failed. See "+pathUtf8(work/"compile.log")+". Check free space and extract to a short writable path.");
+#else
+    check(japaneseCode==0&&englishCode==0&&fs::is_regular_file(japanese.output)&&fs::is_regular_file(englishModule.output),
+        "Native build failed. See "+pathUtf8(work/"compile.log")+". Check free space and the compiler installation.");
+#endif
     save(work/"complete","1",1);
     check(complete(work),"Incomplete build");
     if(complete(dir))return dir;

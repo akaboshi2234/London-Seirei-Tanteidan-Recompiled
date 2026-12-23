@@ -6,12 +6,19 @@
 #include "picosha2.h"
 #include "install.h"
 #include "src/music/music.hpp"
+#include "src/launcher/audio_output.hpp"
 #include "src/runtime/module_api.hpp"
 #include <array>
 #include <future>
 #include <atomic>
 #include <bit>
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+#ifdef __linux__
+#include <sched.h>
+#endif
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -89,6 +96,54 @@ static void put(void* p,U n){memcpy(p,&n,4);}
 static B bcd(U v){return B(v/10*16+v%10);}
 static U decimal(B v){return v/16*10+v%16;}
 
+// Opening a game module used to hash the whole 238 MB disc image on every
+// launch (2-10 s of disk I/O). The SHA-256 result is cached in the profile
+// keyed by the image path, size, mtime and content samples from five spots;
+// a mismatch or a missing entry falls back to the full hash. `--verify` (and
+// LONDON_FULL_VERIFY=1) always re-hashes the complete image.
+static bool fullDiscVerify=false;
+static S discIdentity(const fs::path& image){
+    std::error_code ec;
+    auto size=fs::file_size(image,ec);
+    require(!ec&&size==sectors*2048,"Unexpected disc size");
+    auto mtime=fs::last_write_time(image,ec);
+    require(!ec,"Unexpected disc size");
+    S key=utf(image)+"|"+std::to_string(size)+"|"+
+        std::to_string(int64_t(mtime.time_since_epoch().count()))+"|";
+    std::ifstream in(image,std::ios::binary);
+    require(bool(in),"Disc unavailable");
+    constexpr size_t chunk=16384;
+    std::vector<B> buf(chunk);
+    picosha2::hash256_one_by_one sample;
+    for(int i=0;i<5;i++){
+        uint64_t off=i==0?0:i==1?size/4:i==2?size/2:i==3?size*3/4:size-chunk;
+        in.clear();
+        in.seekg(std::streamoff(off));
+        require(bool(in.read((char*)buf.data(),chunk)),"Disc sample read failed");
+        sample.process(buf.begin(),buf.end());
+    }
+    sample.finish();
+    return key+picosha2::get_hash_hex_string(sample);
+}
+static bool discCacheHit(const S& identity,const S& expected){
+    try{
+        auto doc=readJson(root/"disc-verified.json");
+        if(!doc.is_object()||!doc.contains("entries")||!doc["entries"].is_object())return false;
+        auto it=doc["entries"].find(hexDigest(identity));
+        return it!=doc["entries"].end()&&it->is_string()&&it->get<S>()==expected;
+    }catch(...){return false;}
+}
+static void discCacheStore(const S& identity,const S& expected){
+    try{
+        auto file=root/"disc-verified.json";
+        auto doc=fs::exists(file)?readJson(file):J::object();
+        if(!doc.is_object())doc=J::object();
+        if(!doc.contains("entries")||!doc["entries"].is_object())doc["entries"]=J::object();
+        doc["entries"][hexDigest(identity)]=expected;
+        writeFile(file,doc.dump());
+    }catch(...){} // The cache is only an optimization; the image was just verified.
+}
+
 // Stable little-endian runtime ABI shared with both translated modules.
 struct Cpu{
     U r[32],hi,lo,pc,next,pending,value,bad,count;
@@ -142,13 +197,17 @@ struct Module{
         require(fs::file_size(image)==sectors*2048,"Unexpected disc size");
         disc.open(image,std::ios::binary);
         require(bool(disc),"Disc unavailable");
-        picosha2::hash256_one_by_one hash;
-        std::vector<B> chunk(1024*1024);
-        while(disc.read((char*)chunk.data(),chunk.size())||disc.gcount())
-            hash.process(chunk.begin(),chunk.begin()+disc.gcount());
-        hash.finish();
-        require(picosha2::get_hash_hex_string(hash)==isoHash[en],"Invalid disc SHA-256");
-        disc.clear();
+        const S identity=discIdentity(image);
+        if(fullDiscVerify||!discCacheHit(identity,isoHash[en])){
+            picosha2::hash256_one_by_one hash;
+            std::vector<B> chunk(1024*1024);
+            while(disc.read((char*)chunk.data(),chunk.size())||disc.gcount())
+                hash.process(chunk.begin(),chunk.begin()+disc.gcount());
+            hash.finish();
+            require(picosha2::get_hash_hex_string(hash)==isoHash[en],"Invalid disc SHA-256");
+            discCacheStore(identity,isoHash[en]);
+            disc.clear();
+        }
 #ifdef _WIN32
         S lib=utf(runtimeDir/(en?"program_en.dll":"program.dll"));
 #elif defined(__ANDROID__)
@@ -249,6 +308,102 @@ struct Slot{
         return payload;
     }
 };
+// Automatic saves fire right after map/battle/chapter transitions. Writing the
+// 3.6 MB snapshot, hashing it twice, rotating the previous copy and storing
+// the preview used to block the transition frame for 75-500 ms. The snapshot
+// and signature key are captured synchronously; the file work runs in FIFO
+// order on one background writer. Any op that reads saves flushes it first.
+struct PendingSave{fs::path dir;bool legacy=false;S payload,key,preview;};
+static std::mutex pendingSaveMutex;
+static std::condition_variable pendingSaveCv;
+static std::deque<PendingSave> pendingSaves;
+static bool pendingSaveBusy=false,pendingSaveQuit=false,pendingSaveStarted=false;
+static std::thread pendingSaveThread;
+static unsigned long pendingSaveErrors=0;
+static S pendingSaveLastError;
+static void writeSaveJob(const PendingSave& job){
+    Slot slot{job.dir,job.legacy};
+    S data=job.payload;
+    data+=mac(job.key,data);
+    if(fs::exists(slot.main())){
+        bool valid=true;
+        try{slot.verified(slot.main());}
+        catch(...){valid=false;slot.verified(slot.previous());}
+        if(valid)writeFile(slot.previous(),readFile(slot.main()));
+    }
+    writeFile(slot.main(),data);
+    if(!job.preview.empty())writeFile(slot.dir/"preview.rgb",job.preview);
+}
+static void pendingSaveWorker(){
+#ifdef __linux__
+    // The snapshot is already captured; finish the file work only on spare
+    // CPU so the write never competes with the frame being presented.
+    sched_param idle{};
+    sched_setscheduler(0,SCHED_IDLE,&idle);
+#endif
+    for(;;){
+        PendingSave job;
+        {
+            std::unique_lock<std::mutex> lock(pendingSaveMutex);
+            pendingSaveCv.wait(lock,[]{return !pendingSaves.empty()||pendingSaveQuit;});
+            if(pendingSaves.empty()&&pendingSaveQuit)return;
+            job=std::move(pendingSaves.front());
+            pendingSaves.pop_front();
+            pendingSaveBusy=true;
+        }
+        try{writeSaveJob(job);}
+        catch(const std::exception& e){
+            std::lock_guard<std::mutex> lock(pendingSaveMutex);
+            pendingSaveLastError=e.what();pendingSaveErrors++;
+        }
+        {
+            std::lock_guard<std::mutex> lock(pendingSaveMutex);
+            pendingSaveBusy=false;
+        }
+        pendingSaveCv.notify_all();
+    }
+}
+static void startSaveWriter(){
+    if(pendingSaveStarted)return;
+    pendingSaveStarted=true;
+    pendingSaveThread=std::thread(pendingSaveWorker);
+}
+static void flushPendingSaves(){
+    if(!pendingSaveStarted)return;
+    S message;
+    bool failed=false;
+    {
+        std::unique_lock<std::mutex> lock(pendingSaveMutex);
+        pendingSaveCv.wait(lock,[]{return pendingSaves.empty()&&!pendingSaveBusy;});
+        if(pendingSaveErrors){
+            failed=true;
+            message=pendingSaveLastError;
+            pendingSaveLastError.clear();
+            pendingSaveErrors=0;
+        }
+    }
+    if(failed)throw std::runtime_error(message.empty()?"Save failed":message);
+}
+static void enqueuePendingSave(PendingSave&& job){
+    startSaveWriter();
+    {
+        std::lock_guard<std::mutex> lock(pendingSaveMutex);
+        pendingSaves.push_back(std::move(job));
+    }
+    pendingSaveCv.notify_all();
+}
+struct PendingSaveShutdown{
+    ~PendingSaveShutdown(){
+        if(!pendingSaveStarted)return;
+        {
+            std::lock_guard<std::mutex> lock(pendingSaveMutex);
+            pendingSaveQuit=true;
+        }
+        pendingSaveCv.notify_all();
+        if(pendingSaveThread.joinable())pendingSaveThread.join();
+    }
+};
+static PendingSaveShutdown pendingSaveShutdown;
 static std::vector<Slot> slots;
 static constexpr int kChapterCount=20;
 static std::set<int> unlockedChapters;
@@ -1181,6 +1336,17 @@ static void indexSlots(){
 }
 static std::map<U,S> overrides;
 static unsigned debugReadCalls=0;
+// Instant loads: once a map/battle/chapter transition starts fading, the
+// remaining fade frames run back-to-back in the same host tick without
+// rendering the intermediate frames. Game logic still executes every tick
+// (with neutral input) so saves, unlocks and CD reads stay in order. Only
+// changing fades are fast-forwarded: static dark overlays (battle result
+// screen at fade 32, menus waiting for input) keep their own pacing.
+// LONDON_NO_FAST_LOAD=1 restores the original frame-by-frame pacing.
+static const bool fastLoad=[](){const char* e=SDL_getenv("LONDON_NO_FAST_LOAD");return !(e&&*e);}();
+static bool fastLoadResume=false;
+static int fastLoadLastFade=0;
+static constexpr int kFastLoadMaxFrames=240;
 // pt-BR runtime patching timers (enabled with LONDON_PT_PERF=1). Used by
 // tools/dev/bench_menus.cpp to profile the host-side menu cost per frame.
 static const bool ptPerfEnabled=[](){const char* e=SDL_getenv("LONDON_PT_PERF");return e&&*e;}();
@@ -1397,12 +1563,8 @@ struct Game{
         m.resume(1);
     }
     void save(const Slot& slot){
-        J ev=J::object();
-        for(auto& [id,v]:events)ev[std::to_string(id)]=v;
-        J meta={{"abi",abi},{"size",sizeof cpu},{"boot",false},{"english",english},
-                {"events",ev},{"enabled",enabled},{"pending",pending},{"lba",lba<0?J(nullptr):J(lba)}};
-        S data=magic+meta.dump();
-        data.append((const char*)&cpu,sizeof cpu);
+        flushPendingSaves();
+        S data=savePayload();
         data+=mac(slot.key(true),data);
         if(fs::exists(slot.main())){
             bool valid=true;
@@ -1412,7 +1574,25 @@ struct Game{
         }
         writeFile(slot.main(),data);
     }
+    S savePayload(){
+        J ev=J::object();
+        for(auto& [id,v]:events)ev[std::to_string(id)]=v;
+        J meta={{"abi",abi},{"size",sizeof cpu},{"boot",false},{"english",english},
+                {"events",ev},{"enabled",enabled},{"pending",pending},{"lba",lba<0?J(nullptr):J(lba)}};
+        S data=magic+meta.dump();
+        data.append((const char*)&cpu,sizeof cpu);
+        return data;
+    }
+    void saveInBackground(const Slot& slot,const std::vector<B>* preview=nullptr){
+        PendingSave job;
+        job.dir=slot.dir;job.legacy=slot.legacy;
+        job.payload=savePayload();
+        job.key=slot.key(true);
+        if(preview)job.preview=S((const char*)preview->data(),preview->size());
+        enqueuePendingSave(std::move(job));
+    }
     void load(const Slot& slot){
+        flushPendingSaves();
         refreshView=true;
         S data;
         try{data=slot.verified(slot.main());}
@@ -1442,20 +1622,21 @@ struct Game{
     int modeValue()const{return int(word(cpu.ram+0xaa85c));}
     int chapterValue()const{return int(word(cpu.ram+0xaa840));}
     int mapValue()const{return int(cpu.ram[0xba71a]|(U(cpu.ram[0xba71b])<<8));}
+    int fadeValue()const{return int(cpu.ram[0xaa60b]);}
     void saveAutomatic(){
         // The automatic save only ever writes slot 0 (or the separate replay
-        // autosave during a chapter replay), never a manual slot.
+        // autosave during a chapter replay), never a manual slot. The frame
+        // and preview are captured now; the files are written in background.
         const Slot target=replayChapter>=0?replaySlot():slots.front();
-        save(target);
         std::vector<B> shot(230400,0);
         module(english).rgb(&cpu,shot.data());
-        writeFile(target.dir/"preview.rgb",S((const char*)shot.data(),shot.size()));
+        saveInBackground(target,&shot);
     }
     void saveChapterStart(int chapter){
         if(chapter<0||chapter>=kChapterCount)return;
         auto slot=chapterSlot(chapter);
         if(replayChapter>=0&&slot.exists())return;
-        save(slot);
+        saveInBackground(slot);
     }
     // New Game+ carries the player's progression into the freshly started
     // campaign once the Prologue reaches its stable opening frame.
@@ -1522,7 +1703,7 @@ struct Game{
         }
         if(automatic)saveAutomatic();
     }
-    bool tick(U keys,B* rgb,short* pcm){
+    bool tick(U keys,B* rgb,short* pcm,bool present=true){
         auto& m=cpu;
         if(m.pad)put(m.at(m.pad),~keys);
         U stop=0x8007070c;
@@ -1538,7 +1719,7 @@ struct Game{
                     if(handler)interrupt(handler);
                 }
                 module(english).audio(&m,pcm);
-                module(english).rgb(&m,rgb);
+                if(present)module(english).rgb(&m,rgb);
                 advanceProgress(events);
                 return false;
             }
@@ -2498,8 +2679,50 @@ static bool ready(){return fs::exists(japanDisc())&&fs::file_size(japanDisc())==
 // disc into a private local library and play them live through the same SPU
 // mixer as the recompiled game. Any failure here only disables this page.
 static lmusic::Library musicLibrary;
-static std::unique_ptr<lmusic::Player> musicPlayer;
-static int musicCurrentTrack=-1;
+static std::unique_ptr<lmusic::Player> musicPlayer, musicLoopHead;
+static int musicCurrentTrack=-1, musicLoopOffset=0;
+
+// Only the standalone player uses this path. The game's SPU and battle clock
+// always render their normal 735 input frames per tick.
+static int mixPlaylist(int16_t* out,int frames,bool repeatOne){
+    using london::audio::sourceRate;
+    auto& p=*musicPlayer;
+    constexpr int fade=1323; // 30 ms of original PCM
+    const auto sample=[](double t){return std::llround(t*sourceRate);};
+    const auto end=sample(p.seq.loopEnd), start=sample(p.seq.loopStart);
+    if(!musicLoopHead && (!repeatOne || !p.seq.hasLoop || end-start<=2*fade || p.finished || sample(p.now)>=end))
+        return int(p.mix(out,frames));
+    int done=0;
+    while(done<frames){
+        const auto pos=sample(musicPlayer->now);
+        if(!musicLoopHead && pos<end-fade){
+            const int n=int(std::min<long long>(frames-done,end-fade-pos));
+            musicPlayer->mix(out+2*done,n);
+            done+=n;
+            if(musicPlayer->finished){musicPlayer->mix(out+2*done,frames-done);break;}
+            continue;
+        }
+        if(!musicLoopHead){
+            // Reuse the loaded bank; reconstruct the sequence state at the
+            // loop marker without disk I/O or truncating the SDL queue.
+            musicLoopOffset=int(pos-(end-fade));
+            musicLoopHead=std::make_unique<lmusic::Player>(*musicPlayer);
+            musicLoopHead->seek(double(start+musicLoopOffset)/sourceRate);
+        }
+        const int n=std::min(frames-done,fade-musicLoopOffset);
+        std::array<int16_t,london::audio::tickFrames*2> head{};
+        musicPlayer->mix(out+2*done,n);
+        musicLoopHead->mix(head.data(),n);
+        london::audio::crossfade(out+2*done,head.data(),n,musicLoopOffset,fade);
+        done+=n;
+        musicLoopOffset+=n;
+        if(musicLoopOffset==fade){
+            musicPlayer=std::move(musicLoopHead);
+            if(!repeatOne){musicPlayer->mix(out+2*done,frames-done);break;}
+        }
+    }
+    return frames;
+}
 static S musicLastError;
 static fs::path musicLibraryDir(){
 #ifdef LONDON_PORTABLE
@@ -2546,6 +2769,7 @@ static bool musicLibraryEnsure(bool rebuild,S* failure=nullptr){
     return true;
 }
 static void musicStop(){
+    musicLoopHead.reset();
     musicPlayer.reset();
     musicCurrentTrack=-1;
 }
@@ -2765,6 +2989,9 @@ static bool launcherArt(bool title,void* dst){
 static int dispatch(const char* operation,const char* argument,int keys,void* rgb,void* samples,char* out){
     try{
         S op=operation,arg=argument;
+        // Save files may still be settling in the background writer; every op
+        // except the per-frame tick reads or replaces them.
+        if(op!="playTick"&&op!="tick")flushPendingSaves();
 #ifndef __ANDROID__
         if(op=="campaign"){
             auto saved=lastCampaign(slots);
@@ -2814,15 +3041,16 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
                     throw std::runtime_error(err.empty()?S("Falha ao carregar a faixa"):err);
                 musicPlayer=std::move(p);
             }
+            musicLoopHead.reset();
             musicCurrentTrack=index;
             out[0]=0;
             return 0;
         }
         if(op=="musicMix"){
-            int frames=std::clamp(std::stoi(arg.empty()?"735":arg),0,735);
+            int frames=std::clamp(std::stoi(arg.empty()?"735":arg),0,london::audio::tickFrames);
             require(samples!=nullptr,"Saida de audio ausente");
             if(!musicPlayer) return 0;
-            return int(musicPlayer->mix(static_cast<int16_t*>(samples),size_t(frames)));
+            return mixPlaylist(static_cast<int16_t*>(samples),frames,keys!=0);
         }
         if(op=="musicStop"){
             musicStop();
@@ -2832,6 +3060,7 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
         if(op=="musicSeek"){
             require(bool(musicPlayer),"Nenhuma faixa carregada");
             musicPlayer->seek(std::stod(arg));
+            musicLoopHead.reset();
             return 0;
         }
         if(op=="musicState"){
@@ -2843,6 +3072,8 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
         if(op=="stop"||op=="new"||op=="load"||op=="edition"||op=="init"||op=="replay"||op=="resumeCampaign"){
             clearHistory();
             memCards.resetRuntime();
+            fastLoadResume=false;
+            fastLoadLastFade=0;
         }
         if(op=="rewind"){
             int width=std::stoi(arg);
@@ -2856,6 +3087,8 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
                 // Keep the oldest frame available while the key is held.
                 if(!elapsedTicks && history.size()>1)history.pop_back();
                 *game=history.back().machine;
+                fastLoadResume=false;
+                fastLoadLastFade=game->fadeValue();
                 // Snapshots keep patched RAM, but reload the active dialogue
                 // check so reused buffers are re-validated after a rewind.
                 ptInvalidateScanSnapshot();
@@ -2886,7 +3119,42 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
                 }
                 source.viewBegin(&game->cpu,width);
             }
+            int mapBefore=game->mapValue(),chapterBefore=game->chapterValue(),modeBefore=game->modeValue();
             bool restored=game->tick(keys,(B*)rgb,(short*)samples);
+            if(fastLoad&&op=="playTick"&&!restored&&game->fadeValue()!=0){
+                int mode=game->modeValue();
+                int fade=game->fadeValue();
+                bool sceneChange=game->mapValue()!=mapBefore||game->chapterValue()!=chapterBefore||mode!=modeBefore;
+                // A mode-0 fade only triggers after two consecutive changing
+                // frames, so static dark overlays keep waiting for input.
+                bool changing=fade!=fastLoadLastFade&&fastLoadLastFade!=0;
+                bool loadFade=sceneChange||((mode==1||mode==6)&&fade>=64)||
+                    (mode==0&&fade>=64&&changing)||fastLoadResume;
+                fastLoadResume=false;
+                if(loadFade){
+                    // pt-BR dialogue patching is part of the per-frame host
+                    // pipeline; keep it between emulated frames like the
+                    // normal playTick loop so copied text stays translated.
+                    if(portuguese&&game->english)patchEnglishDialogue(*game);
+                    int warped=0,stall=0,lastFade=fade,lastReads=int(debugReadCalls);
+                    int lastMap=game->mapValue(),lastChapter=game->chapterValue(),lastMode=mode;
+                    while(game->fadeValue()!=0&&warped<kFastLoadMaxFrames){
+                        if(game->tick(0,(B*)rgb,(short*)samples,false)){restored=true;break;}
+                        if(portuguese&&game->english)patchEnglishDialogue(*game);
+                        warped++;
+                        int nowFade=game->fadeValue();
+                        bool moved=nowFade!=lastFade||int(debugReadCalls)!=lastReads||
+                            game->mapValue()!=lastMap||game->chapterValue()!=lastChapter||game->modeValue()!=lastMode;
+                        if(moved){
+                            stall=0;lastFade=nowFade;lastReads=int(debugReadCalls);
+                            lastMap=game->mapValue();lastChapter=game->chapterValue();lastMode=game->modeValue();
+                        }else if(++stall>=60)break;
+                    }
+                    if(warped)module(game->english).rgb(&game->cpu,(B*)rgb);
+                    fastLoadResume=game->fadeValue()!=0&&stall<60&&warped>=kFastLoadMaxFrames;
+                }
+            }
+            if(op=="playTick"&&game)fastLoadLastFade=game->fadeValue();
             if(portuguese&&game->english)patchEnglishDialogue(*game);
             if(source.viewBegin&&(game->refreshView||restored))source.viewBegin(nullptr,0);
             bool expanded=width>320 && source.viewRgb &&
@@ -2932,6 +3200,7 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
         }else if(op=="stop"){game.reset();replayChapter=-1;memCards.resetRuntime();}
         else if(op=="newGamePlus"){
             require(ngplusEnabled(),"New Game+ is not enabled");
+            fastLoadResume=false;fastLoadLastFade=0;
             ngplusSeed.pending=false;
             // Capture the player's progression before touching any file.
             if(game&&replayChapter>=0&&hasCampaignBackup()){
@@ -3306,6 +3575,26 @@ static void testMusic(){
         require(st.at("loaded").get<bool>()==true && st.at("track")==26 && st.at("dur").get<double>()>8.0,"Music state json");
         require(call("musicStop")>=0 && !musicPlayer && musicCurrentTrack<0,"Music stop");
     }
+    {
+        std::array<short,1470> buf{};
+        require(call("musicPlay","0")==0,out);
+        const auto first=tracks.front();
+        require(call("musicSeek",std::to_string(first.loopEnd-.09).c_str())==0,out);
+        double previous=musicPlayer->now;
+        bool wrapped=false;
+        for(int i=0;i<20;++i){
+            require(call("musicMix","735",1,buf.data())==735,"Loop output lost frames");
+            if(musicPlayer->now<previous){
+                require(!wrapped && musicPlayer->now>=first.loopStart && musicPlayer->now<first.loopStart+.045,
+                    "Music repeat did not wrap to the score marker");
+                wrapped=true;
+            }
+            previous=musicPlayer->now;
+        }
+        require(wrapped && !musicPlayer->ended,"Music marker loop did not continue playing");
+        call("musicStop");
+        std::cout<<"PASS playlist repeat-one marker splice (real SEQ, fixed sample count)\n";
+    }
     // 5) Incomplete cache recovery: damage one asset, the verifier must reject
     //    the cache and a reload must rebuild it from the disc.
     {
@@ -3493,6 +3782,8 @@ int main(int argc,char** argv){
     try{
         S option=argc>1?argv[1]:"";
         smoke=option=="--smoke"||option=="--verify";
+        fullDiscVerify=option=="--verify";
+        if(const char* force=SDL_getenv("LONDON_FULL_VERIFY"))if(*force)fullDiscVerify=true;
         bool direct=false;
 #ifdef LONDON_PORTABLE
         base=fs::u8path(SDL_GetBasePath());

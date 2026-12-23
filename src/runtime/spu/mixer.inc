@@ -58,35 +58,57 @@ void envelope(Voice& v,U lo,U hi){
     if(v.stage==2 && U(v.level)<=((lo&15)+1)*2048)v.stage=3;
 }
 void mix(int16_t* stereo,U frames){
+    // Guest code does not run while a frame is mixed, so SPU registers
+    // (ADSR, volume, pitch) and the active voice list are constant for the
+    // whole call; write back the current-level register once per voice.
+    U lo[24],hi[24],pitch[24],lastLevel[24];
+    I vol[24][2];
+    int active[24],activeN=0;
+    I master[2]={
+        I(soundReg(0x180)<<17)>>17,
+        I(soundReg(0x182)<<17)>>17,
+    };
+    for(U i=0;i<24;i++){
+        Voice& v=voices[i];
+        if(!v.stage)continue;
+        U base=i*16;
+        active[activeN++]=int(i);
+        lo[i]=soundReg(base+8);hi[i]=soundReg(base+10);
+        vol[i][0]=I(soundReg(base)<<17)>>17;
+        vol[i][1]=I(soundReg(base+2)<<17)>>17;
+        pitch[i]=soundReg(base+4)&0x3fff;
+        lastLevel[i]=U(v.level);
+    }
     for(U j=0;j<frames;j++){
         I channels[2]={};
-        for(U i=0;i<24;i++){
+        for(int ai=0;ai<activeN;ai++){
+            U i=U(active[ai]);
             Voice& v=voices[i];
             if(!v.stage)continue;
             U base=i*16;
             if(v.phase>=28*4096){
                 v.phase-=28*4096;
                 if(v.flags&1){
-                    if(!(v.flags&2)){v.stage=0;setSoundReg(base+12,0);continue;}
+                    if(!(v.flags&2)){v.stage=0;lastLevel[i]=0;continue;}
                     v.addr=soundReg(base+14)*8;
                 }else v.addr+=16;
                 adpcm(v,base);
             }
-            envelope(v,soundReg(base+8),soundReg(base+10));
-            setSoundReg(base+12,v.level);
+            envelope(v,lo[i],hi[i]);
+            lastLevel[i]=U(v.level);
             U k=v.phase>>12, frac=v.phase&4095;
             I sample=v.samples[k];
             if(k<27)sample+=((v.samples[k+1]-sample)*I(frac))>>12;
             sample=(sample*v.level)>>15;
-            for(U ch=0;ch<2;ch++){
-                I volume=I(soundReg(base+2*ch)<<17)>>17;
-                channels[ch]+=(sample*volume)>>14;
-            }
-            v.phase+=soundReg(base+4)&0x3fff;
+            channels[0]+=(sample*vol[i][0])>>14;
+            channels[1]+=(sample*vol[i][1])>>14;
+            v.phase+=pitch[i];
         }
-        for(U ch=0;ch<2;ch++){
-            I master=I(soundReg(0x180+2*ch)<<17)>>17;
-            *stereo++=int16_t(clip(I((int64_t(channels[ch])*master)>>16)));
-        }
+        *stereo++=int16_t(clip(I((int64_t(channels[0])*master[0])>>16)));
+        *stereo++=int16_t(clip(I((int64_t(channels[1])*master[1])>>16)));
+    }
+    for(int ai=0;ai<activeN;ai++){
+        U i=U(active[ai]);
+        setSoundReg(i*16+12,lastLevel[i]);
     }
 }
