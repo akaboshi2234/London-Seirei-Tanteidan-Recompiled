@@ -1335,6 +1335,17 @@ static void indexSlots(){
 }
 static std::map<U,S> overrides;
 static unsigned debugReadCalls=0;
+// Instant loads: once a map/battle/chapter transition starts fading, the
+// remaining fade frames run back-to-back in the same host tick without
+// rendering the intermediate frames. Game logic still executes every tick
+// (with neutral input) so saves, unlocks and CD reads stay in order. Only
+// changing fades are fast-forwarded: static dark overlays (battle result
+// screen at fade 32, menus waiting for input) keep their own pacing.
+// LONDON_NO_FAST_LOAD=1 restores the original frame-by-frame pacing.
+static const bool fastLoad=[](){const char* e=SDL_getenv("LONDON_NO_FAST_LOAD");return !(e&&*e);}();
+static bool fastLoadResume=false;
+static int fastLoadLastFade=0;
+static constexpr int kFastLoadMaxFrames=240;
 // pt-BR runtime patching timers (enabled with LONDON_PT_PERF=1). Used by
 // tools/dev/bench_menus.cpp to profile the host-side menu cost per frame.
 static const bool ptPerfEnabled=[](){const char* e=SDL_getenv("LONDON_PT_PERF");return e&&*e;}();
@@ -1691,7 +1702,7 @@ struct Game{
         }
         if(automatic)saveAutomatic();
     }
-    bool tick(U keys,B* rgb,short* pcm){
+    bool tick(U keys,B* rgb,short* pcm,bool present=true){
         auto& m=cpu;
         if(m.pad)put(m.at(m.pad),~keys);
         U stop=0x8007070c;
@@ -1707,7 +1718,7 @@ struct Game{
                     if(handler)interrupt(handler);
                 }
                 module(english).audio(&m,pcm);
-                module(english).rgb(&m,rgb);
+                if(present)module(english).rgb(&m,rgb);
                 advanceProgress(events);
                 return false;
             }
@@ -3015,6 +3026,8 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
         if(op=="stop"||op=="new"||op=="load"||op=="edition"||op=="init"||op=="replay"||op=="resumeCampaign"){
             clearHistory();
             memCards.resetRuntime();
+            fastLoadResume=false;
+            fastLoadLastFade=0;
         }
         if(op=="rewind"){
             int width=std::stoi(arg);
@@ -3028,6 +3041,8 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
                 // Keep the oldest frame available while the key is held.
                 if(!elapsedTicks && history.size()>1)history.pop_back();
                 *game=history.back().machine;
+                fastLoadResume=false;
+                fastLoadLastFade=game->fadeValue();
                 // Snapshots keep patched RAM, but reload the active dialogue
                 // check so reused buffers are re-validated after a rewind.
                 ptInvalidateScanSnapshot();
@@ -3058,7 +3073,42 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
                 }
                 source.viewBegin(&game->cpu,width);
             }
+            int mapBefore=game->mapValue(),chapterBefore=game->chapterValue(),modeBefore=game->modeValue();
             bool restored=game->tick(keys,(B*)rgb,(short*)samples);
+            if(fastLoad&&op=="playTick"&&!restored&&game->fadeValue()!=0){
+                int mode=game->modeValue();
+                int fade=game->fadeValue();
+                bool sceneChange=game->mapValue()!=mapBefore||game->chapterValue()!=chapterBefore||mode!=modeBefore;
+                // A mode-0 fade only triggers after two consecutive changing
+                // frames, so static dark overlays keep waiting for input.
+                bool changing=fade!=fastLoadLastFade&&fastLoadLastFade!=0;
+                bool loadFade=sceneChange||((mode==1||mode==6)&&fade>=64)||
+                    (mode==0&&fade>=64&&changing)||fastLoadResume;
+                fastLoadResume=false;
+                if(loadFade){
+                    // pt-BR dialogue patching is part of the per-frame host
+                    // pipeline; keep it between emulated frames like the
+                    // normal playTick loop so copied text stays translated.
+                    if(portuguese&&game->english)patchEnglishDialogue(*game);
+                    int warped=0,stall=0,lastFade=fade,lastReads=int(debugReadCalls);
+                    int lastMap=game->mapValue(),lastChapter=game->chapterValue(),lastMode=mode;
+                    while(game->fadeValue()!=0&&warped<kFastLoadMaxFrames){
+                        if(game->tick(0,(B*)rgb,(short*)samples,false)){restored=true;break;}
+                        if(portuguese&&game->english)patchEnglishDialogue(*game);
+                        warped++;
+                        int nowFade=game->fadeValue();
+                        bool moved=nowFade!=lastFade||int(debugReadCalls)!=lastReads||
+                            game->mapValue()!=lastMap||game->chapterValue()!=lastChapter||game->modeValue()!=lastMode;
+                        if(moved){
+                            stall=0;lastFade=nowFade;lastReads=int(debugReadCalls);
+                            lastMap=game->mapValue();lastChapter=game->chapterValue();lastMode=game->modeValue();
+                        }else if(++stall>=60)break;
+                    }
+                    if(warped)module(game->english).rgb(&game->cpu,(B*)rgb);
+                    fastLoadResume=game->fadeValue()!=0&&stall<60&&warped>=kFastLoadMaxFrames;
+                }
+            }
+            if(op=="playTick"&&game)fastLoadLastFade=game->fadeValue();
             if(portuguese&&game->english)patchEnglishDialogue(*game);
             if(source.viewBegin&&(game->refreshView||restored))source.viewBegin(nullptr,0);
             bool expanded=width>320 && source.viewRgb &&
@@ -3104,6 +3154,7 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
         }else if(op=="stop"){game.reset();replayChapter=-1;memCards.resetRuntime();}
         else if(op=="newGamePlus"){
             require(ngplusEnabled(),"New Game+ is not enabled");
+            fastLoadResume=false;fastLoadLastFade=0;
             ngplusSeed.pending=false;
             // Capture the player's progression before touching any file.
             if(game&&replayChapter>=0&&hasCampaignBackup()){
