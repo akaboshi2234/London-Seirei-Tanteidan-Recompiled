@@ -7,10 +7,9 @@ finishes. The first run builds both editions locally in parallel and usually
 takes about a minute. Subsequent launches use the prepared files. No Python,
 system compiler or administrator access is needed.
 
-For CHD only, put MAME's `chdman.exe` in `tools` beside the launcher or on PATH.
-`RECOMPLAUNCHER_CHDMAN` overrides both with an explicit executable path.
-Setup extracts a temporary CUE/BIN in `recompdata`, checks the raw BIN size
-and SHA-256, then removes both files. A complete installation skips conversion.
+CHD needs nothing extra: the setup decodes the image itself and validates the
+Japanese BIN (size and SHA-256) before using it. A complete installation
+skips everything. A folder with only the `.chd` works.
 For scripted setup: `LondonRecompiled.exe --prepare --game "C:\Discs\Japan.chd"`.
 
 Setup downloads only [Cabal Translations v1.2.2](https://github.com/bigbanana23/london-seirei-tanteidan/releases/tag/1.2.2).

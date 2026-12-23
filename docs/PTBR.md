@@ -93,12 +93,13 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 
 - Package integrado (t_3cf088e1) com os 3.765 diálogos fora do índice do
   extrator, revisados em 3 lotes (`batch_002_fixes_{1,2,3}.json`) e mesclados
-  em `work/translations/batch_002.json`: `lines.json` tem 12.561 chaves
-  (12.418 IDs de fala + 143 de páginas/CB/CE) e `chapters/ch01.json` tem
-  12.402 entradas (12.398 estáticas: 8.061 diálogos + 592 blocos de script UI,
-  4 deles templates de nome dinâmicos + 17 CB/CE + 3.721 blocos dos 3.764
-  registros extras com EN válido + 11 variantes EN de ids já indexados).
-  `--verify` fecha 12.418/12.418 registros no disco e pareados ao inglês.
+  em `work/translations/batch_002.json`: `lines.json` tem 12.606 chaves
+  (12.418 IDs de fala + 143 de páginas/CB/CE + 45 blocos de epílogo/créditos)
+  e `chapters/ch01.json` tem 12.447 entradas (12.443 estáticas + 4 templates
+  de nome dinâmicos: 8.061 diálogos + 3.721 blocos dos 3.764 registros extras
+  com EN válido + 11 variantes EN de ids já indexados + 637 registros de
+  script UI — 633 estáticos — + 14 CB + 3 CE).
+  `--verify` fecha 12.463/12.463 registros no disco e pareados ao inglês.
   O 3.765º registro extra (`0710db49`, `S/02.@0x5efc2`) tem bloco EN todo
   zerado no patch de fã: fica em `lines.json`, sem bloco inglês para trocar.
   Conflitos de bloco EN compartilhado resolvidos na integração: `aa3ee0bb`
@@ -107,12 +108,22 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
   かなしぃある ficam com o texto do EN/JP majoritário; `8c9ac298` (`Ugh` ->
   `Argh`) deixou de colidir com o bloco EN de `21b8daf1`. As 11 ocorrências
   de "Espectro" em `tools/pages.pt-BR.json` viraram "Specter" (glossário).
-  **Fora de escopo/skipados**: 16 blocos de 1 glifo com payload de 2 bytes
-  (13 modo 0/1: ‥ う ！ 港 あ む ？ ★ 左 上 下 右 次; e 3 de script UI:
-  ☆ パ ぷ), créditos/final em S/19 e SSXBASE (26 blocos modo 4) e as ilhas de
-  depuração do EXE. `test_script_ui` estagia 12.398/12.398 entradas estáticas
-  em RAM; cobertura publicada 13.826/13.915 (99,4%; diálogos 99,7%,
-  menus/UI 93,3%, itens/habilidades 100%). Detalhes em `docs/PTBR-COVERAGE.md`.
+- Paridade final (t_21e3d18c): os 45 blocos modo 4 que faltavam em
+  `S/19.`/`SSXBASE.` entraram em `tools/script_ui.pt-BR.json` — 23 quadros do
+  epílogo datilografado ("Um novo dia começa\npara os jovens detetives...",
+  um prefixo por quadro, como o patch EN) e os créditos (19 IDs + 3 cópias:
+  cargos traduzidos, nomes próprios em romaji como no EN). Os cargos não usam
+  `~...~` do EN porque `~` é código reservado de acento (ñ); os blocos
+  estágios cabem no payload JP e em <=240 px (máx. 176 px). Os 3 blocos que o
+  EN lista como cópia em `SSXBASE.` têm payload JP próprio e foram traduzidos
+  com o mesmo texto do original. **Fora de escopo/skipados**: 16 blocos de
+  1 glifo com payload de 2 bytes (13 modo 0/1: ‥ う ！ 港 あ む ？ ★ 左 上
+  下 右 次; e 3 de script UI: ☆ パ ぷ), os 27 slots `exe-*` (ilhas de
+  depuração do EXE, grade kana de nome e resultados dinâmicos cobertos por
+  `program.cpp`) e 1 registro extra sem bloco EN (`0710db49`).
+  `test_script_ui` estagia 12.443/12.443 entradas estáticas em RAM; cobertura
+  publicada 13.871/13.915 (99,7%; diálogos 99,9%, menus/UI 95,9%,
+  itens/habilidades 100%). Detalhes em `docs/PTBR-COVERAGE.md`.
 - `tools/menus.pt-BR.json` supplies 100 resident UI strings (including the 17
   element/summon/flee battle labels), separate from dialogue.
   The menu builder compares Japanese slot bounds and English bytes. The runtime
@@ -138,9 +149,9 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 - `--verify` checks JP/EN pairing. `tools/dev/test_script_ui.cpp` additionally checks
   the English S/00 script in disposable RAM, including choices and player names,
   and stages every static package entry to confirm real in-place replacement
-  (12.398/12.398: 8.061 dialogue + 3.721 extra dialogue blocks + 11 EN variants
-  + 588 static script-UI blocks + 14 CB documents + 3 CE prompts; zero padding
-  + 00 0A trailer preserved).
+  (12.443/12.443: 8.061 dialogue + 3.721 extra dialogue blocks + 11 EN variants
+  + 633 static script-UI/epilogue/credits blocks + 14 CB documents + 3 CE prompts;
+  zero padding + 00 0A trailer preserved).
 - M/ page archives (`M/NP.` newspaper, `M/SS.` cases, `M/FG.` items, `M/MW.` notices,
   `M/KL.` dossiers, `M/SW.` destinations): 131 records (176 occurrences) are translated in
   `tools/pages.pt-BR.json` and built as the `pages` variant (schema `london-ptbr-page-v1`)

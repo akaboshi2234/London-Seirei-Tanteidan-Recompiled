@@ -4,6 +4,16 @@ A fan-made PC port of the Japanese PlayStation RPG *London Seirei Tanteidan*, ru
 
 **[Download v0.5.1 — Windows and Linux](https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/tag/v0.5.1)**
 
+## Screenshots
+
+![Launcher](docs/screenshots/launcher-pt-br.png)
+
+*Launcher — Portuguese (Brazil) menu.*
+
+![Gameplay in widescreen](docs/screenshots/gameplay-widescreen-pt-br.png)
+
+*Game screen in 16:9 widescreen, with the Portuguese narration.*
+
 ## How to play
 
 **Windows**
@@ -14,7 +24,7 @@ A fan-made PC port of the Japanese PlayStation RPG *London Seirei Tanteidan*, ru
 **Linux**
 1. Download the `.tar.gz` and extract it. Starting with v0.4.2, Linux packages target **x86-64 with glibc 2.35 or newer** and include SDL3. The package also includes the full launcher source and `scripts/build-launcher-linux.sh` if you prefer to build it yourself.
 2. Run `LondonRecompiled` (double-click it in the file manager, or run it from a terminal).
-3. Pick your `.bin` or `.chd` the same way. A C++ compiler (`g++` or `clang++`) is needed for the local build. For `.chd`, install `chdman` (`mame-tools`).
+3. Pick your `.bin` or `.chd` the same way. A C++ compiler (`g++` or `clang++`) is needed for the local build. `.chd` works out of the box — the setup reads the image itself, no extra tools.
 
 No game files are bundled. Your disc you keep; everything generated stays in the `recompdata` folder next to the launcher.
 

@@ -3,7 +3,6 @@
 #include <windows.h>
 #include <commdlg.h>
 #include <winhttp.h>
-#include <SDL3/SDL_process.h>
 #else
 #include <SDL3/SDL.h>
 #include <chrono>
@@ -17,12 +16,22 @@
 #endif
 #include <memory>
 #include <cstdlib>
+#include <cstdio>
+#include <utility>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_loadso.h>
 #include "prepare.cpp"
 #include "install.h"
 #include "src/music/music.hpp"
 #include "src/runtime/module_api.hpp"
+// Native CHD reading (vendored libchdr, BSD-3 — see vendor/chdr): the setup
+// decodes the player's .chd in-process. No chdman and no sibling .bin: a
+// folder with only the .chd works.
+#include "chdr/include/libchdr/chd.h"
+#include "chdr/include/libchdr/cdrom.h"
+
+static const S binSha="c0924299959a03393bab8d0aa986456135a098d9b3a402ba8a9347cdcc1eab5f";
+static const size_t binSize=273721056;
 
 static InstallProgress* activeProgress=nullptr;
 static int hookPhase=0;
@@ -492,59 +501,129 @@ static S setupId(){
 #endif
 }
 
-static fs::path chdmanPath(const fs::path& base){
-#ifdef _WIN32
-    if(auto chosen=_wgetenv(L"RECOMPLAUNCHER_CHDMAN");chosen&&*chosen)
-        return fs::is_regular_file(chosen)?fs::absolute(chosen):fs::path{};
-    auto local=base/"tools/chdman.exe";
-    if(fs::is_regular_file(local))return local;
-    // Don't let Windows implicitly search the current directory before PATH.
-    if(auto path=_wgetenv(L"PATH");path&&*path){
-        wchar_t result[32768];
-        auto n=SearchPathW(path,L"chdman.exe",nullptr,32768,result,nullptr);
-        if(n&&n<32768)return result;
-    }
-#else
-    if(auto chosen=getenv("RECOMPLAUNCHER_CHDMAN");chosen&&*chosen){
-        auto path=fs::absolute(chosen);
-        return executable(pathUtf8(path))?path:fs::path{};
-    }
-    auto local=base/"tools/chdman";
-    if(executable(pathUtf8(local)))return local;
-    if(executable("chdman"))return "chdman";
-#endif
-    return {};
-}
-
 static Bytes readJapaneseBin(const fs::path& game){
-    try{return readInput(game,273721056,"c0924299959a03393bab8d0aa986456135a098d9b3a402ba8a9347cdcc1eab5f");}
+    try{return readInput(game,binSize,binSha);}
     catch(const exception&){
         cout<<"wrong-input game Select the unmodified Japanese SLPS-01787 BIN or CHD, not a CUE or patched image."<<endl;
         throw runtime_error("Invalid Japanese BIN (SLPS-01787).");
     }
 }
 
-static Bytes readChd(const fs::path& game,const fs::path& base,const fs::path& data){
-    auto tool=pathUtf8(chdmanPath(base));
-    const char* missing="chdman não encontrado. Instale mame-tools (Linux), coloque chdman.exe em tools (Windows) ou selecione o BIN original.";
-    check(!tool.empty(),missing);
-    fs::create_directories(data);
-    auto dir=data/("chd-"+setupId());
-    check(fs::create_directory(dir),"Cannot create CHD directory");
-    struct Cleanup {
-        const fs::path& dir;
-        ~Cleanup(){error_code ec;fs::remove_all(dir,ec);}
-    } cleanup{dir};
-    auto input=pathUtf8(fs::absolute(game)),cue=pathUtf8(dir/"disc.cue"),bin=pathUtf8(dir/"disc.bin");
-    const char* args[]={tool.c_str(),"extractcd","-i",input.c_str(),"-o",cue.c_str(),"-ob",bin.c_str(),nullptr};
-    unique_ptr<SDL_Process,decltype(&SDL_DestroyProcess)> child(SDL_CreateProcess(args,false),SDL_DestroyProcess);
-    check(bool(child),missing);
-    int status=-1;
-    if(!SDL_WaitProcess(child.get(),true,&status)||status!=0){
-        cout<<"wrong-input game CHD extraction failed."<<endl;
-        throw runtime_error("Falha ao extrair CHD. Verifique o disco e o espaço livre ou selecione o BIN original.");
+// One stored frame of a CHD v5 CD image: a full raw sector plus the 96-byte
+// subcode area chdman reserves. The BIN is the 2352-byte sector part.
+static const uint32_t kChdSubSize=2352+96;
+
+struct ChdTrack{uint32_t frames;uint32_t datasize;bool audio;};
+
+static uint32_t chdSectorSize(const char* type){
+    // Only raw sector tracks can reproduce the original BIN byte for byte;
+    // chdman converts "MODE1/2352"/"MODE2/2352" cues to the _RAW forms.
+    if(!strcmp(type,"MODE1_RAW")||!strcmp(type,"MODE2_RAW")||
+        !strcmp(type,"MODE1/2352")||!strcmp(type,"MODE2/2352"))return 2352;
+    if(!strcmp(type,"AUDIO"))return 2352;
+    return 0;
+}
+
+// Decodes the player's .chd into the Japanese BIN in memory using the
+// vendored libchdr. Sector layout: 8 frames per hunk, each 2352 bytes of raw
+// sector + 96 bytes of subcode that is not part of the BIN. chdman pads every
+// track to a 4-frame boundary; those padding frames are stored but are not
+// BIN data, so only the first frames of each track are written out. Audio
+// frames were byte-swapped to little-endian by chdman at conversion and are
+// swapped back here.
+static Bytes readChd(const fs::path& game){
+#ifdef _WIN32
+    FILE* file=_wfopen(game.c_str(),L"rb");
+#else
+    FILE* file=fopen(pathUtf8(game).c_str(),"rb");
+#endif
+    if(!file){
+        cout<<"wrong-input game Cannot open the CHD file."<<endl;
+        throw runtime_error("Falha ao extrair CHD: não foi possível abrir o arquivo.");
     }
-    return readJapaneseBin(dir/"disc.bin");
+    struct FileCloser{FILE* f;~FileCloser(){fclose(f);}} fileCloser{file};
+    chd_file* chd=nullptr;
+    chd_error err=chd_open_file(file,CHD_OPEN_READ,nullptr,&chd);
+    if(err!=CHDERR_NONE){
+        cout<<"wrong-input game The CHD file is invalid or not a supported CHD image."<<endl;
+        throw runtime_error("Falha ao extrair CHD: arquivo CHD inválido ou corrompido.");
+    }
+    struct ChdCloser{chd_file* f;~ChdCloser(){chd_close(f);}} chdCloser{chd};
+    const chd_header& header=*chd_get_header(chd);
+    if(header.version!=5||header.hunkbytes==0||header.hunkbytes%kChdSubSize!=0){
+        cout<<"wrong-input game This is not a CD-ROM CHD image (or a CHD version this setup cannot read)."<<endl;
+        throw runtime_error("Falha ao extrair CHD: o arquivo não é uma imagem de CD suportada.");
+    }
+    vector<ChdTrack> tracks;
+    for(uint32_t i=0;i<99;i++){
+        char meta[512]={};
+        uint32_t len=0,tag=0;uint8_t flags=0;
+        err=chd_get_metadata(chd,CDROM_TRACK_METADATA2_TAG,i,meta,sizeof(meta),&len,&tag,&flags);
+        uint32_t tracknum=0,frames=0,pregap=0,postgap=0;
+        char type[32]={},subtype[32]={},pgtype[32]={},pgsub[32]={};
+        if(err==CHDERR_NONE){
+            if(sscanf(meta,CDROM_TRACK_METADATA2_FORMAT,&tracknum,type,subtype,&frames,&pregap,pgtype,pgsub,&postgap)!=8)break;
+        }else{
+            err=chd_get_metadata(chd,CDROM_TRACK_METADATA_TAG,i,meta,sizeof(meta),&len,&tag,&flags);
+            if(err!=CHDERR_NONE)break;
+            if(sscanf(meta,CDROM_TRACK_METADATA_FORMAT,&tracknum,type,subtype,&frames)!=4)break;
+        }
+        uint32_t datasize=chdSectorSize(type);
+        if(datasize==0||frames==0){
+            cout<<"wrong-input game This CHD uses a track type this setup cannot rebuild (only raw 2352-byte sectors)."<<endl;
+            throw runtime_error("Falha ao extrair CHD: tipo de faixa não suportado ("+S(type)+").");
+        }
+        tracks.push_back({frames,datasize,strcmp(type,"AUDIO")==0});
+    }
+    if(tracks.empty()){
+        cout<<"wrong-input game This CHD has no CD track information."<<endl;
+        throw runtime_error("Falha ao extrair CHD: o arquivo não contém faixas de CD.");
+    }
+    const uint32_t framesPerHunk=header.hunkbytes/kChdSubSize;
+    Bytes bin(binSize);
+    vector<unsigned char> hunk(header.hunkbytes);
+    size_t written=0,track=0;
+    uint32_t frameInTrack=0;
+    unsigned lastReport=0;
+    for(uint32_t hunknum=0;hunknum<header.hunkcount&&written<binSize;hunknum++){
+        err=chd_read(chd,hunknum,hunk.data());
+        if(err!=CHDERR_NONE){
+            cout<<"wrong-input game CHD decode failed (corrupt image or unsupported compression)."<<endl;
+            throw runtime_error("Falha ao extrair CHD: falha ao decodificar os dados comprimidos.");
+        }
+        for(uint32_t f=0;f<framesPerHunk&&written<binSize;f++){
+            while(track<tracks.size()&&frameInTrack>=tracks[track].frames){
+                // Skip chdman's padding frames (each track is padded to a
+                // 4-frame boundary; they carry no BIN data).
+                uint32_t extra=(tracks[track].frames+3)/4*4-tracks[track].frames;
+                frameInTrack+=extra;
+                track++;frameInTrack=0;
+            }
+            if(track>=tracks.size())break;
+            const auto& t=tracks[track];
+            if(frameInTrack<t.frames){
+                const unsigned char* src=hunk.data()+(size_t)f*kChdSubSize;
+                memcpy(bin.data()+written,src,t.datasize);
+                if(t.audio)for(uint32_t s=0;s+1<t.datasize;s+=2)swap(bin[written+s],bin[written+s+1]);
+                written+=t.datasize;
+            }
+            frameInTrack++;
+        }
+        unsigned pct=unsigned(uint64_t(written)*100/binSize);
+        if(pct>=lastReport+10){
+            lastReport=pct;
+            progress(("0.03 Checking Japanese disc (CHD "+to_string(pct)+"%)").c_str());
+        }
+    }
+    if(written<binSize){
+        cout<<"wrong-input game The CHD does not contain the expected SLPS-01787 disc."<<endl;
+        throw runtime_error("Falha ao extrair CHD: o arquivo não contém o disco japonês esperado.");
+    }
+    if(picosha2::hash256_hex_string(bin)!=binSha){
+        cout<<"wrong-input game The CHD decoded fine but it is not the Japanese SLPS-01787 disc (different game or dump)."<<endl;
+        throw runtime_error("Falha ao extrair CHD: o disco no arquivo não é o SLPS-01787 esperado.");
+    }
+    return bin;
 }
 
 fs::path runInstall(InstallRequest& request,const fs::path& base,InstallProgress* progressSink){
@@ -580,7 +659,7 @@ fs::path runInstall(InstallRequest& request,const fs::path& base,InstallProgress
     for(auto& c:ext)if(c>='A'&&c<='Z')c+='a'-'A';
     bool chd=ext==".chd";
     if(chd&&usable()){progress("1 Ready");return dir;}
-    auto bin=chd?readChd(game,base,data):readJapaneseBin(game);
+    auto bin=chd?readChd(game):readJapaneseBin(game);
     if(usable()){progress("1 Ready");return dir;}
     {
         auto rc=checkRuntime(data);

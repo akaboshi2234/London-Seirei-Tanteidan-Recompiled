@@ -17404,7 +17404,7 @@
 {
 "id": "5d8a7ba9e25b5d262b7deacc2d2cb75b97b6c177ee98eb5a46cfd018d0ff4520",
 "en_raw_hex": "14a61482fee765fbc8fbf7be10b3fa8a0a107920d27074792d13e0902e",
-"ptbr": "O Young Ghost\napareceu do nada\ne voltou de\nmãos vazias.",
+"ptbr": "A Young Ghost\napareceu do nada\ne voltou de\nmãos vazias.",
 "block_size": 62
 },
 {
@@ -23776,7 +23776,7 @@
 {
 "id": "8059ec71088a143bd65a564236608a38301c58724887639b87fe8401edaad1ef",
 "en_raw_hex": "549af2148260",
-"ptbr": "O Young Ghost,\nhein.",
+"ptbr": "A Young Ghost,\nhein.",
 "block_size": 24
 },
 {
@@ -26434,7 +26434,7 @@
 {
 "id": "8ead31ced1c8a6c833df192406a533c773339189177fe697a9384df5135e4261",
 "en_raw_hex": "5713d313a410906020a9da3f204e6f8013336166a9e30a776513ca9a9ffa6e79fe6ccf6eda14cb2e2e",
-"ptbr": "Rato-sama...?\nNão temos nenhum\ncliente com esse\nnome, não.",
+"ptbr": "O senhor Rato...?\nNão temos nenhum\ncliente com esse\nnome, não.",
 "block_size": 72
 },
 {
@@ -52356,6 +52356,167 @@
 "en_raw_hex": "f810926020799c27f31140fdd0fc74139a12502e"
 },
 {
+"id": "73fe93d5425d37d34de6351461538c90a763518bdce99b8e13e5c4692f17f30c",
+"block_size": 50,
+"ptbr": "Um",
+"context": "S/19.@0x3496c",
+"en_raw_hex": "542020202020202020202020202020202020202020"
+},
+{
+"id": "0f4d5eab3e9267441f72cf40ae9e55ae41cac3d056f7505feb754a1563ae2ed5",
+"block_size": 50,
+"ptbr": "Um",
+"context": "S/19.@0x349ae",
+"en_raw_hex": "546820202020202020202020202020202020202020"
+},
+{
+"id": "9dc160d71f6be10ea910995a145d2d8e6b7ff5c10c0e8eab72f4e4885898dd84",
+"block_size": 50,
+"ptbr": "Um n",
+"context": "S/19.@0x349f0",
+"en_raw_hex": "546875202020202020202020202020202020202020"
+},
+{
+"id": "6946a850317aa19b7d8db3fe095fa06d16f9f04be6a6bcd09997c5b9dfd1ba33",
+"block_size": 50,
+"ptbr": "Um no",
+"context": "S/19.@0x34a32",
+"en_raw_hex": "546875f120202020202020202020202020202020"
+},
+{
+"id": "c3855a5fb620fc39497b7ffcd785962becd9ab481eed54070fa036237a57af97",
+"block_size": 50,
+"ptbr": "Um nov",
+"context": "S/19.@0x34a74",
+"en_raw_hex": "5468c0fd202020202020202020202020202020"
+},
+{
+"id": "6e1e22c3d510f6ef15e5d5eaaaebf6af46c78cd17c5ac2d39f3fc785a163dc44",
+"block_size": 50,
+"ptbr": "Um novo",
+"context": "S/19.@0x34ab6",
+"en_raw_hex": "5468c0fdf220202020202020202020202020"
+},
+{
+"id": "8e52446d82008306698b07ab6933867b4cb832174bc233d8fa00c75655076998",
+"block_size": 50,
+"ptbr": "Um novo",
+"context": "S/19.@0x34af8",
+"en_raw_hex": "5468c0fdb520202020202020202020202020"
+},
+{
+"id": "4e0bcfbb0c316337bdc63aebfba30c4b669064813dadcf3e7e54b3d7a221158c",
+"block_size": 50,
+"ptbr": "Um novo d",
+"context": "S/19.@0x34b3a",
+"en_raw_hex": "5468c0fdb5f52020202020202020202020"
+},
+{
+"id": "76c92dac24a026c25e463fdeafe636f2496f92e8ac725719458a63ba1e52bd4a",
+"block_size": 50,
+"ptbr": "Um novo di",
+"context": "S/19.@0x34b7c",
+"en_raw_hex": "546875f110b62020202020202020202020"
+},
+{
+"id": "05070db22517b3015a2735b7eff01193d4bcaec32ba940eba98ac0cb87114035",
+"block_size": 50,
+"ptbr": "Um novo dia",
+"context": "S/19.@0x34bbe",
+"en_raw_hex": "546875f110b6f1202020202020202020"
+},
+{
+"id": "f28b22ab775aad6d7211ae29dc55a6116cf210a5fb2f38d287922d86cf651eb0",
+"block_size": 50,
+"ptbr": "Um novo dia",
+"context": "S/19.@0x34c00",
+"en_raw_hex": "546875f110b673fa2020202020202020"
+},
+{
+"id": "41ee0e5bf950085686edb29921921cf3f9392079c48fa91ffd57a5b146eb5dbb",
+"block_size": 28,
+"ptbr": "Um novo dia c",
+"context": "S/19.@0x34c42",
+"en_raw_hex": "546875f110b673fa20f42020202020"
+},
+{
+"id": "4eae72b3bec0024e51c64fa3e6dc0f9ccab4bd3dfb18281aed030f2c67df6e4a",
+"block_size": 30,
+"ptbr": "Um novo dia co",
+"context": "S/19.@0x34c6e",
+"en_raw_hex": "546875f110b673fa206ef020202020"
+},
+{
+"id": "9b0b4ca36caf40aa14a2aeca4e5466ac2ceed2c09665a9944b49242d926c6995",
+"block_size": 32,
+"ptbr": "Um novo dia com",
+"context": "S/19.@0x34c9c",
+"en_raw_hex": "546875f110b673fa20a77720202020"
+},
+{
+"id": "8d210355069273ad9b2d4476f611c7442c6600c65de5ee31146f21fefd055c9e",
+"block_size": 34,
+"ptbr": "Um novo dia come",
+"context": "S/19.@0x34ccc",
+"en_raw_hex": "546875f110b673fa20a77720f320"
+},
+{
+"id": "07d32bd49d2b05c77393c930bd1a61a0278af95df328450117552327e252d022",
+"block_size": 36,
+"ptbr": "Um novo dia começ",
+"context": "S/19.@0x34cfe",
+"en_raw_hex": "546875f110b673fa20a77720646120"
+},
+{
+"id": "2a911eea68985d3b51972b88ee311e2321ca9980f96e882a9e7c821f2023cd65",
+"block_size": 38,
+"ptbr": "Um novo dia começa",
+"context": "S/19.@0x34d32",
+"en_raw_hex": "546875f110b673fa20a77720646179"
+},
+{
+"id": "e428f87028d41073be1536107e69de983b389a24a804457a9c132b51aea6df97",
+"block_size": 40,
+"ptbr": "Um novo dia começa\npara os",
+"context": "S/19.@0x34d68",
+"en_raw_hex": "546875f110b673fa20a777206461790ab9f54412b5204cd313c32020202020202020202020202020"
+},
+{
+"id": "8553d87945fc9036ec82380940477f7f6291830c79458c7272a3b9d05cce5784",
+"block_size": 42,
+"ptbr": "Um novo dia começa\npara os jovens",
+"context": "S/19.@0x34da0",
+"en_raw_hex": "546875f110b673fa20a777206461790ab9f54412b5204cd313c3a3f120202020202020202020"
+},
+{
+"id": "b896d52771272deaa3c541fdb4748dea4e8917aa5c5cee517d3549263c5b8c5c",
+"block_size": 44,
+"ptbr": "Um novo dia começa\npara os jovens detetives",
+"context": "S/19.@0x34dda",
+"en_raw_hex": "546875f110b673fa20a777206461790ab9f54412b5204cd313c3a3f110e3f12020"
+},
+{
+"id": "7c14586a45cce78d9015f1b971e685cd7203ba7fbdc713eb10386c2d6e3cff57",
+"block_size": 46,
+"ptbr": "Um novo dia começa\npara os jovens detetives.",
+"context": "S/19.@0x34e16",
+"en_raw_hex": "546875f110b673fa20a777206461790ab9f54412b5204cd313c3a3f110e3737f20"
+},
+{
+"id": "5daff0acd71cba506a89ee2bc829612cfd986748c2d5c2c39b8785be0115bf65",
+"block_size": 48,
+"ptbr": "Um novo dia começa\npara os jovens detetives..",
+"context": "S/19.@0x34e54",
+"en_raw_hex": "546875f110b673fa20a777206461790ab9f54412b5204cd313c3a3f110e3732e7f"
+},
+{
+"id": "fd51a7357104d60718138c49aea846ce4aac1515faac231bb7d9ae92b7c09488",
+"block_size": 50,
+"ptbr": "Um novo dia começa\npara os jovens detetives...",
+"context": "S/19.@0x34e94",
+"en_raw_hex": "546875f110b673fa20a777206461790ab9f54412b5204cd313c3a3f110e37360"
+},
+{
 "id": "d2e8b574c0d095a32f6d573a921b5e8fe9e3641cbf5b9e177bfbb248dbaa9b06",
 "block_size": 38,
 "ptbr": "Ah! Desse jeito\nLondres vai...",
@@ -52440,6 +52601,139 @@
 "en_raw_hex": "5468f0109af99af2779bff8d6e6020100f73f9c261adf6b866666586970a10042010b5109a20133465c66fcc8e7290fd6f2066942e"
 },
 {
+"id": "1f05fd17d2559f7c91b7c9a2c54aedda0edd37f2fb3bb12e372b671df8ae2b7d",
+"block_size": 118,
+"ptbr": "Detetives Espirituais de Londres\n\nEquipe de Desenvolvimento:",
+"context": "S/19.@0x103b82",
+"en_raw_hex": "20202020202020128020127a204412b5730a202020202020202020202020202020202020202020202020202020202020200a202020202020204412e22053b566663a202020202020"
+},
+{
+"id": "0f671a402d31038629af54b9965b686037945038812e292f82a7201a2b24b046",
+"block_size": 108,
+"ptbr": "Produtores\nHiroshi Ueda, Shoji Murahama\nDireção\nJunya Okura",
+"context": "S/19.@0x103c08",
+"en_raw_hex": "7e50524f4455434552537e0a20202048e1e4a3205590618053ba6a69204db26168e7610a7e4449524543544f527e0a2020204acc7961204f6bb261"
+},
+{
+"id": "03682d3fd654790f83f7d031bcad838ee3701625b224a2521d0479d63833344c",
+"block_size": 208,
+"ptbr": "Cenário/Planejamento\nTouta Hotta, Jun Goto,\nKatsuo Ochiai, Kazuya Sakamoto,\nSachiko Endo, Kaori Harima,\nMasato Tsuchihashi, Kyoka Yamazaki,\nYasunori Yamada",
+"context": "S/19.@0x103c84",
+"en_raw_hex": "7e5343454e4152494f2f504c414e4e494e477e0a20546fc8612048c2b5804a75f447c26f2c0a204b88e26f204face669804b617a7579612053616be7c26f2c0a2053c1a36b6f20458a6f804b616fa4204894dd612c0a204d9b61962054e2ac699ae069804b796f6b612059e7617a616b692c0a205961e2bea42059e7d361"
+},
+{
+"id": "d215c0815cc22c4a3e826a380d808a18f3f57c76c1c477c3754e7a1a4bbaea95",
+"block_size": 142,
+"ptbr": "Programação\nFujio Urano, Tomonari Onishi,\nAkihisa Haraguchi, Iryo Kotaro\nSistema de Batalha\nRyuji Togo",
+"context": "S/19.@0x103d64",
+"en_raw_hex": "7e50524f4752414d4d494e477e0a2046756a9d2055a9be80546fdbd7a4204fd9e0692c0a20416b69a37361204861a96775ac69804972796f204bc261a50a7e424154544c452053595354454d7e0a205279756a6920546f676f"
+},
+{
+"id": "8bf7c718365f94544162bf52bc9d6bb0f4bb82afc249288d9cf0fb184d5135f4",
+"block_size": 422,
+"ptbr": "Direção de Animação\nIzumi Okahashi\nGráficos\nMikio Irinaka, Koichi Takahashi,\nMisako Kojima, Hiroyuki Shimazu,\nNaoki Hamada, Morikazu Shinozuka,\nTakeshi Fujita, Noriko Yamaguchi,\nYoshikazu Shimabukuro, Tsutomu Oda,\nShinji Tanigaki, Mitsumasa Nagata,\nTeruaki Kobayashi, Miwa Yamaura,\nYoshihito Kawanishi, Yasuo Kase,\nMaroka Miura, Akira Chiba",
+"context": "S/19.@0x103e02",
+"en_raw_hex": "7e414e494d4154494f4e204449524543544f527e0a20497a75de204f6b619ae0690a7e47524150484943537e0a204d696b9d2049a4d76b61804b6f69ac692054616b619ae0692c0a204d91616b6f204b6f6add618048e16f79756b69205368dd617a752c0a204e616f6b692048e7d361804d6fa46b617a752053a3be7a756b612c0a2054616b65e0692046756a69b5804e6fa46b6f2059e7616775ac692c0a2059e4a36b617a75205368dd6162756bb26f8054e274b175204f64612c0a2053a36e6a69205485ec616b69804d92e2af7361204e616761b52c0a20548475616b69204b6f62617961e069804d6977612059e761b2612c0a2059e4a3a396204b617761d9e069805961e26f204b9b652c0a204d61a56b61204d69b26180416be1612043a36261"
+},
+{
+"id": "72bf77c80d66e8ee759823e04e8d74d4be4e85c0d15d1f63537eda29a9c11c8c",
+"block_size": 52,
+"ptbr": "Design dos Espíritos\nYasushi Nirasawa",
+"context": "S/19.@0x103fb8",
+"en_raw_hex": "7e5350495249542044455349474e7e0a205961e2e069204ee19b617761"
+},
+{
+"id": "537292ba6e49002aa1fb0a73955f4d9360a332e238cf9483d404b722bf5a3ee5",
+"block_size": 224,
+"ptbr": "Design de Personagens do Mapa\nYasuhiro Oshima, Hiroko Takeuchi\nApoio de Animação\nIida Umanosuke\nArte de Personagens do Mapa\nYasuhiro Oshima",
+"context": "S/19.@0x103ffc",
+"en_raw_hex": "7e4d41502f4348415241435445522044455349474e7e0a205961e268e16f204fe0dd618048e16f6b6f2054616b6575ac690a7e414e494d4154494f4e20535550504f52547e0a2049e3612055af6ee4756b650a7e4d41502f43484152414354455220415254574f524b7e0a205961e268e16f204fe0dd61"
+},
+{
+"id": "c8cf0f70c7cc8754a6ef2c06b2813bdaeb4d5d8a69b371b57e6ff34d05595787",
+"block_size": 234,
+"ptbr": "Esboços de Personagens do Mapa\nYoshio Mizumura,\nYoshikazu Samura,\nKazunobu Hoshi,\nShinsuke Ishikawa\nAnimação de Personagens do Mapa\nYuko Kobayashi",
+"context": "S/19.@0x1040ec",
+"en_raw_hex": "7e4d41502f43484152414354455220534b4554434845537e0a2059e4a36f204d697a756db2612c0a2059e4a36b617a752053e7b2612c0a204b617acc6f62752048e4a32c0a2053a36ee26bf049e0696b6177610a7e4d41502f43484152414354455220414e494d4154494f4e7e0a2059756b6f204b6f62617961e069"
+},
+{
+"id": "6829b2626481d51a283e6bebd9a791d87c2de5bce90ed3de8e0df21fcc1248b9",
+"block_size": 450,
+"ptbr": "Mapa Original\nMasanobu Ando, Eiji Morimoto,\nTetsuo Kitamura, Tomoharu Inoue,\nKenta Nakamura, Akira Kusano,\nKoji Motoyama, Shuichi Kitayama,\nKenichi Watanabe, Hidezo Hisamoto,\nYuji Ogata, Hiromitsu Soma,\nTatsuya Nakagawa, So Negishi,\nYuya Kobayashi, Atsushi Terada,\nNorio Tamura, Taizo Yokota,\nToshihiro Nukiyama, Yumi Tsuji,\nYoshikazu Miyao (GONZO)",
+"context": "S/19.@0x1041e6",
+"en_raw_hex": "7e4f524947494e414c204d41507e0a204d9b61be627520418a6f8045696a69204d8dddc26f2c0a2054c7e26f204b92e7b26180546fdb9a72752049be75652c0a204b89b5204e616be7b26180416be161204bc061be2c0a204b6f6a69204dc26f79e7618053687569ac69204b69b579e7612c0a204b65d9ac69205761b5d7ae8048e3657a6f204891e7c26f2c0a2059756a69204f6761b58048e16fde74e22053b1612c0a205488e27961204e616b61676177618014a64e656769e0692c0a2059757961204b6f62617961e069804174e2e069205484d3612c0a204e6fa46f2054e7b2618054df7a6f20596f6bc2612c0a2054e4a368e16f204e756b6979e761805975de2054e26a692c0a2059e4a36b617a75204d6979616f2028474f4e5a4f29"
+},
+{
+"id": "9ae7729d9660f1fa299183c6288c6fa30284312ab395b8918012ddbf00a92a0e",
+"block_size": 266,
+"ptbr": "Coloração do Mapa\nALEX,\nOFFICE I,\nTakeshi Kawasaki,\nDIGIMATION,\nMBI,\nMiyako Kato,\nMBA,\nYoshitaka Noda (RARETRICK),\nMinoru Tomonaga (ZERO SYSTEM)",
+"context": "S/19.@0x1043b8",
+"en_raw_hex": "7e4d415020434f4c4f5552494e477e0a414c45582c0a4f464649434520492c0a54616b65e069204b61779b616b692c0a444947494d4154494f4e2c0a4d42492c0a4d6979616b6f204b61962c0a4d42412c0a59e4a3b56b61204e6f6461202852415245545249434b292c0a4d69be727520546fdbd7676120285a45524f2053595354454d29"
+},
+{
+"id": "cc668523a414ebff71985e8fbaa94ba337ea5c379c6441328307e591d8a0de60",
+"block_size": 172,
+"ptbr": "Apoio na Coloração do Mapa\nHideki Harada,\nKenji Orimo,\nMasami Ishii,\nISCO",
+"context": "S/19.@0x1044d2",
+"en_raw_hex": "7e4d415020434f4c4f5552494e4720535550504f52547e0a48e3656b69204894d3612c0a4b896a69204f72dd6f2c0a4d9be7692049e069692c0a4953434f"
+},
+{
+"id": "e839af5699cbbf71b535ab0de2cc4d057fc7d410bae814106f21f7b7e6c01cbb",
+"block_size": 168,
+"ptbr": "Esboços de Monstros\nRIKUENTAI,\nDOMU,\nMasatsugu Arakawa,\nShinsaku Kozuma",
+"context": "S/19.@0x10458e",
+"en_raw_hex": "7e4d4f4e5354455220534b4554434845537e0a52494b55454e5441492c0a444f4d552c0a4d9b88e267752041a96b6177612c0a53a3b7616b75204b6f7a75af"
+},
+{
+"id": "67a7e1894029f93fa9f84dcada65b02d0839cdedcd397c883577e082666fa6b9",
+"block_size": 130,
+"ptbr": "Cherry Boy\nMasaharu Terahashi\nFerramentas de Desenvolvimento\nINFOWAVE,\nSatoshi Kinebuchi",
+"context": "S/19.@0x104646",
+"en_raw_hex": "7e43484552525920424f597e0a204d9b619a7275205465a99ae0690a7e444556454c4f504d454e5420544f4f4c537e0a20494e464f574156452c0a205388e4a3204b69a76275ac69"
+},
+{
+"id": "bbc0dfb4a4d7fc7c65adebcff8f4dcdf16f69115355957be356e9829397939e8",
+"block_size": 196,
+"ptbr": "Música\nYukinori Kikuchi,\nYuji Ogawa\nEfeitos Sonoros\nTWOFIVE,\nHiroshi Horiguchi,\nRyo Kasai",
+"context": "S/19.@0x1046d8",
+"en_raw_hex": "7e4d555349437e0a2059756b69bea4204b696b75ac692c0a2059756a69204f676177610a7e534f554e4420454646454354537e0a2054574f464956452c0a2048e1e4a320488dec75ac692c0a2052796f204b9bdf"
+},
+{
+"id": "15c61b1fde75ffaed5faa12b6b06f37854a27492f991d9ed58690b210371946c",
+"block_size": 122,
+"ptbr": "Depuração\nUDT,\nKentaro Fujino,\nKenichi Aoki",
+"context": "S/19.@0x1047ac",
+"en_raw_hex": "7e444542554747494e477e0a205544542c0a204b89b5a52046756a69be2c0a204b65d9ac6920416f6b69"
+},
+{
+"id": "ca8a0f7985db54441f918da84c1cb688ecf58ca2529f897ce6974a5c33f8539b",
+"block_size": 66,
+"ptbr": "Supervisor Técnico\nSatoshi Uesaka",
+"context": "S/19.@0x104836",
+"en_raw_hex": "7e544543484e4943414c2053555045525649534f527e0a205388e4a320558c616b61"
+},
+{
+"id": "71fa52d3dad49ef7d2197604e09352c91e063a38b4633a12dd3f4ec7957f9f6d",
+"block_size": 150,
+"ptbr": "Apoio\nHajime Sato\nToru Sonozaki\nDesign Adicional de Personagens\nTakashi Miyamoto",
+"context": "S/19.@0x104888",
+"en_raw_hex": "7e535550504f52547e0a2048616addf05361960a20548d7520536fbe7a616b690a7e4144444954494f4e414c204348415241435445522044455349474e7e0a2054616b61e069204d6979e7c26f"
+},
+{
+"id": "ac8afb2694805e6771aac6e71914b3b5db6f2b4e1a9d28126fc06218eb63a5d6",
+"block_size": 112,
+"ptbr": "Secretaria de Produção\nYusuke Saito\nCoord. de Produção\nMasayuki Hashida, Masaki Matsunaga,\nSatoshi Igarashi",
+"context": "S/19.@0x10492e",
+"en_raw_hex": "7e50524f44554354494f4e204445534b7e0a205975e26bf053df960a7e50524f44554354494f4e204d414e4147454d454e547e0a204d9b6179756b69204861e0e361804d9b616b69204d88e2d767612c0a205388e4a320496761a9e069"
+},
+{
+"id": "0c19cee5712206ea13190c56cfc28c82e6c83a1dd1fcf8606ed5033b433b0289",
+"block_size": 66,
+"ptbr": "Desenvolvido por\nUNIT CO., LTD.\nProduzido por\nBANDAI CO., LTD",
+"context": "S/19.@0x1049ae",
+"en_raw_hex": "7e444556454c4f5045442042597e0a20554e495420434f2e804c54442e0a7e50524f44554345442042597e0a2042414e4441f8434f2e804c5444"
+},
+{
 "id": "43e2c90d56c2cf3da0aad00d49e24072a3ad79691fa3a2c81b0d97db65ae0d06",
 "block_size": 38,
 "ptbr": "\f\b\bHanyaragê!\n\f\b\bNão, é suspeito",
@@ -52501,6 +52795,27 @@
 "ptbr": "Escolha o PSN\n\f\b\b805\n\f\b\b806\n\f\b\b807\n\f\b\b1504\n\f\b\b05\n\f\b\b06\n\f\b\b07\n\f\b\b08\n\f\b\b09\n\f\b\b10\n\f\b\b11\n\f\b\b12\n\f\b\b13\n\f\b\b01",
 "context": "S/SSCDBG.@0x1940",
 "en_raw_hex": "5312812050534e0a0c08083830350a0c08083830360a0c08083830370a0c0808313530340a0c080830350a0c080830360a0c080830370a0c080830380a0c080830390a0c080831300a0c080831310a0c080831320a0c080831330a0c08083031"
+},
+{
+"id": "41e26a0fc9d44d60983efe5d4dcc1c4cc63b416a8160987bc1eb36943c35c4b7",
+"block_size": 408,
+"ptbr": "Direção de Animação\nIzumi Okahashi\nGráficos\nMikio Irinaka, Koichi Takahashi,\nMisako Kojima, Hiroyuki Shimazu,\nNaoki Hamada, Morikazu Shinozuka,\nTakeshi Fujita, Noriko Yamaguchi,\nYoshikazu Shimabukuro, Tsutomu Oda,\nShinji Tanigaki, Mitsumasa Nagata,\nTeruaki Kobayashi, Miwa Yamaura,\nYoshihito Kawanishi, Yasuo Kase,\nMaroka Miura, Akira Chiba",
+"context": "S/SSXBASE.@0xfe57c",
+"en_raw_hex": "7e414e494d4154494f4e204449524543544f527e0a20497a75de204f6b619ae0690a7e47524150484943537e0a204d696b9d2049a4d76b61804b6f69ac692054616b619ae0692c0a204d91616b6f204b6f6add618048e16f79756b69205368dd617a752c0a204e616f6b692048e7d361804d6fa46b617a752053a3be7a756b612c0a2054616b65e0692046756a69b5804e6fa46b6f2059e7616775ac692c0a2059e4a36b617a75205368dd6162756bb26f8054e274b175204f64612c0a2053a36e6a69205485ec616b69804d92e2af7361204e616761b52c0a20548475616b69204b6f62617961e069804d6977612059e761b2612c0a2059e4a3a396204b617761d9e069805961e26f204b9b652c0a204d61a56b61204d69b26180416be1612043a36261"
+},
+{
+"id": "525a3270cb3af02941bb34c3c9d6d9789084ca143d843d674fc6ecd57a9ecc79",
+"block_size": 476,
+"ptbr": "Mapa Original\nMasanobu Ando, Eiji Morimoto,\nTetsuo Kitamura, Tomoharu Inoue,\nKenta Nakamura, Akira Kusano,\nKoji Motoyama, Shuichi Kitayama,\nKenichi Watanabe, Hidezo Hisamoto,\nYuji Ogata, Hiromitsu Soma,\nTatsuya Nakagawa, So Negishi,\nYuya Kobayashi, Atsushi Terada,\nNorio Tamura, Taizo Yokota,\nToshihiro Nukiyama, Yumi Tsuji,\nYoshikazu Miyao (GONZO)",
+"context": "S/SSXBASE.@0xfe952",
+"en_raw_hex": "7e4f524947494e414c204d41507e0a204d9b61be627520418a6f8045696a69204d8dddc26f2c0a2054c7e26f204b92e7b26180546fdb9a72752049be75652c0a204b89b5204e616be7b26180416be161204bc061be2c0a204b6f6a69204dc26f79e7618053687569ac69204b69b579e7612c0a204b65d9ac69205761b5d7ae8048e3657a6f204891e7c26f2c0a2059756a69204f6761b58048e16fde74e22053b1612c0a205488e27961204e616b61676177618014a64e656769e0692c0a2059757961204b6f62617961e069804174e2e069205484d3612c0a204e6fa46f2054e7b2618054df7a6f20596f6bc2612c0a2054e4a368e16f204e756b6979e761805975de2054e26a692c0a2059e4a36b617a75204d6979616f2028474f4e5a4f29"
+},
+{
+"id": "151fa41c9de148d7ee55fcb6a8bbfdd092195c39ea1c2b9457ddc0f2e5a7c0b0",
+"block_size": 84,
+"ptbr": "Apoio\nHajime Sato\nToru Sonozaki",
+"context": "S/SSXBASE.@0xfef84",
+"en_raw_hex": "7e535550504f52547e0a2048616addf05361960a20548d7520536fbe7a616b69"
 },
 {
 "id": "bbdcbf1b9be38b1eb36fb62392bb1fceeafd9786ff149239542009b1091baa01",
@@ -52637,8 +52952,8 @@
 "num": 0,
 "block_size": 110,
 "en_raw_hex": "22133363b113a6b97213ad526f7993204ebc6b6cc1f010c10a13ad2252b1656f13c34ad8cff2313931392220126461c6652e220a0808080808080808080808081482",
-"pt_raw_hex": "22566f7520627573636172206f20436f6c6172207265616c20647572616e74650a61206170726573656e746116056f2064652027526f6d656f20650a4a756c696574612031393139272e220a20202020202020204a6f76656d2046616e7461736d61",
-"ptbr": "\"Vou buscar o Colar real durante\na apresentação de 'Romeo e\nJulieta 1919'.\"\n        Jovem Fantasma",
+"pt_raw_hex": "22566f7520627573636172206f20436f6c6172207265616c20647572616e74650a61206170726573656e746116056f2064652027526f6d657520650a4a756c696574612031393139272e220a2020202020202020596f756e672047686f7374",
+"ptbr": "\"Vou buscar o Colar real durante\na apresentação de 'Romeu e\nJulieta 1919'.\"\n        Young Ghost",
 "context": "S/03. doc",
 "opcode": 203,
 "size_off": 6
@@ -52661,8 +52976,8 @@
 "num": 0,
 "block_size": 102,
 "en_raw_hex": "2254a3f1110d205369f54d87bb6ccff59af368e713c3656767732e0a20417010fbc52c13cb13a513ceb372a5da2e220a080808080808084672b1204d87bb6ccf7227f14c92746cf0546f65",
-"pt_raw_hex": "224465206d616e68052c206f2073722e204d6f6e70656c69657220636f6d65750a6f766f7320636f6d2070726573756e746f2065206f646569610a63656e6f7572612e220a20202020202020446f20646564696e686f20646f204d6f6e70656c696572",
-"ptbr": "\"De manhã, o sr. Monpelier comeu\novos com presunto e odeia\ncenoura.\"\n       Do dedinho do Monpelier",
+"pt_raw_hex": "224465206d616e68052c206f2073722e204d696e697072696f20636f6d65750a6f766f7320636f6d2070726573756e746f2065206f646569610a63656e6f7572612e220a20202020202020446f20646564696e686f20646f204d696e697072696f",
+"ptbr": "\"De manhã, o sr. Miniprio comeu\novos com presunto e odeia\ncenoura.\"\n       Do dedinho do Miniprio",
 "context": "S/03. doc",
 "opcode": 203,
 "size_off": 6
@@ -52673,8 +52988,8 @@
 "num": 0,
 "block_size": 90,
 "en_raw_hex": "225369f54d87bb6ccff5dc79f11165fa748e979d6e13a27761e069980a20a3f113ec13af68f0100a73faff88682e220a080808080808084672b1204d87bb6ccf7227f14c92746cf0546f65",
-"pt_raw_hex": "224f2073722e204d6f6e70656c6965722063617072696368610a656d206c61766172206f20726f73746f207175616e646f0a746f6d612062616e686f2e220a202020446f20646564696e686f20646f204d6f6e70656c696572",
-"ptbr": "\"O sr. Monpelier capricha\nem lavar o rosto quando\ntoma banho.\"\n   Do dedinho do Monpelier",
+"pt_raw_hex": "224f2073722e204d696e697072696f2063617072696368610a656d206c61766172206f20726f73746f207175616e646f0a746f6d612062616e686f2e220a202020446f20646564696e686f20646f204d696e697072696f",
+"ptbr": "\"O sr. Miniprio capricha\nem lavar o rosto quando\ntoma banho.\"\n   Do dedinho do Miniprio",
 "context": "S/03. doc",
 "opcode": 203,
 "size_off": 6
@@ -52685,8 +53000,8 @@
 "num": 0,
 "block_size": 92,
 "en_raw_hex": "225369f54d87bb6ccf72fd6cd070f110142064796ee769101a792e220a080808080808084672b1204d87bb6ccf7227f14c92746cf0546f65",
-"pt_raw_hex": "224f2073722e204d6f6e70656c69657220062062656d0a64696e236d69636f207175616e646f20646f726d652e220a2020202020202020446f20646564696e686f20646f204d6f6e70656c696572",
-"ptbr": "\"O sr. Monpelier é bem\ndinâmico quando dorme.\"\n        Do dedinho do Monpelier",
+"pt_raw_hex": "224f2073722e204d696e697072696f20062062656d0a64696e236d69636f207175616e646f20646f726d652e220a2020202020202020446f20646564696e686f20646f204d696e697072696f",
+"ptbr": "\"O sr. Miniprio é bem\ndinâmico quando dorme.\"\n        Do dedinho do Miniprio",
 "context": "S/03. doc",
 "opcode": 203,
 "size_off": 6
@@ -52697,8 +53012,8 @@
 "num": 0,
 "block_size": 104,
 "en_raw_hex": "225468f01530204d6fd996f564b4e5849013d2552e532e0a13c315382012cc4578d67f1333133f20ce74fc742e220a0808080808080808080808081482",
-"pt_raw_hex": "22566f75206d652061706f646572617220646f204f627365727661646f720a43656c657374652c2071756520636865676120646f732045554120706172610a736572206578696269646f206e61204578706f2e220a4a6f76656d2046616e7461736d61",
-"ptbr": "\"Vou me apoderar do Observador\nCeleste, que chega dos EUA para\nser exibido na Expo.\"\nJovem Fantasma",
+"pt_raw_hex": "22566f75206d652061706f646572617220646f204f627365727661646f720a43656c657374652c2071756520636865676120646f732045554120706172610a736572206578696269646f206e61204578706f2e220a596f756e672047686f7374",
+"ptbr": "\"Vou me apoderar do Observador\nCeleste, que chega dos EUA para\nser exibido na Expo.\"\nYoung Ghost",
 "context": "S/13. doc",
 "opcode": 203,
 "size_off": 6
@@ -53384,7 +53699,7 @@
 {
 "id": "0719190f75c506eb33b73c1043f3152c01c76d29e7afc63f5855b88759a02196",
 "en_raw_hex": "f8101c201284201285209aea980a6472cc6b13c0de6c6b2e",
-"ptbr": "Bebi leite,\nfiquei novo!",
+"ptbr": "Bebi leite,\nrevigorado!",
 "block_size": 26
 },
 {
@@ -57356,7 +57671,7 @@
 {
 "id": "32850adf6e2210af2ba39e056d4c0cbc82be2f9a0b45280e6ddafcc2abe3772e",
 "en_raw_hex": "1342fd61e3f99af2a962cf73fd74d2f11004faf413740a1134fbf71375201376732cffc813a8ccb972edd78ec50a648727f29a9ffa6ef61096201378732e",
-"ptbr": "Dizem que a raiva\nvem de um efeito\ndo vapor, mas faltam\ndetalhes.",
+"ptbr": "Dizem que a agressividade\nvem do efeito\ndo vapor, mas faltam\ndetalhes.",
 "block_size": 72
 },
 {
@@ -69302,7 +69617,7 @@
 {
 "id": "b8e5b4e268a2a67c036e328aaa0efef51528df4a4ad398dd7eb5b0089f7c4e5e",
 "en_raw_hex": "579a74fc7313b2109020a9daf99af21006f968d20a100f60fd6ffdb372793f",
-"ptbr": "Por que será que os\nratos têm uma cara\n...tão assustadora...?",
+"ptbr": "Por que será que os\nratos têm uma cara\ntão assustadora...?",
 "block_size": 76
 },
 {

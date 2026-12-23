@@ -5,7 +5,7 @@
   "inputs": [{
     "id": "game",
     "label": "Original Japanese disc (.bin or .chd), SLPS-01787",
-    "help": "Select your unmodified Japanese BIN or CHD (requires chdman). Setup verifies the raw disc and builds both editions locally.",
+    "help": "Select your unmodified Japanese BIN or CHD. Setup verifies the raw disc and builds both editions locally.",
     "formats": [{"type": "file", "extensions": ["bin", "chd"]}]
   }],
   "prepare": {

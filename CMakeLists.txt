@@ -17,7 +17,28 @@ if(LONDON_PORTABLE)
     set(SDL3_DIR "${DEPS}/SDL3/cmake")
   endif()
   find_package(SDL3 3.2 REQUIRED CONFIG)
-  add_executable(LondonRecompiled host.cpp install.cpp src/launcher/launcher.cpp
+  # Native CHD reading: decode-only vendored libchdr (BSD-3) plus miniz (MIT),
+  # LZMA LzmaDec (public domain) and dr_flac (0-clause BSD). See
+  # vendor/chdr/src/README.md. The setup extracts the Japanese disc from a
+  # .chd in-process, with no chdman and no sibling .bin.
+  set(CHDR "${DEPS}/chdr")
+  set(CHDR_SOURCES
+    "${CHDR}/src/libchdr_bitstream.c"
+    "${CHDR}/src/libchdr_chd.c"
+    "${CHDR}/src/libchdr_huffman.c"
+    "${CHDR}/src/libchdr_cdrom.c"
+    "${CHDR}/src/libchdr_flac.c"
+    "${CHDR}/src/libchdr_codec_zlib.c"
+    "${CHDR}/src/libchdr_codec_lzma.c"
+    "${CHDR}/src/libchdr_codec_huff.c"
+    "${CHDR}/src/libchdr_codec_flac.c"
+    "${CHDR}/src/libchdr_codec_cdzl.c"
+    "${CHDR}/src/libchdr_codec_cdlz.c"
+    "${CHDR}/src/libchdr_codec_cdfl.c"
+    "${CHDR}/src/chdr_stub.c"
+    "${CHDR}/deps/miniz-3.1.2/miniz.c"
+    "${CHDR}/deps/lzma-26.02/src/LzmaDec.c")
+  add_executable(LondonRecompiled host.cpp install.cpp src/launcher/launcher.cpp ${CHDR_SOURCES}
     "${IMGUI}/imgui.cpp" "${IMGUI}/imgui_draw.cpp" "${IMGUI}/imgui_widgets.cpp" "${IMGUI}/imgui_tables.cpp"
     "${IMGUI}/backends/imgui_impl_sdl3.cpp" "${IMGUI}/backends/imgui_impl_sdlrenderer3.cpp")
   target_compile_definitions(LondonRecompiled PRIVATE LONDON_PORTABLE)
