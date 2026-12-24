@@ -3250,7 +3250,7 @@ static bool slotValid(const Slot& slot){
         if(ec)continue;
         auto time=fs::last_write_time(file,ec);
         if(ec)continue;
-        S cacheKey=file.string()+"|"+std::to_string(size)+"|"+std::to_string(time.time_since_epoch().count());
+        S cacheKey=file.string()+"|"+std::to_string(size)+"|"+std::to_string(static_cast<long long>(time.time_since_epoch().count()));
         auto it=slotVerifyCache.find(cacheKey);
         if(it==slotVerifyCache.end()){
             bool ok=true;

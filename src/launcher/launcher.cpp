@@ -33,9 +33,17 @@
 #define NOMINMAX
 #include <windows.h>
 #include <winhttp.h>
+#elif defined(__ANDROID__)
+#include <jni.h>
+#include <SDL3/SDL_system.h>
 #else
 #include <curl/curl.h>
 #include <dlfcn.h>
+#endif
+
+#ifdef __ANDROID__
+#include <jni.h>
+#include <SDL3/SDL_system.h>
 #endif
 
 namespace fs=std::filesystem;
@@ -138,6 +146,45 @@ static size_t updateWriteCb(char* ptr,size_t size,size_t nmemb,void* userdata){
     return n;
 }
 
+static bool androidHttpGet(const std::string& url,std::string& body,std::string& err){
+    void* raw=SDL_GetAndroidJNIEnv();
+    if(!raw){err="JNI env unavailable";return false;}
+    JNIEnv* env=reinterpret_cast<JNIEnv*>(raw);
+    JavaVM* vm=nullptr;
+    if(env->GetJavaVM(&vm)!=JNI_OK){err="JavaVM unavailable";return false;}
+    bool attached=false;
+    if(vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)!=JNI_OK){
+        if(vm->AttachCurrentThread(&env,nullptr)!=JNI_OK){err="AttachCurrentThread";return false;}
+        attached=true;
+    }
+    bool ok=false;
+    jclass cls=nullptr;
+    jmethodID mid=nullptr;
+    jstring jurl=nullptr;
+    jobject result=nullptr;
+    do {
+        cls=env->FindClass("org/londonrecompiled/game/UpdateCheck");
+        if(!cls){err="UpdateCheck class";break;}
+        mid=env->GetStaticMethodID(cls,"get","(Ljava/lang/String;)Ljava/lang/String;");
+        if(!mid){err="UpdateCheck.get";break;}
+        jurl=env->NewStringUTF(url.c_str());
+        if(!jurl){err="NewStringUTF";break;}
+        result=env->CallStaticObjectMethod(cls,mid,jurl);
+        if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();err="HTTP exception";break;}
+        if(!result){err="empty response";break;}
+        const char* text=env->GetStringUTFChars(reinterpret_cast<jstring>(result),nullptr);
+        if(!text){err="GetStringUTFChars";break;}
+        body=text;
+        env->ReleaseStringUTFChars(reinterpret_cast<jstring>(result),text);
+        ok=true;
+    } while(false);
+    if(result)env->DeleteLocalRef(result);
+    if(jurl)env->DeleteLocalRef(jurl);
+    if(cls)env->DeleteLocalRef(cls);
+    if(attached)vm->DetachCurrentThread();
+    return ok;
+}
+
 static bool updateHttpGet(const std::string& url,std::string& body,std::string& err) {
 #ifdef _WIN32
     HINTERNET session=WinHttpOpen(L"LondonRecompiled/0.6.0",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
@@ -170,6 +217,8 @@ static bool updateHttpGet(const std::string& url,std::string& body,std::string& 
     }
     WinHttpCloseHandle(req);WinHttpCloseHandle(conn);WinHttpCloseHandle(session);
     return true;
+#elif defined(__ANDROID__)
+    return androidHttpGet(url,body,err);
 #else
     void* lib=dlopen("libcurl.so.4",RTLD_LAZY|RTLD_LOCAL);
     if(!lib)lib=dlopen("libcurl-gnutls.so.4",RTLD_LAZY|RTLD_LOCAL);
