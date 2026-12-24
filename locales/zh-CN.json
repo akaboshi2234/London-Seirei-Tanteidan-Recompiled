@@ -2,6 +2,7 @@
   "name": "简体中文",
   "play": "开始游戏",
   "resume": "恢复游戏",
+  "resumeCardSave": "记忆卡存档",
   "continue": "继续游戏",
   "stop": "结束游戏",
   "import": "导入游戏",

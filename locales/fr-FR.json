@@ -2,6 +2,7 @@
   "name": "Français",
   "play": "Jouer",
   "resume": "Reprendre",
+  "resumeCardSave": "sauvegarde sur carte mémoire",
   "continue": "Continuer",
   "stop": "Terminer la partie",
   "import": "Importer le jeu",

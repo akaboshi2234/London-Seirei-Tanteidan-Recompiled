@@ -2,6 +2,11 @@
     SDL_Texture *cover{};
     ImFont* displayFont{};
     bool triedArt=false,refreshCampaign=true;
+    // Home Resume button: label suffix (latest save date or memory card) and
+    // whether the New game button keeps the primary gold style.
+    Str resumeLabel;
+    bool playPrimary=true;
+    bool homeResumeDrawn=false,homeNewGameDrawn=false;
     SDL_Texture* chapterArt{};
     int lastChapter=-1;
     std::array<SDL_Texture*,4> cast{};
@@ -166,10 +171,10 @@
     bool action(const char* key){
         // Show the localized label but seed the ImGui ID with the action key,
         // so identical translations for two actions can never share an ID.
-        const Str label=Str(tr(key))+"##"+key;
+        const Str label=Str(tr(key))+(std::string_view(key)=="resume"?resumeLabel:Str{})+"##"+key;
         if(page!="home")return Button(label.c_str(),{-1,40});
         const std::string_view id(key);
-        bool primary=id=="play"||id=="resume";
+        bool primary=id=="resume"||(id=="play"&&playPrimary);
         PushStyleVar(ImGuiStyleVar_ButtonTextAlign,{0,.5f});
         PushStyleVar(ImGuiStyleVar_FramePadding,{44,6});
         if(primary){
@@ -183,7 +188,7 @@
         auto d=GetWindowDrawList();
         auto c=primary?GetColorU32(ImGuiCol_Text):GetColorU32(ImVec4(.85f,.7f,.44f,1));
         float x=a.x+22,y=(a.y+b.y)*.5f;
-        if(primary)d->AddTriangleFilled({x-5,y-8},{x-5,y+8},{x+7,y},c);
+        if(primary||id=="play")d->AddTriangleFilled({x-5,y-8},{x-5,y+8},{x+7,y},c);
         else if(id=="quit"){
             d->PathArcTo({x,y},7,-1,4.14f);d->PathStroke(c,0,1.6f);
             d->AddLine({x,y-9},{x,y},c,1.6f);

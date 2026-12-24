@@ -2,6 +2,7 @@
   "name": "Español",
   "play": "Jugar",
   "resume": "Reanudar",
+  "resumeCardSave": "partida en tarjeta de memoria",
   "continue": "Continuar",
   "stop": "Terminar partida",
   "import": "Importar juego",

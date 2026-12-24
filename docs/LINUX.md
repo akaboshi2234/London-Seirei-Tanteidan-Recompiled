@@ -332,7 +332,10 @@ GME and per-save `.mcs`/`.psv`, and writes
 frame hashes, save restoration and deterministic replay in both editions, plus
 the rewind history cap, held-rewind restore, replay after rewind and saving
 after a rewind. Dummy drivers do not test physical displays, audio devices or
-controllers.
+controllers. The home page shows Retomar when saved progress exists (see
+[RESUME.md](RESUME.md)); smoke checks the selection rules and both home states
+and writes `generated/ui-home-resume-pt-BR.bmp` and
+`generated/ui-home-new-pt-BR.bmp`.
 
 The standalone `tests/memcard.cpp` integration test exercises the memory card
 HLE against an isolated `LONDON_TEST_ROOT`: it checks the formatted 128 KiB

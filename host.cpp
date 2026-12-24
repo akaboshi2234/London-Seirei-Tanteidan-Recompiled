@@ -3227,6 +3227,41 @@ static J musicStateJson(){
 }
 static std::future<void> importing;
 static std::atomic<unsigned> imported{0};
+static S slotStamp(const Slot& slot){
+    char stamp[48]{};
+    if(slot.exists()){
+        auto path=fs::exists(slot.main())?slot.main():slot.previous();
+        auto t=fs::last_write_time(path);
+        auto wall=std::chrono::system_clock::now()+(t-decltype(t)::clock::now());
+        auto sec=std::chrono::system_clock::to_time_t(std::chrono::time_point_cast<std::chrono::system_clock::duration>(wall));
+        if(auto lt=std::localtime(&sec))std::strftime(stamp,sizeof stamp,"%Y-%m-%d  %H:%M",lt);
+    }
+    return stamp;
+}
+// A save slot is usable only if the host can verify its header and MAC (main
+// file, or the previous copy when the latest write was interrupted). Results
+// are cached by path, size and modification time so status polling stays cheap.
+static std::map<S,bool> slotVerifyCache;
+static bool slotValid(const Slot& slot){
+    for(const fs::path& file:{slot.main(),slot.previous()}){
+        std::error_code ec;
+        if(!fs::exists(file,ec)||ec)continue;
+        auto size=fs::file_size(file,ec);
+        if(ec)continue;
+        auto time=fs::last_write_time(file,ec);
+        if(ec)continue;
+        S cacheKey=file.string()+"|"+std::to_string(size)+"|"+std::to_string(time.time_since_epoch().count());
+        auto it=slotVerifyCache.find(cacheKey);
+        if(it==slotVerifyCache.end()){
+            bool ok=true;
+            try{slot.verified(file);}catch(...){ok=false;}
+            if(slotVerifyCache.size()>=256)slotVerifyCache.clear();
+            it=slotVerifyCache.emplace(std::move(cacheKey),ok).first;
+        }
+        if(it->second)return true;
+    }
+    return false;
+}
 static S status(){
     S failure;
     if(importing.valid() && importing.wait_for(std::chrono::seconds(0))==std::future_status::ready){
@@ -3234,17 +3269,14 @@ static S status(){
         catch(const std::exception& e){failure=e.what();}
     }
     J stamps=J::array();
+    J stampsValid=J::array();
     for(auto& slot:slots){
-        char stamp[48]{};
-        if(slot.exists()){
-            auto path=fs::exists(slot.main())?slot.main():slot.previous();
-            auto t=fs::last_write_time(path);
-            auto wall=std::chrono::system_clock::now()+(t-decltype(t)::clock::now());
-            auto sec=std::chrono::system_clock::to_time_t(std::chrono::time_point_cast<std::chrono::system_clock::duration>(wall));
-            if(auto lt=std::localtime(&sec))std::strftime(stamp,sizeof stamp,"%Y-%m-%d  %H:%M",lt);
-        }
-        stamps.push_back(stamp);
+        stamps.push_back(slotStamp(slot));
+        stampsValid.push_back(slotValid(slot));
     }
+    const bool campaignExists=hasCampaignBackup();
+    const bool campaignOk=campaignExists&&slotValid(campaignSlot());
+    const S campaignStamp=slotStamp(campaignSlot());
     J chapterList=J::array();
     for(int c=0;c<kChapterCount;c++){
         bool snapshot=false;
@@ -3260,7 +3292,8 @@ static S status(){
     return J{{"portuguese",portuguese},{"ptCount",ptLines.size()},{"english",requested},{"available",available},
         {"packages",packages},{"warnings",warnings},{"directory",utf(root/"mods")},{"local",fs::exists(local)},
         {"ready",requested?available:ready()},{"progress",double(imported.load())/sectors},{"busy",importing.valid()},{"error",failure},{"slots",stamps},
-        {"chapters",chapterList},{"replay",replayChapter},{"hasCampaign",hasCampaignBackup()},{"chapter",currentChapter},
+        {"slotsValid",stampsValid},{"hasCampaign",campaignExists},{"campaignStamp",campaignStamp},{"campaignValid",campaignOk},
+        {"chapters",chapterList},{"replay",replayChapter},{"chapter",currentChapter},
         {"active",bool(game)},{"ngplus",ngplusEnabled()},{"music",musicStatus()},{"config",readJson(root/"launcher.json")},
         {"runtimeLegacy",legacyRuntime},{"runtimeApi",runtimeApi}}.dump();
 }

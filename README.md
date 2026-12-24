@@ -47,6 +47,7 @@ Measured on a clean Linux setup; Windows prepares the same game files. `recompda
 ## Features
 
 - **Autosave:** saves automatically when you change area and after every battle, in a dedicated automatic slot. It is read-only: manual saves cannot overwrite it, but you can load from it. Slots 1–6 are for manual saves.
+- **Retomar (Resume):** when the profile has saved progress (automatic save, campaign backup, manual slot or memory card), the home page shows a highlighted **Retomar** button that loads the most recent valid save. Without saves it stays hidden and **Jogar** starts a new game. See [Resume button](docs/RESUME.md).
 - **Memory card saves:** the game's own Save/Load menu writes to a PS1 memory card image (`.mcd`/`.mcr`) in your profile. On the Saved games page you can switch the memory card mode on or off, create/format the card, and import or export `.mcr`/`.mcd` files. The automatic slot and manual saves 1–6 keep working alongside it.
 - **Chapter replay:** every chapter you finish becomes available in the Chapters list, starting the Prologue and Chapters 1–19; replaying a chapter puts you back at the state you had at the start of it without touching your main campaign.
 - **Rewind and fast-forward:** hold **F2 / L2** to rewind a few seconds, hold **F3 / R2** for 2× speed. Both can be remapped.
@@ -70,7 +71,7 @@ Measured on a clean Linux setup; Windows prepares the same game files. `recompda
 
 ## More
 
-- [Linux guide](docs/LINUX.md) · [Guia de Londres](docs/GUIA-LONDRES.md) · [Gameplay settings](docs/GAMEPLAY.md) · [60 fps motion](docs/60FPS.md) · [Music player](docs/MUSIC.md) · [Screens/widescreen](docs/WIDESCREEN.md) · [Setup speed](docs/SETUP-SPEED.md)
+- [Linux guide](docs/LINUX.md) · [Guia de Londres](docs/GUIA-LONDRES.md) · [Gameplay settings](docs/GAMEPLAY.md) · [Resume button](docs/RESUME.md) · [60 fps motion](docs/60FPS.md) · [Music player](docs/MUSIC.md) · [Screens/widescreen](docs/WIDESCREEN.md) · [Setup speed](docs/SETUP-SPEED.md)
 - [Credits](CREDITS.md) · [License](LICENSE)
 
 When reporting an issue, say which OS you're on, the game language, the scene and what you did. Keep your disc image, saves and generated files private — they are yours.

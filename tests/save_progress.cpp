@@ -123,6 +123,24 @@ int main(){
     std::string_view snapCpu(snapshot.data()+snapshot.size()-sizeof(Cpu),sizeof(Cpu));
     require(!memcmp(snapCpu.data(),&game->cpu,sizeof(Cpu)),"replay restores exact chapter start state");
     require(hasCampaignBackup(),"active main campaign preserved before replay");
+    {
+        auto callStatus=[&](){require(call("poll")==0,"status for saves");return J::parse(out);};
+        auto st=callStatus();
+        require(st.contains("slotsValid")&&st["slotsValid"].is_array()&&st["slotsValid"].size()==slots.size(),
+            "status exposes slot validity");
+        require(st["slotsValid"][0].get<bool>()&&st["slotsValid"][1].get<bool>(),"valid saves flagged");
+        require(st.value("hasCampaign",false)&&st.value("campaignValid",false)&&
+            !st.value("campaignStamp",S()).empty(),"campaign backup timestamp and validity");
+        S campaignBytes=readFile(fileOf(campaignSlot()));
+        writeFile(fileOf(campaignSlot()),"broken");
+        st=callStatus();
+        require(st.value("hasCampaign",false)&&!st.value("campaignValid",true),
+            "corrupt campaign backup flagged invalid");
+        writeFile(fileOf(campaignSlot()),campaignBytes);
+        st=callStatus();
+        require(st.value("campaignValid",false),"restored campaign backup valid");
+        std::cout<<"PASS save validity and campaign timestamp in status\n";
+    }
     // Arm tracking on the restored chapter start, then change area during replay.
     frame();
     game->cpu.ram[0xba71a]=7;game->cpu.ram[0xba71b]=0;

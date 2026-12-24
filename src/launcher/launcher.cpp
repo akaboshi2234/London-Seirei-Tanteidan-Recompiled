@@ -321,6 +321,7 @@ struct App {
         if(host(op,arg.c_str(),0,rgb.data(),pcm.data(),output)<0){ error=output; return false; }
         if(Str(op)=="save"||Str(op)=="stop"||Str(op)=="load"||Str(op)=="new"||Str(op)=="newGamePlus"||Str(op)=="replay"||Str(op)=="resumeCampaign")refreshCampaign=true;
         state=json::parse(output);
+        if(Str(op)=="stop")refreshCards();
         if(!state["error"].get<Str>().empty()) error=state["error"];
         return true;
     }
@@ -332,6 +333,17 @@ struct App {
             auto doc=json::parse(output);
             if(doc.is_object() && doc.contains("cards")) cardInfo=std::move(doc);
         }catch(const std::exception&){}
+    }
+    // Refresh state (save slots, campaign backup) and the memory card list
+    // after returning from the game, where saves were written outside a
+    // launcher command.
+    void refreshStatus(){
+        if(host("poll","0",0,rgb.data(),pcm.data(),output)<0)return;
+        try{
+            auto doc=json::parse(output);
+            if(doc.is_object())state=std::move(doc);
+        }catch(const std::exception&){}
+        refreshCards();
     }
     // Guia de Londres: the state (guide) and the sprite pixels (guideArt) come
     // from the host's profile-scoped battle observer. Nothing here writes to
@@ -844,6 +856,7 @@ struct App {
     }
     void pause(){
         refreshCampaign=true;
+        refreshStatus();
         playing=false; page="home";lastPage.clear();
         navArmed=false;GetIO().ClearInputKeys();GetIO().ClearEventsQueue();
         clearAudio();
@@ -875,6 +888,14 @@ struct App {
         clearAudio();
         return true;
     }
+    // Load the most recent valid save from the home Resume button.
+    bool resumeLatest(){
+        const ResumePick pick=latestSave();
+        if(pick.slot>=0)return start(true,pick.slot);
+        if(pick.campaign)return resumeCampaign();
+        if(pick.card)return start(false,0);
+        return false;
+    }
     // Hidden New Game+: only reachable after the confirmation dialog. Nothing
     // is changed until the host op runs on Confirm.
     bool startNewGamePlus(){
@@ -898,6 +919,67 @@ struct App {
     // manual save; slots 1..6 are the manual slots.
     static constexpr int manualSlotCount=6;
     static bool canSaveSlot(int i){return i>=1&&i<=manualSlotCount;}
+    // Saved progress for the home Resume button. Uses the host's save files
+    // and validity flags (never the active session flag): automatic slot 0,
+    // replay campaign backup, manual slots 1-6 and PS1 memory card saves.
+    struct ResumePick{
+        int slot=-1;
+        bool campaign=false;
+        bool card=false;
+        Str stamp;
+        bool any()const{return slot>=0||campaign||card;}
+    };
+    Str slotStamp(int i) const {
+        if(i<0||!state.contains("slots")||!state["slots"].is_array()||i>=int(state["slots"].size()))return {};
+        const auto& v=state["slots"][i];
+        return v.is_string()?v.get<Str>():Str{};
+    }
+    bool slotValid(int i) const {
+        if(slotStamp(i).empty())return false;
+        if(!state.contains("slotsValid")||!state["slotsValid"].is_array()||i>=int(state["slotsValid"].size()))return true;
+        const auto& v=state["slotsValid"][i];
+        return v.is_boolean()?v.get<bool>():true;
+    }
+    bool campaignSaved() const {
+        if(!state.value("hasCampaign",false))return false;
+        if(state.contains("campaignValid")&&state["campaignValid"].is_boolean())
+            return state["campaignValid"].get<bool>();
+        return true;
+    }
+    bool cardSaved() const {
+        if(!cardInfo.value("enabled",true))return false;
+        if(!cardInfo.contains("cards")||!cardInfo["cards"].is_array())return false;
+        for(const auto& card:cardInfo["cards"])
+            if(card.is_object()&&card.contains("files")&&card["files"].is_array()&&!card["files"].empty())
+                return true;
+        return false;
+    }
+    // Autosave/campaign are preferred (newest of the two by timestamp); the
+    // newest valid manual slot is only used when neither of them exists. A
+    // memory card save alone still enables Resume, starting the game so its
+    // own Load menu reads the card.
+    ResumePick latestSave() const {
+        ResumePick pick;
+        if(slotValid(0)){pick.slot=0;pick.stamp=slotStamp(0);}
+        if(campaignSaved()){
+            const Str stamp=state.contains("campaignStamp")&&state["campaignStamp"].is_string()
+                ?state["campaignStamp"].get<Str>():Str{};
+            if(!pick.any()||(!stamp.empty()&&stamp>pick.stamp)){
+                pick=ResumePick{};pick.campaign=true;pick.stamp=stamp;
+            }
+        }
+        if(pick.any())return pick;
+        const int count=state.contains("slots")&&state["slots"].is_array()?int(state["slots"].size()):0;
+        for(int i=1;i<count&&i<=manualSlotCount;i++){
+            if(!slotValid(i))continue;
+            const Str stamp=slotStamp(i);
+            if(pick.slot<0||stamp>pick.stamp){pick.slot=i;pick.stamp=stamp;}
+        }
+        if(pick.slot>=0)return pick;
+        if(cardSaved())pick.card=true;
+        return pick;
+    }
+    bool hasSavedProgress() const {return latestSave().any();}
     Str slotLabel(int i){
         Str stamp=i>=0&&i<int(state["slots"].size())?state["slots"][i].get<Str>():Str{};
         Str name=i==0?Str(tr("auto")):std::to_string(i);
@@ -1465,23 +1547,31 @@ struct App {
 
             // Eleven rows must fit a 720p window without scrolling.
             PushStyleVar(ImGuiStyleVar_ItemSpacing,{GetStyle().ItemSpacing.x,6.f});
-            if(action(active?"resume":"play")){
-                if(active) playing=true;
-                else start(false,0);
-            }
+            const ResumePick resume=latestSave();
+            const bool saved=resume.any();
+            homeResumeDrawn=false;homeNewGameDrawn=false;
+            playPrimary=!saved;
             if(active){
+                if(action("resume"))playing=true;
                 if(action("stop"))command("stop");
+            }else if(saved){
+                // Saved progress: Retomar loads the most recent valid save and
+                // stays in front; Jogar still starts a new game.
+                resumeLabel.clear();
+                if(resume.card)resumeLabel="    "+Str(tr("resumeCardSave"));
+                else if(!resume.stamp.empty())resumeLabel="    "+resume.stamp;
+                if(action("resume"))resumeLatest();
+                resumeLabel.clear();
+                homeResumeDrawn=true;
+                if(action("play"))start(false,0);
+                homeNewGameDrawn=true;
             }else{
-                BeginDisabled(state["slots"][0]=="");
-                if(action("continue"))start(true,0);
-                EndDisabled();
+                if(action("play"))start(false,0);
+                homeNewGameDrawn=true;
             }
             EndDisabled();
             if(state.value("ngplus",false)){
-                bool hasSave=active;
-                if(!hasSave&&state.contains("slots")&&state["slots"].is_array())
-                    for(const auto& stamp:state["slots"])
-                        if(stamp.is_string()&&!stamp.get_ref<const Str&>().empty()){hasSave=true;break;}
+                bool hasSave=active||saved;
                 BeginDisabled(busy||!hasSave);
                 if(action("ngplusButton")){ngplusWarningShown=false;ngplusDialog=true;}
                 ngplusButtonDrawn=true;
@@ -2018,6 +2108,7 @@ struct App {
         state["ngplus"]=true;
         if(!state["slots"].is_array()||state["slots"].empty())state["slots"]=json::array({Str("2026-01-01  00:00")});
         else if(state["slots"][0].get<Str>().empty())state["slots"][0]="2026-01-01  00:00";
+        state.erase("slotsValid");
         menu();
         if(!ngplusButtonDrawn)throw std::runtime_error("New Game+ button missing with the hidden flag");
         if(ngplusDialog)throw std::runtime_error("New Game+ dialog opened without a click");
@@ -2046,6 +2137,86 @@ struct App {
         state=savedState;page=savedPage;language=savedLanguage;lang=savedLang;
         lastPage.clear();notice.clear();error.clear();
         std::cout<<"PASS hidden New Game+ flag, localized warning and cancel without changes\n";
+    }
+    void verifyResume(bool capture){
+        json savedLang=lang;
+        const Str savedLanguage=language,savedLocaleId=localeId;
+        json savedState=state,savedCards=cardInfo;
+        const Str savedPage=page;
+        for(auto& [id,item]:locales)
+            for(auto key:{"resume","resumeCardSave"})
+                if(!item.contains(key)||!item[key].is_string()||item[key].get_ref<const Str&>().empty())
+                    throw std::runtime_error("Missing resume locale key "+Str(key)+" in "+id);
+        if(locales.at("pt-BR")["resume"]!="Retomar"||locales.at("en-US")["resume"]!="Resume")
+            throw std::runtime_error("Resume label");
+        auto reset=[&]{
+            state["slots"]=json::array({"","","","","","",""});
+            state["slotsValid"]=json::array({false,false,false,false,false,false,false});
+            state["hasCampaign"]=false;state["campaignStamp"]="";state["campaignValid"]=false;
+            cardInfo=json{{"enabled",true},{"cards",json::array({json{{"files",json::array()}},json{{"files",json::array()}}})}};
+        };
+        reset();
+        if(latestSave().any()||hasSavedProgress())throw std::runtime_error("Empty profile offered Resume");
+        state["slots"][3]="2026-12-20  10:00";state["slotsValid"][3]=true;
+        state["slots"][5]="2026-12-21  09:30";state["slotsValid"][5]=true;
+        auto pick=latestSave();
+        if(pick.slot!=5||pick.campaign||pick.card||pick.stamp!="2026-12-21  09:30")
+            throw std::runtime_error("Newest manual slot not selected");
+        state["slots"][0]="2026-12-19  08:00";state["slotsValid"][0]=true;
+        pick=latestSave();
+        if(pick.slot!=0)throw std::runtime_error("Autosave should be preferred over manual slots");
+        state["hasCampaign"]=true;state["campaignValid"]=true;state["campaignStamp"]="2026-12-22  22:15";
+        pick=latestSave();
+        if(!pick.campaign||pick.slot>=0||pick.stamp!="2026-12-22  22:15")
+            throw std::runtime_error("Newest campaign backup not selected");
+        state["slots"][0]="2026-12-23  01:00";
+        pick=latestSave();
+        if(pick.slot!=0||pick.campaign)throw std::runtime_error("Autosave should win when newer than campaign");
+        state["slotsValid"][0]=false;
+        pick=latestSave();
+        if(!pick.campaign)throw std::runtime_error("Invalid autosave should fall back to campaign");
+        reset();
+        cardInfo["cards"][1]["files"].push_back(json{{"name","BISLPS-01787UI"},{"title","London"},{"blocks",2}});
+        pick=latestSave();
+        if(!pick.card||pick.slot>=0||pick.campaign)throw std::runtime_error("Memory card save not detected");
+        cardInfo["enabled"]=false;
+        if(latestSave().any())throw std::runtime_error("Disabled memory card offered Resume");
+        std::cout<<"PASS home Resume selection (autosave/campaign newest, manual fallback, card)\n";
+        if(capture){
+            auto snap=[&](const char* name){
+                auto* surface=SDL_RenderReadPixels(renderer,nullptr);
+                if(!surface)throw std::runtime_error(SDL_GetError());
+                std::error_code ec;fs::create_directories("generated",ec);
+                SDL_SaveBMP(surface,name);SDL_DestroySurface(surface);
+            };
+            language="pt-BR";lang=locales.at("pt-BR");localeId="pt-BR";
+            state=savedState;
+            state["portuguese"]=true;state["english"]=true;state["ready"]=true;state["busy"]=false;
+            state["active"]=false;state["ngplus"]=false;
+            state["hasCampaign"]=false;state["campaignStamp"]="";state["campaignValid"]=false;
+            state["slots"]=json::array({"2026-12-23  21:00","2026-12-21  18:40","","","","",""});
+            state["slotsValid"]=json::array({true,true,false,false,false,false,false});
+            cardInfo=json{{"enabled",true},{"cards",json::array({json{{"files",json::array()}},json{{"files",json::array()}}})}};
+            page="home";lastPage.clear();notice.clear();error.clear();
+            menu();
+            if(!homeResumeDrawn||!homeNewGameDrawn)
+                throw std::runtime_error("Resume button missing with saved progress");
+            snap("generated/ui-home-resume-pt-BR.bmp");
+            state["slots"]=json::array({"","","","","","",""});
+            state["slotsValid"]=json::array({false,false,false,false,false,false,false});
+            lastPage.clear();
+            menu();
+            if(homeResumeDrawn||!homeNewGameDrawn)
+                throw std::runtime_error("Resume button shown without saved progress");
+            snap("generated/ui-home-new-pt-BR.bmp");
+            state=savedState;cardInfo=savedCards;page=savedPage;
+            language=savedLanguage;localeId=savedLocaleId;lang=savedLang;
+            lastPage.clear();
+        }else{
+            state=savedState;cardInfo=savedCards;page=savedPage;
+            language=savedLanguage;localeId=savedLocaleId;lang=savedLang;
+            lastPage.clear();
+        }
     }
     void verifyPad(bool returning=false){
         SDL_VirtualJoystickDesc desc;
@@ -2077,7 +2248,7 @@ struct App {
             std::cout<<"PASS hotplug, pause and gamepad Resume\n";
             return;
         }
-        int steps=state["slots"][0]==""?1:2;
+        int steps=hasSavedProgress()?2:1;
         for(auto target:{"import","settings","controls","music","language","chapters","guide","saves","about"}){
 #ifdef LONDON_PORTABLE
             if(std::string_view(target)=="import")continue;
@@ -2792,6 +2963,7 @@ struct App {
             verifyChapterUi(true);
             verifySaves(true);
             verifyNgplus();
+            verifyResume(true);
             verifyCoverage();
             verifyWidgetIds();
             verifyGuide(false);
@@ -2863,6 +3035,7 @@ struct App {
         }
         FrameClock clock;
         clock.reset();
+        if(smoke)refreshStatus();
         bool early=false;
         for(int n=0;running;n++){
             const Uint64 frameStart=SDL_GetTicksNS();
@@ -2903,6 +3076,11 @@ struct App {
                 }
             }
             if(playing)frame(smoke?(n>=40&&n<50?2:n>=50&&n<59?-1:1):0);else menu();
+            if(smoke && n==0){
+                if(homeResumeDrawn!=hasSavedProgress()||!homeNewGameDrawn)
+                    throw std::runtime_error("Home Resume visibility does not match saved progress");
+                std::cout<<"PASS home Retomar visibility ("<<(homeResumeDrawn?"save found":"no save")<<")\n";
+            }
             if(smoke && (n==0 || n==1 || n==2 || n==3 || n==6 || n==159)){
                 auto surf=SDL_RenderReadPixels(renderer,nullptr);
                 if(!surf)throw std::runtime_error(SDL_GetError());
