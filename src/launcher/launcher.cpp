@@ -146,6 +146,7 @@ static size_t updateWriteCb(char* ptr,size_t size,size_t nmemb,void* userdata){
     return n;
 }
 
+#ifdef __ANDROID__
 static bool androidHttpGet(const std::string& url,std::string& body,std::string& err){
     void* raw=SDL_GetAndroidJNIEnv();
     if(!raw){err="JNI env unavailable";return false;}
@@ -184,6 +185,7 @@ static bool androidHttpGet(const std::string& url,std::string& body,std::string&
     if(attached)vm->DetachCurrentThread();
     return ok;
 }
+#endif
 
 static bool updateHttpGet(const std::string& url,std::string& body,std::string& err) {
 #ifdef _WIN32
@@ -906,8 +908,8 @@ struct App {
     void pause(){
         refreshCampaign=true;
         refreshStatus();
-        playing=false; page="home";lastPage.clear();
-        navArmed=false;GetIO().ClearInputKeys();GetIO().ClearEventsQueue();
+        playing=false; gameScreen=false; page="home";lastPage.clear();
+                navArmed=false;GetIO().ClearInputKeys();GetIO().ClearEventsQueue();
         clearAudio();
 #ifdef __ANDROID__
         fingers.clear();
@@ -1179,13 +1181,16 @@ struct App {
             touchEvent(e);
 #endif
             if(e.type==SDL_EVENT_QUIT) running=false;
-            if(e.type==SDL_EVENT_GAMEPAD_ADDED && !pad){
-                pad=SDL_OpenGamepad(e.gdevice.which);
-                if(pad)useDevice(classifyPad(pad));
+            if(e.type==SDL_EVENT_GAMEPAD_ADDED){
+                if(!pad){
+                    pad=SDL_OpenGamepad(e.gdevice.which);
+                    if(pad)useDevice(classifyPad(pad));
+                }
+                fingers.clear();
             }
             if(e.type==SDL_EVENT_GAMEPAD_REMOVED && pad && SDL_GetGamepadID(pad)==e.gdevice.which){
                 const Str removed=classifyPad(pad);
-                SDL_CloseGamepad(pad);pad=nullptr;
+                SDL_CloseGamepad(pad);pad=nullptr;fingers.clear();
                 if(activeDevice==removed)useDevice("keyboard");
             }
 #ifndef _WIN32
@@ -2280,6 +2285,8 @@ struct App {
             events(); // Reconnect through the same SDL events as a real pad.
         }else pad=SDL_OpenGamepad(id);
         if(!pad||SDL_GetGamepadID(pad)!=id)throw std::runtime_error("Virtual gamepad unavailable");
+        bool oldTouchOn=touchOn;touchOn=true;
+        if(touchVisible())throw std::runtime_error("Touch visible with pad");
         auto stick=SDL_GetGamepadJoystick(pad);
         // Exercise real ImGui frames before any mouse or keyboard event.
         auto tick=[&]{SDL_UpdateJoysticks();menu();};
@@ -2337,7 +2344,9 @@ struct App {
         if(navStep()!=ImGuiKey_GamepadDpadDown)throw std::runtime_error("Missing menu step");
         for(int i=0;i<90;i++)if(navStep()!=ImGuiKey_None)throw std::runtime_error("Repeated menu movement");
         SDL_CloseGamepad(pad);pad=nullptr;
+        if(touchVisible())throw std::runtime_error("Touch hidden without pad");
         SDL_DetachVirtualJoystick(id);
+        touchOn=oldTouchOn;
         std::cout<<"PASS virtual gamepad, dead zone and single-step menu navigation\n";
     }
     void verifyGuide(bool capture){
