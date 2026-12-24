@@ -1,8 +1,8 @@
 # Android
 
-O release 0.6.0 tem o APK Android 0.6.0 (`LondonRecompiled-v0.6.0-android.apk`) com os dados do jogo embutidos. Ele aceita `.bin`, `.CHD` ou `LondonData.zip` e roda no aparelho sem PC.
+O release 0.6.0 tem o APK Android 0.6.0 (`LondonRecompiled-v0.6.0-android.apk`) com os dados do jogo embutidos e o ícone do jogo. Ele aceita `.bin`, `.CHD` ou `LondonData.zip` e roda no aparelho sem PC. O 60 fps foi removido também no Android.
 
-O release 0.7.0 inclui apenas Windows e Linux. A versão Android 0.7.0 ainda não está publicada; o objetivo é um APK sem arquivos do jogo (sem ISO, exe, `program.inc` ou `libprogram.so`), que aceite o `.bin`/`.CHD` do usuário e recompile localmente no aparelho.
+A recompilação local sem dados do jogo (APK sem ISO, exe, `program.inc` ou `libprogram.so`) ainda está pendente; o APK 0.6.0 é o build com dados embutidos.
 
 ## Pendente
 

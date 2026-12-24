@@ -25,6 +25,15 @@
 #include <cfloat>
 #include <set>
 #include <utility>
+#include "icon.inc"
+static void applyWindowIcon(SDL_Window* window) {
+    if (!window) return;
+    SDL_Surface* icon = SDL_CreateSurface(64, 64, SDL_PIXELFORMAT_RGBA32);
+    if (!icon) return;
+    memcpy(icon->pixels, iconRgba, sizeof(iconRgba));
+    SDL_SetWindowIcon(window, icon);
+    SDL_DestroySurface(icon);
+}
 #ifdef LONDON_PORTABLE
 #include "../../install.h"
 #endif
@@ -135,7 +144,7 @@ static void SDLCALL musicFolderSelected(void*,const char* const* files,int){
     if(files && *files) musicFolderPicked=*files;
 }
 
-static const char* APP_VERSION = "0.7.0";
+static const char* APP_VERSION = "0.6.0";
 
 static size_t updateWriteCb(char* ptr,size_t size,size_t nmemb,void* userdata){
     const size_t n=size*nmemb;
@@ -188,14 +197,14 @@ static bool androidHttpGet(const std::string& url,std::string& body,std::string&
 
 static bool updateHttpGet(const std::string& url,std::string& body,std::string& err) {
 #ifdef _WIN32
-    HINTERNET session=WinHttpOpen(L"LondonRecompiled/0.7.0",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    HINTERNET session=WinHttpOpen(L"LondonRecompiled/0.6.0",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
         nullptr,nullptr,0);
     if(!session){err="WinHttpOpen";return false;}
     HINTERNET conn=WinHttpConnect(session,L"api.github.com",443,0);
     HINTERNET req=conn?WinHttpOpenRequest(conn,L"GET",
         L"/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/latest",
         nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE):nullptr;
-    const wchar_t headers[]=L"Accept: application/vnd.github+json\r\nUser-Agent: LondonRecompiled/0.7.0\r\n";
+    const wchar_t headers[]=L"Accept: application/vnd.github+json\r\nUser-Agent: LondonRecompiled/0.6.0\r\n";
     bool ok=conn&&req&&
         WinHttpAddRequestHeaders(req,headers,sizeof(headers)-sizeof(wchar_t),0)&&
         WinHttpSendRequest(req,nullptr,0,nullptr,0,0,0)&&WinHttpReceiveResponse(req,nullptr);
@@ -245,7 +254,7 @@ static bool updateHttpGet(const std::string& url,std::string& body,std::string& 
     setopt(curl,CURLOPT_CONNECTTIMEOUT,3L);
     setopt(curl,CURLOPT_TIMEOUT,5L);
     setopt(curl,CURLOPT_NOSIGNAL,1L);
-    setopt(curl,CURLOPT_USERAGENT,"LondonRecompiled/0.7.0");
+    setopt(curl,CURLOPT_USERAGENT,"LondonRecompiled/0.6.0");
     setopt(curl,CURLOPT_WRITEFUNCTION,updateWriteCb);
     setopt(curl,CURLOPT_WRITEDATA,&body);
     setopt(curl,CURLOPT_MAXFILESIZE_LARGE,(curl_off_t)1024*1024);
@@ -848,6 +857,7 @@ struct App {
         if(checkUpdates)startUpdateCheck();
         win=SDL_CreateWindow("London Seirei Tanteidan Recompiled",1040,720,
             SDL_WINDOW_RESIZABLE|(smoke?SDL_WINDOW_HIDDEN:0));
+        applyWindowIcon(win);
         if(win)SDL_SetWindowMinimumSize(win,400,240);
         if(!win || !(renderer=SDL_CreateRenderer(win,nullptr))) throw std::runtime_error(SDL_GetError());
         screen=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,320,240);
@@ -3134,6 +3144,7 @@ bool confirmRuntimeMigration(const RuntimeCheck& check,const fs::path& data,cons
     try{
         if(!SDL_Init(SDL_INIT_VIDEO))throw std::runtime_error(SDL_GetError());
         win=SDL_CreateWindow("London Seirei Tanteidan Recompiled",800,540,SDL_WINDOW_RESIZABLE);
+        applyWindowIcon(win);
         if(!win)throw std::runtime_error(SDL_GetError());
         SDL_SetWindowMinimumSize(win,560,400);
         SDL_SetWindowPosition(win,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED);
@@ -3266,6 +3277,7 @@ fs::path launchPreparation(InstallRequest request,const fs::path& base,InstallPr
     try{
         if(!SDL_Init(SDL_INIT_VIDEO))throw std::runtime_error(SDL_GetError());
         win=SDL_CreateWindow("London Seirei Tanteidan Recompiled",800,540,SDL_WINDOW_RESIZABLE);
+        applyWindowIcon(win);
         if(!win)throw std::runtime_error(SDL_GetError());
         SDL_SetWindowMinimumSize(win,560,400);
         SDL_SetWindowPosition(win,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED);

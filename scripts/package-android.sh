@@ -111,7 +111,8 @@ for abi in arm64-v8a x86_64; do
   cp "$build/_deps/sdl3-build/libSDL3.so" "$BUILD_DIR/package/lib/$abi/"
 done
 
-"$BUILD_TOOLS/aapt2" link -o "$BUILD_DIR/unsigned.apk" -I "$ANDROID_JAR" --manifest android/AndroidManifest.xml
+"$BUILD_TOOLS/aapt2" compile --dir android/res -o "$BUILD_DIR/res.zip"
+"$BUILD_TOOLS/aapt2" link -o "$BUILD_DIR/unsigned.apk" -I "$ANDROID_JAR" --manifest android/AndroidManifest.xml -R "$BUILD_DIR/res.zip"
 jar uf "$BUILD_DIR/unsigned.apk" -C "$BUILD_DIR/package" . -C "$BUILD_DIR" assets
 "$BUILD_TOOLS/zipalign" -f 4 "$BUILD_DIR/unsigned.apk" "$BUILD_DIR/aligned.apk"
 
@@ -122,6 +123,6 @@ if [[ ! -f "$KEY" ]]; then
     -dname 'CN=London Local'
 fi
 "$BUILD_TOOLS/apksigner" sign --ks "$KEY" --ks-pass pass:android \
-  --out "$OUT_DIR/LondonRecompiled-v0.7.0.apk" "$BUILD_DIR/aligned.apk"
-"$BUILD_TOOLS/apksigner" verify --verbose "$OUT_DIR/LondonRecompiled-v0.7.0.apk"
-"$BUILD_TOOLS/aapt" dump badging "$OUT_DIR/LondonRecompiled-v0.7.0.apk" | grep -E 'native-code|sdkVersion|launchable-activity'
+  --out "$OUT_DIR/LondonRecompiled-v0.6.0.apk" "$BUILD_DIR/aligned.apk"
+"$BUILD_TOOLS/apksigner" verify --verbose "$OUT_DIR/LondonRecompiled-v0.6.0.apk"
+"$BUILD_TOOLS/aapt" dump badging "$OUT_DIR/LondonRecompiled-v0.6.0.apk" | grep -E 'native-code|sdkVersion|launchable-activity'
