@@ -56,6 +56,7 @@ Measured on a clean Linux setup; Windows prepares the same game files. `recompda
 - **Display presets:** Classic (4:3, original balance), Modern (2× XP, half the random encounters, auto widescreen on maps that support it) or Custom.
 - **Controls:** the launcher detects whether you're on keyboard, PlayStation, Xbox or Nintendo gamepad and keeps a separate layout for each; remapping shows the exact key or button you pressed.
 - **Languages:** launcher in 10 languages; game in Japanese and English; experimental Brazilian Portuguese translation made with AI (choose *Português (Brasil)* — about 99% of the game's text: menus, items, skills and battles are in Portuguese; credits and a few small screens are still in English).
+- **Update check (opt-in):** Settings → Updates can ask GitHub Releases for a newer launcher version and open its release page in your browser. Off by default; nothing is downloaded or installed. See [Update checker](docs/UPDATES.md).
 
 ## Quick controls
 
@@ -70,7 +71,7 @@ Measured on a clean Linux setup; Windows prepares the same game files. `recompda
 
 ## More
 
-- [Linux guide](docs/LINUX.md) · [Guia de Londres](docs/GUIA-LONDRES.md) · [Gameplay settings](docs/GAMEPLAY.md) · [Resume button](docs/RESUME.md) · [Music player](docs/MUSIC.md) · [Screens/widescreen](docs/WIDESCREEN.md) · [Setup speed](docs/SETUP-SPEED.md)
+- [Linux guide](docs/LINUX.md) · [Guia de Londres](docs/GUIA-LONDRES.md) · [Gameplay settings](docs/GAMEPLAY.md) · [Resume button](docs/RESUME.md) · [Music player](docs/MUSIC.md) · [Screens/widescreen](docs/WIDESCREEN.md) · [Setup speed](docs/SETUP-SPEED.md) · [Update checker](docs/UPDATES.md)
 - [Credits](CREDITS.md) · [License](LICENSE)
 
 When reporting an issue, say which OS you're on, the game language, the scene and what you did. Keep your disc image, saves and generated files private — they are yours.

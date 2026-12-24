@@ -42,7 +42,7 @@ if(LONDON_PORTABLE)
     "${CHDR}/src/chdr_stub.c"
     "${CHDR}/deps/miniz-3.1.2/miniz.c"
     "${CHDR}/deps/lzma-26.02/src/LzmaDec.c")
-  add_executable(LondonRecompiled host.cpp install.cpp src/launcher/launcher.cpp ${CHDR_SOURCES}
+  add_executable(LondonRecompiled host.cpp install.cpp src/launcher/launcher.cpp src/launcher/update_check.cpp ${CHDR_SOURCES}
     "${IMGUI}/imgui.cpp" "${IMGUI}/imgui_draw.cpp" "${IMGUI}/imgui_widgets.cpp" "${IMGUI}/imgui_tables.cpp"
     "${IMGUI}/backends/imgui_impl_sdl3.cpp" "${IMGUI}/backends/imgui_impl_sdlrenderer3.cpp")
   target_compile_definitions(LondonRecompiled PRIVATE LONDON_PORTABLE)
@@ -140,7 +140,7 @@ foreach(lib program program_en)
     set_target_properties(${lib} PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${OUT}" RUNTIME_OUTPUT_DIRECTORY "${OUT}")
   endif()
 endforeach()
-set(files host.cpp src/launcher/launcher.cpp
+set(files host.cpp src/launcher/launcher.cpp src/launcher/update_check.cpp
   "${IMGUI}/imgui.cpp" "${IMGUI}/imgui_draw.cpp" "${IMGUI}/imgui_widgets.cpp" "${IMGUI}/imgui_tables.cpp"
   "${IMGUI}/backends/imgui_impl_sdl3.cpp" "${IMGUI}/backends/imgui_impl_sdlrenderer3.cpp")
 if(ANDROID)

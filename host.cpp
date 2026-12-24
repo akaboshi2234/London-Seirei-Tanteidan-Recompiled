@@ -87,6 +87,11 @@ static const S abi="79855959f9879327facaf24985b64773806234bd955f11c1f48ed8ffa11a
 static const S magic="LSTR\1SLPS01787";
 static constexpr size_t sectors=116378;
 static fs::path root,base,local,runtimeDir;
+// A missing or corrupted launcher.json must not stop the launcher: fall back
+// to defaults so the opt-in update preference stays OFF.
+static J readLauncherConfig(){
+    try{return readJson(root/"launcher.json");}catch(...){return J::object();}
+}
 #ifdef LONDON_PORTABLE
 static fs::path portableData;
 static fs::path japanDisc(){return runtimeDir/"original.iso";}
@@ -3294,7 +3299,7 @@ static S status(){
         {"ready",requested?available:ready()},{"progress",double(imported.load())/sectors},{"busy",importing.valid()},{"error",failure},{"slots",stamps},
         {"slotsValid",stampsValid},{"hasCampaign",campaignExists},{"campaignStamp",campaignStamp},{"campaignValid",campaignOk},
         {"chapters",chapterList},{"replay",replayChapter},{"chapter",currentChapter},
-        {"active",bool(game)},{"ngplus",ngplusEnabled()},{"music",musicStatus()},{"config",readJson(root/"launcher.json")},
+        {"active",bool(game)},{"ngplus",ngplusEnabled()},{"music",musicStatus()},{"config",readLauncherConfig()},
         {"runtimeLegacy",legacyRuntime},{"runtimeApi",runtimeApi}}.dump();
 }
 static void importImage(fs::path src){

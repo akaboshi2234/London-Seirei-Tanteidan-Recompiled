@@ -5,6 +5,7 @@
 #include "imgui_impl_sdlrenderer3.h"
 #include "json.hpp"
 #include "audio_output.hpp"
+#include "update_check.hpp"
 #include <array>
 #include <vector>
 #include <algorithm>
@@ -22,7 +23,6 @@
 #include <thread>
 #include <atomic>
 #include <chrono>
-#include <charconv>
 #include <random>
 #include <cfloat>
 #include <set>
@@ -38,22 +38,6 @@ static void applyWindowIcon(SDL_Window* window) {
 }
 #ifdef LONDON_PORTABLE
 #include "../../install.h"
-#endif
-#ifdef _WIN32
-#define NOMINMAX
-#include <windows.h>
-#include <winhttp.h>
-#elif defined(__ANDROID__)
-#include <jni.h>
-#include <SDL3/SDL_system.h>
-#else
-#include <curl/curl.h>
-#include <dlfcn.h>
-#endif
-
-#ifdef __ANDROID__
-#include <jni.h>
-#include <SDL3/SDL_system.h>
 #endif
 
 namespace fs=std::filesystem;
@@ -148,190 +132,6 @@ static void SDLCALL musicFolderSelected(void*,const char* const* files,int){
 
 static const char* APP_VERSION = "0.6.0";
 
-static size_t updateWriteCb(char* ptr,size_t size,size_t nmemb,void* userdata){
-    if(size && nmemb>1024*1024/size)return 0;
-    const size_t n=size*nmemb;
-    auto* out=static_cast<std::string*>(userdata);
-    if(n>1024*1024-out->size())return 0;
-    out->append(ptr,n);
-    return n;
-}
-
-#ifdef __ANDROID__
-static bool androidHttpGet(const std::string& url,std::string& body,std::string& err){
-    void* raw=SDL_GetAndroidJNIEnv();
-    if(!raw){err="JNI env unavailable";return false;}
-    JNIEnv* env=reinterpret_cast<JNIEnv*>(raw);
-    JavaVM* vm=nullptr;
-    if(env->GetJavaVM(&vm)!=JNI_OK){err="JavaVM unavailable";return false;}
-    bool attached=false;
-    if(vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)!=JNI_OK){
-        if(vm->AttachCurrentThread(&env,nullptr)!=JNI_OK){err="AttachCurrentThread";return false;}
-        attached=true;
-    }
-    bool ok=false;
-    jclass cls=nullptr;
-    jmethodID mid=nullptr;
-    jstring jurl=nullptr;
-    jobject result=nullptr;
-    do {
-        cls=env->FindClass("org/londonrecompiled/game/UpdateCheck");
-        if(!cls){err="UpdateCheck class";break;}
-        mid=env->GetStaticMethodID(cls,"get","(Ljava/lang/String;)Ljava/lang/String;");
-        if(!mid){err="UpdateCheck.get";break;}
-        jurl=env->NewStringUTF(url.c_str());
-        if(!jurl){err="NewStringUTF";break;}
-        result=env->CallStaticObjectMethod(cls,mid,jurl);
-        if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();err="HTTP exception";break;}
-        if(!result){err="empty response";break;}
-        const char* text=env->GetStringUTFChars(reinterpret_cast<jstring>(result),nullptr);
-        if(!text){err="GetStringUTFChars";break;}
-        body=text;
-        env->ReleaseStringUTFChars(reinterpret_cast<jstring>(result),text);
-        ok=true;
-    } while(false);
-    if(result)env->DeleteLocalRef(result);
-    if(jurl)env->DeleteLocalRef(jurl);
-    if(cls)env->DeleteLocalRef(cls);
-    if(attached)vm->DetachCurrentThread();
-    return ok;
-}
-#endif
-
-static bool updateHttpGet(const std::string& url,std::string& body,std::string& err) {
-#ifdef _WIN32
-    HINTERNET session=WinHttpOpen(L"LondonRecompiled/0.6.0",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-        nullptr,nullptr,0);
-    if(!session){err="WinHttpOpen";return false;}
-    if(!WinHttpSetTimeouts(session,3000,3000,5000,5000)){err="WinHTTP timeout setup";WinHttpCloseHandle(session);return false;}
-    HINTERNET conn=WinHttpConnect(session,L"api.github.com",443,0);
-    const bool list=url.find("/releases?per_page=20")!=std::string::npos;
-    HINTERNET req=conn?WinHttpOpenRequest(conn,L"GET",
-        list?L"/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases?per_page=20":
-             L"/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/latest",
-        nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE):nullptr;
-    const wchar_t headers[]=L"Accept: application/vnd.github+json\r\nUser-Agent: LondonRecompiled/0.6.0\r\n";
-    bool ok=conn&&req&&
-        WinHttpAddRequestHeaders(req,headers,sizeof(headers)-sizeof(wchar_t),0)&&
-        WinHttpSendRequest(req,nullptr,0,nullptr,0,0,0)&&WinHttpReceiveResponse(req,nullptr);
-    if(!ok){err="HTTP request failed";if(req)WinHttpCloseHandle(req);if(conn)WinHttpCloseHandle(conn);WinHttpCloseHandle(session);return false;}
-    DWORD status=0,len=sizeof(status);
-    if(!WinHttpQueryHeaders(req,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
-            nullptr,&status,&len,nullptr)||status!=200){
-        err="HTTP "+std::to_string(status);WinHttpCloseHandle(req);WinHttpCloseHandle(conn);WinHttpCloseHandle(session);return false;
-    }
-    body.clear();
-    char buf[16384];DWORD n=0;
-    for(;;){
-        if(!WinHttpReadData(req,buf,sizeof buf,&n)){
-            if(GetLastError()!=ERROR_HANDLE_EOF){err="HTTP read failed";WinHttpCloseHandle(req);WinHttpCloseHandle(conn);WinHttpCloseHandle(session);return false;}
-            break;
-        }
-        if(!n)break;
-        if(body.size()+n>1024*1024){err="response too large";WinHttpCloseHandle(req);WinHttpCloseHandle(conn);WinHttpCloseHandle(session);return false;}
-        body.append(buf,n);
-    }
-    WinHttpCloseHandle(req);WinHttpCloseHandle(conn);WinHttpCloseHandle(session);
-    return true;
-#elif defined(__ANDROID__)
-    return androidHttpGet(url,body,err);
-#else
-    void* lib=dlopen("libcurl.so.4",RTLD_LAZY|RTLD_LOCAL);
-    if(!lib)lib=dlopen("libcurl-gnutls.so.4",RTLD_LAZY|RTLD_LOCAL);
-    if(!lib){err="libcurl not found";return false;}
-    using init_fn=CURL*(*)();
-    using setopt_fn=CURLcode(*)(CURL*,CURLoption,...);
-    using perform_fn=CURLcode(*)(CURL*);
-    using cleanup_fn=void(*)(CURL*);
-    using getinfo_fn=CURLcode(*)(CURL*,CURLINFO,long*);
-    using strerror_fn=const char*(*)(CURLcode);
-    auto init=(init_fn)dlsym(lib,"curl_easy_init");
-    auto setopt=(setopt_fn)dlsym(lib,"curl_easy_setopt");
-    auto perform=(perform_fn)dlsym(lib,"curl_easy_perform");
-    auto cleanup=(cleanup_fn)dlsym(lib,"curl_easy_cleanup");
-    auto getinfo=(getinfo_fn)dlsym(lib,"curl_easy_getinfo");
-    auto strerror=(strerror_fn)dlsym(lib,"curl_easy_strerror");
-    if(!init||!setopt||!perform||!cleanup||!getinfo||!strerror){dlclose(lib);err="libcurl symbols missing";return false;}
-    CURL* curl=init();
-    if(!curl){dlclose(lib);err="curl_easy_init failed";return false;}
-    body.clear();
-    setopt(curl,CURLOPT_URL,url.c_str());
-    setopt(curl,CURLOPT_FOLLOWLOCATION,0L);
-    setopt(curl,CURLOPT_CONNECTTIMEOUT,3L);
-    setopt(curl,CURLOPT_TIMEOUT,5L);
-    setopt(curl,CURLOPT_NOSIGNAL,1L);
-    setopt(curl,CURLOPT_USERAGENT,"LondonRecompiled/0.6.0");
-    setopt(curl,CURLOPT_WRITEFUNCTION,updateWriteCb);
-    setopt(curl,CURLOPT_WRITEDATA,&body);
-    setopt(curl,CURLOPT_MAXFILESIZE_LARGE,(curl_off_t)1024*1024);
-    CURLcode rc=perform(curl);
-    long code=0;getinfo(curl,CURLINFO_RESPONSE_CODE,&code);
-    // The error string belongs to the dynamically loaded library.
-    if(rc!=CURLE_OK)err=strerror(rc);
-    cleanup(curl);dlclose(lib);
-    if(rc!=CURLE_OK)return false;
-    if(code!=200){err="HTTP "+std::to_string(code);return false;}
-    return true;
-#endif
-}
-
-static bool parseVersion(const std::string& text,int parts[3]){
-    const char* p=text.data();
-    const char* end=p+text.size();
-    if(p!=end && *p=='v')++p;
-    for(int i=0;i<3;++i){
-        const char* begin=p;
-        while(p!=end && *p>='0' && *p<='9')++p;
-        if(begin==p || (p-begin>1 && *begin=='0'))return false;
-        auto result=std::from_chars(begin,p,parts[i]);
-        if(result.ec!=std::errc{} || result.ptr!=p)return false;
-        if(i<2){if(p==end || *p!='.')return false;++p;}
-    }
-    return p==end;
-}
-
-static bool updateIsNewer(const std::string& current,const std::string& latest){
-    int a[3]={},b[3]={};
-    if(!parseVersion(current,a)||!parseVersion(latest,b))return false;
-    for(int i=0;i<3;++i)if(b[i]!=a[i])return b[i]>a[i];
-    return false;
-}
-
-struct UpdateRelease { bool valid=false; Str version, url; };
-struct UpdateState {
-    std::mutex mu;
-    bool running=false, checked=false;
-    unsigned generation=0;
-    Str error, version, url;
-};
-static UpdateRelease updateRelease(const Str& body,const Str& current){
-    auto j=json::parse(body,nullptr,false);
-    if(!j.is_object() || !j.contains("tag_name") || !j["tag_name"].is_string() ||
-       !j.contains("html_url") || !j["html_url"].is_string())return {};
-    for(const char* key:{"draft","prerelease"})
-        if(j.contains(key) && (!j[key].is_boolean() || j[key].get<bool>()))return {};
-    const Str tag=j["tag_name"].get<Str>();
-    const Str url=j["html_url"].get<Str>();
-    int parts[3], local[3];
-    if(tag.empty() || tag[0]!='v' || !parseVersion(tag,parts) || !parseVersion(current,local) ||
-       url!="https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/tag/"+tag)return {};
-    if(!updateIsNewer(current,tag))return {true,{},{}};
-    return {true,tag.substr(1),url};
-}
-
-static UpdateRelease updateReleaseList(const Str& body,const Str& current){
-    auto j=json::parse(body,nullptr,false);
-    if(!j.is_array())return {};
-    UpdateRelease best;
-    for(const auto& item:j){
-        auto release=updateRelease(item.dump(),current);
-        if(!release.valid)continue;
-        if(!best.valid || (!release.version.empty() &&
-           (best.version.empty() || updateIsNewer(best.version,release.version))))best=std::move(release);
-    }
-    return best;
-}
-
 static Str guideTimeLabel(long long t){
     if(t<=0)return "-";
     std::time_t tt=(std::time_t)t;
@@ -411,8 +211,8 @@ struct App {
     // the idle wait on queued input and vsync'd gameplay ticks start late
     // inside the 60 Hz grid so the frame lands on the next display refresh.
     bool lowLatency=true;
-    bool smokeRun=false, checkUpdates=false;
-    std::shared_ptr<UpdateState> update=std::make_shared<UpdateState>();
+    bool smokeRun=false, checkUpdates=false, updateNoticeDrawn=false;
+    std::shared_ptr<london::update::UpdateState> update=std::make_shared<london::update::UpdateState>();
     int aspect=0;
     SDL_Texture* landscape{};
     std::vector<unsigned char> widePixels;
@@ -747,43 +547,22 @@ struct App {
 #include "devices.inc"
 #include "display.inc"
     void startUpdateCheck(){
-        auto state=update;
-        unsigned generation;
-        {
-            std::lock_guard<std::mutex> lk(state->mu);
-            if(state->running)return;
-            generation=++state->generation;
-            state->running=true;state->checked=false;state->error.clear();state->version.clear();state->url.clear();
-        }
-        try{
-            std::thread([state,generation]{
-                Str body,err;
-                bool ok=false;
-                UpdateRelease release;
-                try{
-                    ok=updateHttpGet("https://api.github.com/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/latest",body,err);
-                    if(ok){
-                        release=updateRelease(body,APP_VERSION);
-                        if(!release.valid){
-                            ok=updateHttpGet("https://api.github.com/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases?per_page=20",body,err);
-                            if(ok)release=updateReleaseList(body,APP_VERSION);
-                        }
-                    }
-                }catch(...){ok=false;err="update check failed";}
-                std::lock_guard<std::mutex> lk(state->mu);
-                if(generation!=state->generation)return;
-                if(!ok)state->error=err;
-                else if(!release.valid)state->error="unexpected release";
-                else{state->version=std::move(release.version);state->url=std::move(release.url);}
-                state->running=false;state->checked=true;
-            }).detach();
-        }catch(...){
-            std::lock_guard<std::mutex> lk(state->mu);
-            if(generation==state->generation){
-                state->error="thread unavailable";
-                state->running=false;state->checked=true;
-            }
-        }
+        london::update::startCheck(update,APP_VERSION);
+    }
+    // Discreet update notice shown outside the Updates tab: only reports a
+    // finished check whose result is an actually newer release.
+    bool updateReady(Str& version,Str& url){
+        if(!checkUpdates)return false;
+        std::lock_guard<std::mutex> lk(update->mu);
+        if(!update->checked||update->version.empty()||update->url.empty())return false;
+        version=update->version;url=update->url;
+        return true;
+    }
+    void openUpdateRelease(const Str& url){
+        // Only the project's GitHub release pages are ever opened; the launcher
+        // never downloads, installs or extracts anything by itself.
+        if(url.rfind(london::update::kTagUrlPrefix,0)!=0)return;
+        if(!SDL_OpenURL(url.c_str()))error=SDL_GetError();
     }
     void store(){
         rememberLayout();
@@ -797,8 +576,8 @@ struct App {
              {"memoryCardFile1",memCardFile1},{"memoryCardFile2",memCardFile2},
              {"enhancedAudio",enhancedAudio},{"gameVolume",gameVolume},
              {"battleSpeed",battleSpeed},{"autobattle",autobattle},
-             {"musicVolume",musicVolume},{"musicRepeat",musicRepeat},{"musicShuffle",musicShuffle},
-             {"checkUpdates",checkUpdates}};
+             {"musicVolume",musicVolume},{"musicRepeat",musicRepeat},{"musicShuffle",musicShuffle}};
+        london::update::setPreference(cfg,checkUpdates);
         cfg.update(picture());
         command("settings",cfg.dump());
     }
@@ -898,7 +677,7 @@ struct App {
         musicVolume=std::clamp(cfg.value("musicVolume",80),0,100);
         musicRepeat=std::clamp(cfg.value("musicRepeat",0),0,2);
         musicShuffle=cfg.value("musicShuffle",false);
-        checkUpdates=cfg.value("checkUpdates",false);
+        checkUpdates=london::update::preferenceEnabled(cfg);
         const bool legacyControls=!(cfg.contains("schema") && cfg["schema"].is_number_integer() &&
                                    cfg["schema"].get<int>()>=controlsSchema);
         loadControls(cfg);
@@ -1381,6 +1160,7 @@ struct App {
             if(tab("updates",4)){
                 if(Checkbox((Str(tr("updateCheck"))+"##updateCheck").c_str(),&checkUpdates)){
                     if(checkUpdates)startUpdateCheck();
+                    else london::update::cancelCheck(update);
                     store();
                 }
                 TextWrapped("%s",tr("updateCheckHint"));
@@ -1397,8 +1177,7 @@ struct App {
                     else if(hasResult&&ver.empty())TextColored(ImVec4(1,.77f,.44f,1),"%s",tr("updateUpToDate"));
                     else if(!ver.empty()){
                         TextColored(ImVec4(1,.77f,.44f,1),"%s",trf("updateAvailable",ver).c_str());
-                        if(action("updateOpen")&&!url.empty()&&!SDL_OpenURL(url.c_str()))
-                            error=SDL_GetError();
+                        if(action("updateOpen")&&!url.empty())openUpdateRelease(url);
                     }
                 }
                 EndTabItem();
@@ -1646,12 +1425,24 @@ struct App {
         }
         aiNoticeShown=false;
         if(page=="home"){
+            updateNoticeDrawn=false;
             if(state.value("portuguese",false)){
                 Str label=ptCoverageLabel();
                 TextColored(gold,"%s",label.c_str());
             }
             else if(state["english"].get<bool>())TextColored(gold,"English   /   Cabal Translations");
             else TextColored(gold,"日本語");
+            // Clickable update notice: only appears after an enabled check
+            // finds a newer release, and only opens its GitHub release page.
+            Str updateVersion,updateUrl;
+            if(updateReady(updateVersion,updateUrl)){
+                PushStyleColor(ImGuiCol_Text,ImVec4(1,.77f,.44f,1));
+                TextWrapped("%s",trf("updateAvailable",updateVersion).c_str());
+                PopStyleColor();
+                const Str updateOpenLabel=Str(tr("updateOpen"))+"##updateNotice";
+                if(SmallButton(updateOpenLabel.c_str()))openUpdateRelease(updateUrl);
+                updateNoticeDrawn=true;
+            }
             Separator();
             if(state["english"].get<bool>()&&!state["available"].get<bool>())TextWrapped("%s",tr("missingEn"));
             BeginDisabled(!ready||busy);
@@ -2611,6 +2402,66 @@ struct App {
         battleSpeed=savedSpeed;autobattle=savedAuto;store();
         std::cout<<"PASS battle speed and autobattle options, ten locales and persistence\n";
     }
+    void verifyUpdateUi(){
+        const json savedLang=lang;
+        const Str savedPage=page,savedLanguage=language,savedLocaleId=localeId;
+        const int savedTab=probeTab;
+        const bool savedCheck=checkUpdates;
+        if(savedCheck)london::update::cancelCheck(update);
+        if(locales.size()!=10)throw std::runtime_error("Expected ten launcher locales");
+        for(const auto& [id,dict]:locales)
+            for(const auto* key:{"updates","updateCheck","updateCheckHint","updateChecking",
+                                 "updateAvailable","updateOpen","updateUpToDate","updateError"})
+                if(dict.value(key,Str{}).empty())throw std::runtime_error(id+": missing "+key);
+        // Toggle persistence: on and off survive a config reload, and a
+        // missing key keeps the option off. No check is started here.
+        for(bool enabled:{true,false}){
+            checkUpdates=enabled;store();
+            if(!command("init")||london::update::preferenceEnabled(state["config"])!=enabled)
+                throw std::runtime_error("Update toggle persistence");
+        }
+        cfg.erase(london::update::kConfigKey);
+        if(!command("settings",cfg.dump())||!command("init")||
+           london::update::preferenceEnabled(state["config"]))
+            throw std::runtime_error("Update toggle default off");
+        if(update->running||update->checked)
+            throw std::runtime_error("Update check ran while disabled");
+        // A notice only appears after a finished check found a newer release.
+        {
+            std::lock_guard<std::mutex> lk(update->mu);
+            update->checked=true;update->version="99.0.0";
+            update->url=std::string(london::update::kTagUrlPrefix)+"v99.0.0";
+        }
+        Str ver,url;
+        checkUpdates=false;
+        if(updateReady(ver,url))throw std::runtime_error("Update notice with option off");
+        checkUpdates=true;
+        if(!updateReady(ver,url)||ver!="99.0.0")throw std::runtime_error("Update notice result");
+        error.clear();
+        openUpdateRelease("https://example.invalid/release");
+        if(!error.empty())throw std::runtime_error("Update notice opened foreign URL");
+        // Clickable home notice rendered in three shipped locales.
+        page="home";lastPage.clear();
+        std::error_code ec;fs::create_directories("generated",ec);
+        for(const auto* id:{"pt-BR","en-US","ja-JP"}){
+            language=id;localeId=id;lang=locales.at(id);
+            updateNoticeDrawn=false;
+            menu();menu();
+            if(!updateNoticeDrawn)throw std::runtime_error("Missing home update notice");
+            auto* surface=SDL_RenderReadPixels(renderer,nullptr);
+            if(!surface)throw std::runtime_error(SDL_GetError());
+            const bool saved=SDL_SaveBMP(surface,(Str("generated/ui-update-")+id+".bmp").c_str());
+            SDL_DestroySurface(surface);
+            if(!saved)throw std::runtime_error(SDL_GetError());
+        }
+        london::update::cancelCheck(update);
+        page=savedPage;language=savedLanguage;localeId=savedLocaleId;lang=savedLang;
+        probeTab=savedTab;checkUpdates=savedCheck;lastPage.clear();error.clear();
+        store();
+        if(!command("init")||london::update::preferenceEnabled(state["config"])!=savedCheck)
+            throw std::runtime_error("Update toggle restore");
+        std::cout<<"PASS opt-in update toggle persistence and home update notice\n";
+    }
     void verifyWidgetIds(){
         auto& io=GetIO();
         const bool previousDebug=io.ConfigDebugHighlightIdConflicts;
@@ -2964,7 +2815,7 @@ struct App {
                 std::cout<<"PASS partial pt-BR selection and return to Japanese\n";
             }
             verifyModes();verifyDisplay();verifyTouch();verifyLatency();
-            verifyAudio();verifyBattleSpeed();verifyMusic();page="home";
+            verifyAudio();verifyBattleSpeed();verifyUpdateUi();verifyMusic();page="home";
             for(int bonus=0;bonus<=3;++bonus)for(int rate=0;rate<=2;++rate){
                 xpBonus=bonus;encounterRate=rate;store();
                 if(!command("init")||state["config"]["xpBonus"]!=bonus||state["config"]["encounterRate"]!=rate)
