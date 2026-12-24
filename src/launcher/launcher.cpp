@@ -2344,7 +2344,7 @@ struct App {
         if(navStep()!=ImGuiKey_GamepadDpadDown)throw std::runtime_error("Missing menu step");
         for(int i=0;i<90;i++)if(navStep()!=ImGuiKey_None)throw std::runtime_error("Repeated menu movement");
         SDL_CloseGamepad(pad);pad=nullptr;
-        if(touchVisible())throw std::runtime_error("Touch hidden without pad");
+        if(!touchVisible())throw std::runtime_error("Touch hidden without pad");
         SDL_DetachVirtualJoystick(id);
         touchOn=oldTouchOn;
         std::cout<<"PASS virtual gamepad, dead zone and single-step menu navigation\n";

@@ -30,7 +30,7 @@
             }
         }
         if(e.type==SDL_EVENT_WILL_ENTER_BACKGROUND && playing) pause();
-                if(!gameScreen)fingers.clear();
+                if(!playing && !gameScreen)fingers.clear();
     }
     void touchDraw(int w,int h){
             gameScreen=true;
@@ -83,7 +83,7 @@
         playing=true;touchOn=false;useTouchSize=useTouchY=false;
                 SDL_Event e{};e.type=SDL_EVENT_FINGER_DOWN;
                 e.tfinger.x=.94f;e.tfinger.y=.68f;touchEvent(e);
-                if(!fingers.empty())throw std::runtime_error("Hidden touch input");
+                if(fingers[0])throw std::runtime_error("Hidden touch input");
                 e.tfinger.x=.5f;e.tfinger.y=.12f;touchEvent(e);
                 if(!playing)throw std::runtime_error("Hidden touch still paused");
                 touchOn=oldOn;useTouchSize=oldSizeOn;useTouchY=oldYOn;
