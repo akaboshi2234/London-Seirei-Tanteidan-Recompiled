@@ -23,7 +23,7 @@ public class ImportActivity extends Activity {
     private File marker;
 
     private void launch() {
-        startActivity(new Intent(this, org.libsdl.app.SDLActivity.class));
+        startActivity(new Intent(this, GameActivity.class));
         finish();
     }
 

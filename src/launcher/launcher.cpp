@@ -15,12 +15,14 @@
 #include <map>
 #include <string>
 #include <mutex>
+#include <memory>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
 #include <thread>
 #include <atomic>
 #include <chrono>
+#include <charconv>
 #include <random>
 #include <cfloat>
 #include <set>
@@ -147,9 +149,10 @@ static void SDLCALL musicFolderSelected(void*,const char* const* files,int){
 static const char* APP_VERSION = "0.6.0";
 
 static size_t updateWriteCb(char* ptr,size_t size,size_t nmemb,void* userdata){
+    if(size && nmemb>1024*1024/size)return 0;
     const size_t n=size*nmemb;
     auto* out=static_cast<std::string*>(userdata);
-    if(out->size()+n>1024*1024)return 0;
+    if(n>1024*1024-out->size())return 0;
     out->append(ptr,n);
     return n;
 }
@@ -200,9 +203,12 @@ static bool updateHttpGet(const std::string& url,std::string& body,std::string& 
     HINTERNET session=WinHttpOpen(L"LondonRecompiled/0.6.0",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
         nullptr,nullptr,0);
     if(!session){err="WinHttpOpen";return false;}
+    if(!WinHttpSetTimeouts(session,3000,3000,5000,5000)){err="WinHTTP timeout setup";WinHttpCloseHandle(session);return false;}
     HINTERNET conn=WinHttpConnect(session,L"api.github.com",443,0);
+    const bool list=url.find("/releases?per_page=20")!=std::string::npos;
     HINTERNET req=conn?WinHttpOpenRequest(conn,L"GET",
-        L"/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/latest",
+        list?L"/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases?per_page=20":
+             L"/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/latest",
         nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE):nullptr;
     const wchar_t headers[]=L"Accept: application/vnd.github+json\r\nUser-Agent: LondonRecompiled/0.6.0\r\n";
     bool ok=conn&&req&&
@@ -222,8 +228,8 @@ static bool updateHttpGet(const std::string& url,std::string& body,std::string& 
             break;
         }
         if(!n)break;
+        if(body.size()+n>1024*1024){err="response too large";WinHttpCloseHandle(req);WinHttpCloseHandle(conn);WinHttpCloseHandle(session);return false;}
         body.append(buf,n);
-        if(body.size()>1024*1024)break;
     }
     WinHttpCloseHandle(req);WinHttpCloseHandle(conn);WinHttpCloseHandle(session);
     return true;
@@ -250,7 +256,7 @@ static bool updateHttpGet(const std::string& url,std::string& body,std::string& 
     if(!curl){dlclose(lib);err="curl_easy_init failed";return false;}
     body.clear();
     setopt(curl,CURLOPT_URL,url.c_str());
-    setopt(curl,CURLOPT_FOLLOWLOCATION,1L);
+    setopt(curl,CURLOPT_FOLLOWLOCATION,0L);
     setopt(curl,CURLOPT_CONNECTTIMEOUT,3L);
     setopt(curl,CURLOPT_TIMEOUT,5L);
     setopt(curl,CURLOPT_NOSIGNAL,1L);
@@ -260,24 +266,28 @@ static bool updateHttpGet(const std::string& url,std::string& body,std::string& 
     setopt(curl,CURLOPT_MAXFILESIZE_LARGE,(curl_off_t)1024*1024);
     CURLcode rc=perform(curl);
     long code=0;getinfo(curl,CURLINFO_RESPONSE_CODE,&code);
+    // The error string belongs to the dynamically loaded library.
+    if(rc!=CURLE_OK)err=strerror(rc);
     cleanup(curl);dlclose(lib);
-    if(rc!=CURLE_OK){err=strerror(rc);return false;}
+    if(rc!=CURLE_OK)return false;
     if(code!=200){err="HTTP "+std::to_string(code);return false;}
     return true;
 #endif
 }
 
 static bool parseVersion(const std::string& text,int parts[3]){
-    std::string v=text;
-    if(!v.empty()&&v[0]=='v')v.erase(0,1);
-    int got=0;size_t i=0;
-    while(got<3&&i<v.size()){
-        if(v[i]<'0'||v[i]>'9')break;
-        size_t j=i;while(j<v.size()&&v[j]>='0'&&v[j]<='9')++j;
-        parts[got++]=std::stoi(v.substr(i,j-i));i=j;
-        if(got<3&&i<v.size()&&v[i]=='.')++i;
+    const char* p=text.data();
+    const char* end=p+text.size();
+    if(p!=end && *p=='v')++p;
+    for(int i=0;i<3;++i){
+        const char* begin=p;
+        while(p!=end && *p>='0' && *p<='9')++p;
+        if(begin==p || (p-begin>1 && *begin=='0'))return false;
+        auto result=std::from_chars(begin,p,parts[i]);
+        if(result.ec!=std::errc{} || result.ptr!=p)return false;
+        if(i<2){if(p==end || *p!='.')return false;++p;}
     }
-    return got==3;
+    return p==end;
 }
 
 static bool updateIsNewer(const std::string& current,const std::string& latest){
@@ -285,6 +295,41 @@ static bool updateIsNewer(const std::string& current,const std::string& latest){
     if(!parseVersion(current,a)||!parseVersion(latest,b))return false;
     for(int i=0;i<3;++i)if(b[i]!=a[i])return b[i]>a[i];
     return false;
+}
+
+struct UpdateRelease { bool valid=false; Str version, url; };
+struct UpdateState {
+    std::mutex mu;
+    bool running=false, checked=false;
+    unsigned generation=0;
+    Str error, version, url;
+};
+static UpdateRelease updateRelease(const Str& body,const Str& current){
+    auto j=json::parse(body,nullptr,false);
+    if(!j.is_object() || !j.contains("tag_name") || !j["tag_name"].is_string() ||
+       !j.contains("html_url") || !j["html_url"].is_string())return {};
+    for(const char* key:{"draft","prerelease"})
+        if(j.contains(key) && (!j[key].is_boolean() || j[key].get<bool>()))return {};
+    const Str tag=j["tag_name"].get<Str>();
+    const Str url=j["html_url"].get<Str>();
+    int parts[3], local[3];
+    if(tag.empty() || tag[0]!='v' || !parseVersion(tag,parts) || !parseVersion(current,local) ||
+       url!="https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/tag/"+tag)return {};
+    if(!updateIsNewer(current,tag))return {true,{},{}};
+    return {true,tag.substr(1),url};
+}
+
+static UpdateRelease updateReleaseList(const Str& body,const Str& current){
+    auto j=json::parse(body,nullptr,false);
+    if(!j.is_array())return {};
+    UpdateRelease best;
+    for(const auto& item:j){
+        auto release=updateRelease(item.dump(),current);
+        if(!release.valid)continue;
+        if(!best.valid || (!release.version.empty() &&
+           (best.version.empty() || updateIsNewer(best.version,release.version))))best=std::move(release);
+    }
+    return best;
 }
 
 static Str guideTimeLabel(long long t){
@@ -367,10 +412,7 @@ struct App {
     // inside the 60 Hz grid so the frame lands on the next display refresh.
     bool lowLatency=true;
     bool smokeRun=false, checkUpdates=false;
-    bool updateRunning=false, updateChecked=false;
-    std::mutex updateMu;
-    Str updateError, updateVersion, updateUrl;
-    std::thread updateThread;
+    std::shared_ptr<UpdateState> update=std::make_shared<UpdateState>();
     int aspect=0;
     SDL_Texture* landscape{};
     std::vector<unsigned char> widePixels;
@@ -705,35 +747,43 @@ struct App {
 #include "devices.inc"
 #include "display.inc"
     void startUpdateCheck(){
-        if(updateRunning)return;
+        auto state=update;
+        unsigned generation;
         {
-            std::lock_guard<std::mutex> lk(updateMu);
-            updateRunning=true;updateChecked=false;updateError.clear();updateVersion.clear();updateUrl.clear();
+            std::lock_guard<std::mutex> lk(state->mu);
+            if(state->running)return;
+            generation=++state->generation;
+            state->running=true;state->checked=false;state->error.clear();state->version.clear();state->url.clear();
         }
-        updateThread=std::thread([this]{
-            std::string body,err;
-            const bool ok=updateHttpGet("https://api.github.com/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/latest",body,err);
-            std::lock_guard<std::mutex> lk(updateMu);
-            if(!ok)updateError=err;
-            else{
-                auto j=json::parse(body,nullptr,false);
-                if(!j.is_object())updateError="invalid JSON";
-                else{
-                    const Str tag=j.value("tag_name",Str());
-                    const Str url=j.value("html_url",Str());
-                    if(tag.empty()||tag[0]!='v'||
-                       url.rfind("https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/",0)!=0)
-                        updateError="unexpected release";
-                    else{
-                        updateVersion=tag.substr(1);
-                        updateUrl=url;
-                        if(!updateIsNewer(APP_VERSION,updateVersion))updateVersion.clear();
+        try{
+            std::thread([state,generation]{
+                Str body,err;
+                bool ok=false;
+                UpdateRelease release;
+                try{
+                    ok=updateHttpGet("https://api.github.com/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/latest",body,err);
+                    if(ok){
+                        release=updateRelease(body,APP_VERSION);
+                        if(!release.valid){
+                            ok=updateHttpGet("https://api.github.com/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases?per_page=20",body,err);
+                            if(ok)release=updateReleaseList(body,APP_VERSION);
+                        }
                     }
-                }
+                }catch(...){ok=false;err="update check failed";}
+                std::lock_guard<std::mutex> lk(state->mu);
+                if(generation!=state->generation)return;
+                if(!ok)state->error=err;
+                else if(!release.valid)state->error="unexpected release";
+                else{state->version=std::move(release.version);state->url=std::move(release.url);}
+                state->running=false;state->checked=true;
+            }).detach();
+        }catch(...){
+            std::lock_guard<std::mutex> lk(state->mu);
+            if(generation==state->generation){
+                state->error="thread unavailable";
+                state->running=false;state->checked=true;
             }
-            updateRunning=false;updateChecked=true;
-        });
-        updateThread.detach();
+        }
     }
     void store(){
         rememberLayout();
@@ -1331,26 +1381,25 @@ struct App {
             if(tab("updates",4)){
                 if(Checkbox((Str(tr("updateCheck"))+"##updateCheck").c_str(),&checkUpdates)){
                     if(checkUpdates)startUpdateCheck();
-                    else{
-                        std::lock_guard<std::mutex> lk(updateMu);
-                        updateChecked=false;updateError.clear();updateVersion.clear();updateUrl.clear();
-                    }
                     store();
                 }
                 TextWrapped("%s",tr("updateCheckHint"));
-                bool busy=false,hasResult=false,hasError=false,hasUpdate=false;
-                Str err,ver;
-                {
-                    std::lock_guard<std::mutex> lk(updateMu);
-                    busy=updateRunning;hasResult=updateChecked;hasError=!updateError.empty();
-                    ver=updateVersion;err=updateError;
-                }
-                if(busy)TextColored(ImVec4(1,.77f,.44f,1),"%s",tr("updateChecking"));
-                else if(hasError)TextColored(ImVec4(1,.42,.42,1),"%s: %s",tr("updateError"),err.c_str());
-                else if(hasResult&&ver.empty())TextColored(ImVec4(1,.77f,.44f,1),"%s",tr("updateUpToDate"));
-                else if(!ver.empty()){
-                    TextColored(ImVec4(1,.77f,.44f,1),"%s",trf("updateAvailable",ver).c_str());
-                    if(action("updateOpen")&&!SDL_OpenURL(updateUrl.c_str()))error=SDL_GetError();
+                if(checkUpdates){
+                    bool busy=false,hasResult=false,hasError=false;
+                    Str ver,url;
+                    {
+                        std::lock_guard<std::mutex> lk(update->mu);
+                        busy=update->running;hasResult=update->checked;hasError=!update->error.empty();
+                        ver=update->version;url=update->url;
+                    }
+                    if(busy)TextColored(ImVec4(1,.77f,.44f,1),"%s",tr("updateChecking"));
+                    else if(hasError)TextColored(ImVec4(1,.55f,.45f,1),"%s",tr("updateError"));
+                    else if(hasResult&&ver.empty())TextColored(ImVec4(1,.77f,.44f,1),"%s",tr("updateUpToDate"));
+                    else if(!ver.empty()){
+                        TextColored(ImVec4(1,.77f,.44f,1),"%s",trf("updateAvailable",ver).c_str());
+                        if(action("updateOpen")&&!url.empty()&&!SDL_OpenURL(url.c_str()))
+                            error=SDL_GetError();
+                    }
                 }
                 EndTabItem();
             }
@@ -1381,10 +1430,12 @@ struct App {
         if(changed){video();store();}
         changed=false;
 #endif
+#ifndef __ANDROID__
         const char* ratios[]={"4:3","16:9","16:10","21:9",tr("adaptive")};
         const Str aspectLabel=Str(tr("aspect"))+"##aspect";
         changed|=Combo(aspectLabel.c_str(),&aspect,ratios,5);
         if(aspect)TextWrapped("%s",tr("aspectHint"));
+#endif
         changed|=Checkbox("VSync",&vsync);
         changed|=Checkbox("CRT",&crt);
         if(crt)changed|=percent("crtStrength",crtStrength,0,100);
@@ -1833,16 +1884,7 @@ struct App {
         ImGui_ImplSDLRenderer3_RenderDrawData(GetDrawData(),renderer);
     }
     SDL_Rect safeArea(int w,int h){
-        SDL_Rect bounds{0,0,w,h};
-#ifdef __ANDROID__
-        SDL_Rect safe{};
-        int logicalW=0,logicalH=0;
-        if(SDL_GetWindowSafeArea(win,&safe)&&SDL_GetWindowSize(win,&logicalW,&logicalH)&&
-           logicalW>0&&logicalH>0&&safe.w>0&&safe.h>0){
-            bounds={safe.x*w/logicalW,safe.y*h/logicalH,safe.w*w/logicalW,safe.h*h/logicalH};
-        }
-#endif
-        return bounds;
+        return SDL_Rect{0,0,w,h};
     }
     static int viewWidth(int choice,int w,int h){
         if(choice==4)return std::clamp(int(std::lround(240.0*w/std::max(1,h))),320,560);
@@ -1854,7 +1896,11 @@ struct App {
         SDL_GetRenderOutputSize(renderer,&outputW,&outputH);
         auto safe=safeArea(outputW,outputH);
         int w=safe.w,h=safe.h;
-        int requested=viewWidth(aspect,w,h);
+        int viewAspect=aspect;
+#ifdef __ANDROID__
+        viewAspect=4;
+#endif
+        int requested=viewWidth(viewAspect,w,h);
         if(requested>320 && !landscape){
             landscape=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,560,240);
             if(landscape){
@@ -2592,7 +2638,7 @@ struct App {
                 if(std::string_view(name)=="import")continue;
 #endif
                 if(std::string_view(name)=="settings"){
-                    for(int tab=0;tab<4;++tab)passes.push_back({name,tab});
+                    for(int tab=0;tab<5;++tab)passes.push_back({name,tab});
                 }else passes.push_back({name,-1});
             }
             for(const auto& pass:passes){

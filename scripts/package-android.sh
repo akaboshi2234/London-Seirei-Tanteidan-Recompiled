@@ -91,7 +91,7 @@ mkdir -p "$BUILD_DIR/classes" "$BUILD_DIR/package"
 javac -encoding UTF-8 -source 8 -target 8 \
   -bootclasspath "$BUILD_TOOLS/core-lambda-stubs.jar:$ANDROID_JAR" \
   -d "$BUILD_DIR/classes" \
-  "$SDL_JAVA_DIR"/*.java android/ImportActivity.java android/UpdateCheck.java
+  "$SDL_JAVA_DIR"/*.java android/ImportActivity.java android/GameActivity.java android/UpdateCheck.java
 jar cf "$BUILD_DIR/classes.jar" -C "$BUILD_DIR/classes" .
 "$BUILD_TOOLS/d8" --lib "$ANDROID_JAR" --min-api 26 --output "$BUILD_DIR/package" "$BUILD_DIR/classes.jar"
 
