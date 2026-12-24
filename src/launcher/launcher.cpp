@@ -1889,9 +1889,7 @@ struct App {
         SDL_RenderTexture(renderer,texture,&source,&dest);
         scanlines(dest,dest.h/240.f);
 #ifdef __ANDROID__
-        SDL_SetRenderViewport(renderer,&safe);
-        touchDraw(w,h);
-        SDL_SetRenderViewport(renderer,nullptr);
+        touchDraw(safe.x,safe.y,w,h);
 #endif
         bool hasSubtitle=output[0]!=0;
         if(rate!=1 || hasSubtitle || SDL_GetTicks()<notifyUntil){

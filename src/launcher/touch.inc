@@ -32,7 +32,7 @@
         if(e.type==SDL_EVENT_WILL_ENTER_BACKGROUND && playing) pause();
                 if(!playing && !gameScreen)fingers.clear();
     }
-    void touchDraw(int w,int h){
+    void touchDraw(int ox,int oy,int w,int h){
             gameScreen=true;
             SDL_SetRenderDrawBlendMode(renderer,SDL_BLENDMODE_BLEND);
         SDL_SetRenderScale(renderer,2,2);
@@ -40,12 +40,12 @@
             if(!touchVisible())continue;
             int alpha=useTouchAlpha?touchAlpha:82;
             auto area=touchBox(c);
-            SDL_FRect box{w*area.x/2,h*area.y/2,w*area.w/2,h*area.h/2};
+            SDL_FRect box{(ox+w*area.x)/2.f,(oy+h*area.y)/2.f,w*area.w/2.f,h*area.h/2.f};
             SDL_SetRenderDrawColor(renderer,15,25,50,Uint8(160*alpha/100));
             SDL_RenderFillRect(renderer,&box);
             SDL_SetRenderDrawColor(renderer,255,255,255,Uint8(255*alpha/100));
             SDL_RenderRect(renderer,&box);
-            SDL_RenderDebugText(renderer,w*c.x/2-4*SDL_strlen(c.name),box.y+box.h/2-4,c.name);
+            SDL_RenderDebugText(renderer,(ox+w*c.x)/2.f-4*SDL_strlen(c.name),(oy+h*c.y)/2.f-4,c.name);
         }
         SDL_SetRenderScale(renderer,1,1);
     }
