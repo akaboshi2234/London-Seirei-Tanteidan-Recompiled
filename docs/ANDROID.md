@@ -17,6 +17,12 @@ A versão de desktop continua sendo o caminho para gerar esse zip. O Android tem
 - Atualizações: verificação opcional no GitHub, mesma lógica de versão e link de release. No Android usa HTTPS do sistema/openssl, sem WinHTTP.
 - Saves: perfil privado do app e importação/exportação por seleção de arquivos. Sem depender de memória card externa.
 
+## Controles de toque
+
+Sem controle conectado, o Android mostra 15 botões na tela com o layout do controle do PS1: D-pad (4 direções), triângulo, quadrado, círculo, cruz, L1, L2, R1, R2, Start, Select e o pause (II). Eles aparecem no título/atrativo e durante o jogo, e o toque gera o mesmo mapeamento do gamepad (o Start funciona no título).
+
+Quando um gamepad é detectado, todos os botões de toque somem da tela, inclusive o pause (II). Ao desconectar o controle, os 15 botões voltam. Em Controles dá para ligar/desligar os botões de toque e ajustar tamanho, transparência e posição vertical; o ajuste fica salvo no perfil. O smoke test (`verifyTouch`) cobre os limites dos botões, a visibilidade com e sem pad e o toque no pause.
+
 ## Construção
 
 - Builds `arm64-v8a` e `x86_64`; a rolagem de dispositivos usa o ABI correspondente.
