@@ -416,7 +416,6 @@ struct App {
         int total=guideData.value("total",80),seen=guideData.value("seen",0),defeated=guideData.value("defeated",0);
         SetNextItemWidth(std::min(180.f,std::max(110.f,childSize.x*.40f)));
         InputTextWithHint("##guideSearch",tr("guideSearchHint"),guideSearch,sizeof guideSearch);
-        SameLine();
         static const char* filterKeys[]={"guideFilterAll","guideFilterSeen","guideFilterUnseen","guideFilterDefeated"};
         for(int i=0;i<4;i++){
             if(i)SameLine();
@@ -434,7 +433,7 @@ struct App {
         TextDisabled("%s",line);
         Separator();
         Str search=guideFold(guideSearch);
-        float listH=std::clamp(childSize.y*.36f,104.f,232.f);
+        float listH=std::clamp(childSize.y*.26f,96.f,180.f);
         BeginChild("##guideList",{0,listH},ImGuiChildFlags_Borders);
         int shown=0;
         for(const auto& e:entries){
@@ -488,7 +487,7 @@ struct App {
         }
         bool hasSprite=sw>0&&sh>0&&loadGuideSprite(guideSel);
         if(hasSprite&&guideTex){
-            const float box=120.f;
+            const float box=104.f;
             float sc=std::min((box-8.f)/float(sw),(box-8.f)/float(sh));
             float dw=std::max(1.f,std::floor(sw*sc)),dh=std::max(1.f,std::floor(sh*sc));
             Image((ImTextureID)(intptr_t)guideTex,{dw,dh});
@@ -2147,6 +2146,9 @@ struct App {
                     SDL_SaveBMP(surface,name);SDL_DestroySurface(surface);
                 };
                 snap("generated/ui-guide-pt-BR.bmp");
+                probeScrollY=childScrollMax;menu();menu();
+                snap("generated/ui-guide-detail-pt-BR.bmp");
+                probeScrollY=-1;
                 std::snprintf(guideSearch,sizeof guideSearch,"a");
                 guideFilter=1;menu();menu();snap("generated/ui-guide-seen-pt-BR.bmp");
                 guideFilter=2;menu();menu();snap("generated/ui-guide-unseen-pt-BR.bmp");
@@ -2663,12 +2665,12 @@ struct App {
                 throw std::runtime_error("60 fps real frames out of place");
             if(out[2]==A || out[2]==B || out[4]==B || out[4]==C)
                 throw std::runtime_error("60 fps midpoint missing");
-            std::vector<unsigned char> mid=makeFrame(w,2,0);
+            const std::vector<unsigned char> midAB=makeFrame(w,2,0), midBC=makeFrame(w,6,0);
             for(int y=0;y<240;y++)for(int x=2;x<w-2;x++)
-                if(memcmp(&out[2][(size_t(y)*w+x)*3],&mid[(size_t(y)*w+x)*3],3))
+                if(memcmp(&out[2][(size_t(y)*w+x)*3],&midAB[(size_t(y)*w+x)*3],3))
                     throw std::runtime_error("60 fps midpoint pixels");
-            for(int y=0;y<240;y++)for(int x=4;x<w-4;x++)
-                if(memcmp(&out[4][(size_t(y)*w+x)*3],&mid[(size_t(y)*w+x)*3],3))
+            for(int y=0;y<240;y++)for(int x=6;x<w-6;x++)
+                if(memcmp(&out[4][(size_t(y)*w+x)*3],&midBC[(size_t(y)*w+x)*3],3))
                     throw std::runtime_error("60 fps second midpoint pixels");
         }
         // Static scene: output is the raw stream.
@@ -2711,11 +2713,18 @@ struct App {
             const unsigned char* o0=s.push(f[0],wide);
             const unsigned char* o1=s.push(f[1],wide);
             const unsigned char* o2=s.push(f[2],wide);
+            // Smooth60::push returns its shared internal output buffer; copy
+            // the midpoint before the next push overwrites it.
+            const std::vector<unsigned char> mid(o2,o2+size_t(wide)*240*3);
             const unsigned char* o3=s.push(f[3],wide);
             if(memcmp(o0,WA.data(),size_t(wide)*240*3)||memcmp(o1,WA.data(),size_t(wide)*240*3)||
                memcmp(o3,WB.data(),size_t(wide)*240*3)||
-               !memcmp(o2,WA.data(),size_t(wide)*240*3)||!memcmp(o2,WB.data(),size_t(wide)*240*3))
+               mid==WA||mid==WB)
                 throw std::runtime_error("60 fps widescreen interpolation");
+            const std::vector<unsigned char> expect=makeFrame(wide,2,0);
+            for(int y=0;y<240;y++)for(int x=2;x<wide-2;x++)
+                if(memcmp(&mid[(size_t(y)*wide+x)*3],&expect[(size_t(y)*wide+x)*3],3))
+                    throw std::runtime_error("60 fps widescreen midpoint pixels");
         }
         // Option persistence (default off, stored in launcher.json).
         {
