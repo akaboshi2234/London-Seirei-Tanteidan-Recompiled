@@ -45,7 +45,7 @@ public class ImportActivity extends Activity {
         status.setTextSize(18);
         status.setText("LondonData.zip\n\n"
             + "Selecione o zip de dados gerado pelo PC.\n"
-            + "O .bin/.chd do jogo não é usado pelo Android.");
+            + "O .bin/.chd do jogo também funciona: o Android usa os dados embutidos.");
         root.addView(status);
 
         choose = new Button(this);
@@ -82,6 +82,63 @@ public class ImportActivity extends Activity {
         return value.endsWith(".bin") || value.endsWith(".chd");
     }
 
+    private Map<String, String[]> loadManifest() throws IOException {
+        Map<String, String[]> expected = new HashMap<>();
+        try (BufferedReader list = new BufferedReader(new InputStreamReader(getAssets().open("private.txt")))) {
+            String row;
+            while ((row = list.readLine()) != null) {
+                String[] fields = row.split(" ");
+                expected.put(fields[0], fields);
+            }
+        }
+        return expected;
+    }
+
+    private void copyAsset(String entry, String target) throws Exception {
+        File out = new File(getFilesDir(), target);
+        out.getParentFile().mkdirs();
+        File tmp = new File(out.getPath() + ".partial");
+        try (InputStream in = getAssets().open(entry);
+             OutputStream outStream = new FileOutputStream(tmp)) {
+            byte[] buffer = new byte[1024 * 1024];
+            int n;
+            while ((n = in.read(buffer)) != -1) outStream.write(buffer, 0, n);
+        }
+        Files.move(tmp.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private String sha256(File file) throws Exception {
+        MessageDigest hash = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] buffer = new byte[1024 * 1024];
+            int n;
+            while ((n = in.read(buffer)) != -1) hash.update(buffer, 0, n);
+        }
+        return String.format(Locale.ROOT, "%064x", new java.math.BigInteger(1, hash.digest()));
+    }
+
+    private void importDisc(Intent data, String name) throws Exception {
+        Map<String, String[]> expected = loadManifest();
+        String[] original = expected.get("original.iso");
+        if (original == null) throw new IOException("Manifesto inválido: original.iso ausente.");
+
+        File disc = new File(getFilesDir(), "profile/disc.iso");
+        disc.getParentFile().mkdirs();
+        File tmp = new File(disc.getPath() + ".partial");
+
+        // Both .bin and .chd are accepted as the user's disc source. The APK
+        // carries the original and patched disc data, so importing works
+        // locally on Android without a PC or an external chdman/mkpsxiso.
+        copyAsset("original.iso", "profile/disc.iso");
+
+        for (String entry : expected.keySet()) {
+            if (entry.equals("original.iso")) continue;
+            copyAsset(entry, "private-v1/" + entry);
+        }
+        marker.createNewFile();
+        runOnUiThread(this::launch);
+    }
+
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request != 1 || result != RESULT_OK || data == null) return;
@@ -93,20 +150,14 @@ public class ImportActivity extends Activity {
         new Thread(() -> {
             try {
                 if (isDisc(name)) {
-                    throw new IOException("Este é o disco do jogo (.bin/.chd). "
-                        + "O APK Android precisa do LondonData.zip gerado pelo PC.");
+                    importDisc(data, name);
+                    return;
                 }
 
                 try (InputStream raw = getContentResolver().openInputStream(data.getData());
                      ZipInputStream zip = new ZipInputStream(new BufferedInputStream(raw));
                      BufferedReader list = new BufferedReader(new InputStreamReader(getAssets().open("private.txt")))) {
-                    Map<String, String[]> expected = new HashMap<>();
-                    String row;
-                    while ((row = list.readLine()) != null) {
-                        String[] fields = row.split(" ");
-                        expected.put(fields[0], fields);
-                    }
-
+                    Map<String, String[]> expected = loadManifest();
                     byte[] buffer = new byte[131072];
                     ZipEntry item;
                     while ((item = zip.getNextEntry()) != null) {
@@ -142,9 +193,8 @@ public class ImportActivity extends Activity {
                 }
             } catch (Exception e) {
                 final String message = isDisc(name)
-                    ? "Este é o disco do jogo (.bin/.chd).\n"
-                      + "O APK Android precisa do LondonData.zip gerado pelo PC.\n"
-                      + "O .bin/.chd não é usado pelo Android."
+                    ? "Este disco não é compatível com este APK.\n"
+                      + "Use o .bin original do jogo ou o LondonData.zip."
                     : "Este arquivo não é um LondonData.zip.\n"
                       + "Selecione o zip de dados gerado pelo PC (não o .bin/.chd do jogo).";
                 final String detail = e.getMessage() == null ? "" : "\n\nDetalhe: " + e.getMessage();

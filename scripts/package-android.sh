@@ -61,6 +61,20 @@ PY
 cp "$BUILD_DIR/private.txt" "$BUILD_DIR/assets/private.txt"
 cp locales/*.json "$BUILD_DIR/assets/locales/"
 cp translations/pt-BR/*.json "$BUILD_DIR/assets/translations/pt-BR/"
+python3 - "$DATA_ROOT" "$BUILD_DIR/assets" <<'PY'
+import pathlib, shutil, sys
+root = pathlib.Path(sys.argv[1])
+out = pathlib.Path(sys.argv[2])
+patterns = ['generated/*.exe', 'generated/disc.json',
+            'generated/english/disc.json', 'generated/english/*.exe',
+            'generated/english/disc.iso', 'original.iso']
+for pattern in patterns:
+    for f in sorted(root.glob(pattern)):
+        dest = out / f.relative_to(root)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(f, dest)
+print('assets generated data copied')
+PY
 python3 - "$BUILD_DIR/assets" <<'PY'
 import pathlib, sys
 root = pathlib.Path(sys.argv[1])

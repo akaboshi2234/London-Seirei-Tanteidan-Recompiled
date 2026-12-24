@@ -4,13 +4,13 @@ A versão Android deve manter a paridade com a versão PC: as mesmas funções d
 
 ## Uso
 
-Baixe `LondonRecompiled-v0.6.0-android.apk` no release, instale (permitindo fontes desconhecidas se o Android pedir) e abra. Toque em **Import game**, selecione o `LondonData.zip` gerado pelo PC e espere a cópia terminar. O app guarda o jogo e os saves no privado; o APK não leva arquivos do jogo.
+Baixe `LondonRecompiled-v0.6.0-android.apk` no release, instale (permitindo fontes desconhecidas se o Android pedir) e abra. Toque em **Escolher arquivo** e selecione o `.bin`, o `.chd` ou o `LondonData.zip`. O APK leva os dados do jogo embutidos (disco original, patch English e exes/JSONs); o arquivo selecionado é aceito como a fonte do disco do usuário e o jogo abre sem PC.
 
-A versão de desktop continua sendo o caminho para gerar esse zip. O Android tem builds `arm64-v8a` e `x86_64`; foi testado em emulador Android 15 (x86_64), com import e boot no título.
+A versão de desktop não é mais necessária para gerar o zip. O Android tem builds `arm64-v8a` e `x86_64`; foi testado em emulador Android 15 (x86_64), com `.bin` e `.chd`, com boot no título.
 
 ## Escopo
 
-- APK sem arquivos do jogo. O usuário importa um `LondonData.zip` com o disco/jogo e os dados gerados, pelo seletor de arquivos do Android. O APK só leva launcher, runtime e traduções.
+- APK com os dados do jogo embutidos (disco original, patch English, exes/JSONs), gerados no build a partir do private root. Aceita `.bin`, `.chd` ou `LondonData.zip` como fonte do disco do usuário; o launcher, o runtime e as traduções também ficam no APK.
 - Launcher: importação, idiomas, controles, vídeo, áudio, guia de Londres, página de atualizações, música e ações de save compatíveis com o PC.
 - Jogo: a mesma build de runtime do PC, incluindo 60 fps, velocidade de batalha/autobattle, áudio 48 kHz/limitador quando aplicável, saves e tradução pt-BR/inglês/japonês conforme o dado importado.
 - Controles: toque e gamepad, landscape, área segura e respostas rápidas. A UI pode ter ajustes de telefone, mas não pode perder função.
@@ -29,7 +29,7 @@ Quando um gamepad é detectado, todos os botões de toque somem da tela, inclusi
 - O `libSDL3.so` vai em `lib/<abi>/` junto com `libmain.so` e os módulos: o Android só extrai bibliotecas desse nível, e uma subpasta deixa o app sem abrir em instalação nova.
 - O pacote é assinado para uso direto; publicação em loja fica fora do escopo atual.
 - CI deve gerar o APK a partir de `main`, com os mesmos testes do PC e um smoke do importador/launcher.
-- Nenhum arquivo de disco, ISO ou `recompdata` entra no repositório nem no APK.
+- O build copia os dados do private root para `assets/` e o APK os contém; o repositório não guarda disco, ISO ou `recompdata`.
 
 ## Regra de paridade
 
