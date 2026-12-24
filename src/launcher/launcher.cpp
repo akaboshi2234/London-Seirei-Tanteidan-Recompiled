@@ -406,10 +406,15 @@ struct App {
     }
     void guidePage(){
         ImVec4 gold{1,.77f,.44f,1};
+        auto dimWrapped=[&](const char* text){
+            PushStyleColor(ImGuiCol_Text,GetStyle().Colors[ImGuiCol_TextDisabled]);
+            TextWrapped("%s",text);
+            PopStyleColor();
+        };
         if(!guideLoaded)loadGuide();
         TextWrapped("%s",tr("guideHint"));
         if(!guideData.is_object()||!guideData.contains("entries")||!guideData["entries"].is_array()){
-            TextDisabled("%s",tr("guideEmpty"));
+            dimWrapped(tr("guideEmpty"));
             return;
         }
         auto& entries=guideData["entries"];
@@ -425,7 +430,7 @@ struct App {
         }
         if(seen==0){
             TextWrapped("%s",tr("guideEmpty"));
-            TextDisabled("%s",tr("guideProfileNote"));
+            dimWrapped(tr("guideProfileNote"));
             return;
         }
         char line[160];
@@ -433,9 +438,10 @@ struct App {
         TextDisabled("%s",line);
         Separator();
         Str search=guideFold(guideSearch);
-        float listH=std::clamp(childSize.y*.26f,96.f,180.f);
+        float listH=std::clamp(childSize.y*.17f,88.f,112.f);
         BeginChild("##guideList",{0,listH},ImGuiChildFlags_Borders);
         int shown=0;
+        bool selectedVisible=false;
         for(const auto& e:entries){
             if(!e.is_object())continue;
             int id=e.value("id",0);
@@ -454,17 +460,19 @@ struct App {
             std::snprintf(num,sizeof num,"#%03d",id);
             Str label=Str(num)+"  "+name+"  —  ";
             label+=tr(eseen?(edef?"guideStatusDefeated":"guideStatusNotDefeated"):"guideUnseenShort");
+            if(id==guideSel)selectedVisible=true;
             PushID(id);
-            if(Selectable((label+"##row").c_str(),guideSel==id))guideSel=id;
+            if(Selectable((label+"##row").c_str(),guideSel==id)){guideSel=id;selectedVisible=true;}
             PopID();
             ++shown;
         }
         if(!shown)TextDisabled("%s",tr("guideNoMatch"));
         EndChild();
         Separator();
+        if(!selectedVisible)guideSel=-1;
         if(guideSel<0){
             TextWrapped("%s",tr("guideSelect"));
-            TextDisabled("%s",tr("guideProfileNote"));
+            dimWrapped(tr("guideProfileNote"));
             return;
         }
         const json* chosen=nullptr;
@@ -475,7 +483,7 @@ struct App {
         if(!chosen||!chosen->value("seen",false)){
             TextColored(gold,"%s",num);
             TextWrapped("%s",tr("guideUnseenTitle"));
-            TextDisabled("%s",tr("guideUnseenHint"));
+            dimWrapped(tr("guideUnseenHint"));
             return;
         }
         const auto& e=*chosen;
@@ -487,24 +495,25 @@ struct App {
         }
         bool hasSprite=sw>0&&sh>0&&loadGuideSprite(guideSel);
         if(hasSprite&&guideTex){
-            const float box=104.f;
+            const float box=96.f;
             float sc=std::min((box-8.f)/float(sw),(box-8.f)/float(sh));
             float dw=std::max(1.f,std::floor(sw*sc)),dh=std::max(1.f,std::floor(sh*sc));
             Image((ImTextureID)(intptr_t)guideTex,{dw,dh});
             SameLine();
             BeginGroup();
             TextColored(gold,"%s",name.c_str());
+            SameLine();
             TextDisabled("%s",num);
             if(edef)TextColored(gold,"%s",tr("guideStatusDefeated"));
             else TextDisabled("%s",tr("guideStatusNotDefeated"));
-            TextWrapped("%s",tr("guideProfileNote"));
             EndGroup();
         }else{
             TextColored(gold,"%s",name.c_str());
+            SameLine();
             TextDisabled("%s",num);
             if(edef)TextColored(gold,"%s",tr("guideStatusDefeated"));
             else TextDisabled("%s",tr("guideStatusNotDefeated"));
-            TextDisabled("%s",tr("guideSpriteMissing"));
+            dimWrapped(tr("guideSpriteMissing"));
             TextWrapped("%s",tr("guideProfileNote"));
         }
         Separator();
@@ -528,19 +537,33 @@ struct App {
                 hp=e["stats"].value("hp",-1);sp=e["stats"].value("sp",-1);
                 atk=e["stats"].value("atk",-1);def=e["stats"].value("def",-1);
             }
-            auto row=[&](const char* label,int value){
-                TextUnformatted(label);
-                SameLine(std::max(120.f,childSize.x*.45f));
+            auto val=[&](int value){
                 if(value>=0){Str v=std::to_string(value);TextUnformatted(v.c_str());}
                 else TextDisabled("%s",tr("guideNotAvailable"));
             };
-            row(tr("guideHp"),hp);
-            row(tr("guideSp"),sp);
-            row(tr("guideAtk"),atk);
-            row(tr("guideDef"),def);
-            row(tr("guideSpd"),-1);
+            auto row=[&](const char* label,int value){
+                TextUnformatted(label);
+                SameLine(std::max(120.f,childSize.x*.45f));
+                val(value);
+            };
+            if(childSize.x>=460.f){
+                const float v1=std::floor(childSize.x*.30f);
+                const float l2=std::floor(childSize.x*.52f);
+                const float v2=std::floor(childSize.x*.72f);
+                TextUnformatted(tr("guideHp"));SameLine(v1);val(hp);
+                SameLine(l2);TextUnformatted(tr("guideSp"));SameLine(v2);val(sp);
+                TextUnformatted(tr("guideAtk"));SameLine(v1);val(atk);
+                SameLine(l2);TextUnformatted(tr("guideDef"));SameLine(v2);val(def);
+                TextUnformatted(tr("guideSpd"));SameLine(v1);val(-1);
+            }else{
+                row(tr("guideHp"),hp);
+                row(tr("guideSp"),sp);
+                row(tr("guideAtk"),atk);
+                row(tr("guideDef"),def);
+                row(tr("guideSpd"),-1);
+            }
         }else{
-            TextDisabled("%s",tr("guideStatsLocked"));
+            dimWrapped(tr("guideStatsLocked"));
         }
     }
     const char* tr(const Str& k){
@@ -2151,8 +2174,10 @@ struct App {
                 probeScrollY=-1;
                 std::snprintf(guideSearch,sizeof guideSearch,"a");
                 guideFilter=1;menu();menu();snap("generated/ui-guide-seen-pt-BR.bmp");
-                guideFilter=2;menu();menu();snap("generated/ui-guide-unseen-pt-BR.bmp");
                 guideFilter=3;menu();menu();snap("generated/ui-guide-defeated-pt-BR.bmp");
+                std::snprintf(guideSearch,sizeof guideSearch,"x");
+                menu();menu();snap("generated/ui-guide-nomatch-pt-BR.bmp");
+                guideSearch[0]=0;guideFilter=2;menu();menu();snap("generated/ui-guide-unseen-pt-BR.bmp");
                 guideSearch[0]=0;guideFilter=0;menu();menu();
             }
         }else if(capture){

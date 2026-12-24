@@ -1488,6 +1488,7 @@ static S ptOverlayPageRead(U sector,S data){
     return data;
 }
 static void ptInvalidateScanSnapshot();
+#include "src/runtime/guide.inc"
 struct Game{
     Cpu cpu{};
     bool english;
@@ -1618,6 +1619,7 @@ struct Game{
             std::replace(key.begin(),key.end(),'\\','/');
             key.erase(0,key.find_first_not_of('/'));
             if(key.ends_with(";1"))key.resize(key.size()-2);
+            guideNoteDiscOpen(key);
             auto& files=module(english).files;
             if(!files.contains(key)){m.resume(0);return;}
             U pos=files[key][0].get<U>()+150;
@@ -1638,7 +1640,9 @@ struct Game{
         case 0x8007e1dc:{
             require(lba>=0&&(n==0||n==128),"CD mode");
             U startLba=U(lba);
-            auto data=read(lba,a);memcpy(m.at(b,data.size()),data.data(),data.size());
+            auto data=read(lba,a);
+            guideNoteDiscRead(startLba,data,english);
+            memcpy(m.at(b,data.size()),data.data(),data.size());
             if(english&&ptPkg.loaded)for(const auto& pf:ptPkg.pageFiles)
                 if(pf.ok&&startLba==pf.lba&&pf.data.size()<=data.size()){
                     ptRegisterPatchedRange(size_t(b&0x1fffff),pf.data.size(),
@@ -1753,6 +1757,7 @@ struct Game{
         if(chapter<0||chapter>=kChapterCount)chapter=-1;
         int fade=int(cpu.ram[0xaa60b]);
         int map=mapValue();
+        guideObserve(cpu.ram,mode,chapter);
         bool stable=(mode==1&&fade<32);
         if(events&1u)pendingArea=true;
         if(events&2u){pendingBattle=true;inBattle=false;}
@@ -3803,6 +3808,24 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
                 require(shot.size()==230400,"Invalid thumbnail");
                 memcpy(rgb,shot.data(),shot.size());return 0;
             }
+        }
+        if(op=="guide"){
+            S reply=guideStateJson().dump();
+            require(reply.size()<65536,"Guide state too large");
+            memcpy(out,reply.c_str(),reply.size()+1);
+            return 0;
+        }
+        if(op=="guideArt"){
+            int id=std::stoi(arg);
+            guideLoad();
+            auto it=guideEntries.find(id);
+            require(it!=guideEntries.end()&&it->second.sprW>0&&it->second.sprH>0,"Sprite unavailable");
+            S data=readFile(guideSpriteDir()/("spr_"+std::to_string(id)+".rgba"),4<<20);
+            size_t need=size_t(it->second.sprW)*size_t(it->second.sprH)*4;
+            require(data.size()==need&&rgb,"Sprite data mismatch");
+            memcpy(rgb,data.data(),need);
+            snprintf(out,65536,"%d %d",it->second.sprW,it->second.sprH);
+            return 0;
         }
         auto reply=status();
         require(reply.size()<65536,"Settings too large");

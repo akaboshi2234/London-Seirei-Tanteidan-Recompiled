@@ -70,7 +70,7 @@ Measured on a clean Linux setup; Windows prepares the same game files. `recompda
 
 ## More
 
-- [Linux guide](docs/LINUX.md) · [Gameplay settings](docs/GAMEPLAY.md) · [60 fps motion](docs/60FPS.md) · [Music player](docs/MUSIC.md) · [Screens/widescreen](docs/WIDESCREEN.md) · [Setup speed](docs/SETUP-SPEED.md)
+- [Linux guide](docs/LINUX.md) · [Guia de Londres](docs/GUIA-LONDRES.md) · [Gameplay settings](docs/GAMEPLAY.md) · [60 fps motion](docs/60FPS.md) · [Music player](docs/MUSIC.md) · [Screens/widescreen](docs/WIDESCREEN.md) · [Setup speed](docs/SETUP-SPEED.md)
 - [Credits](CREDITS.md) · [License](LICENSE)
 
 When reporting an issue, say which OS you're on, the game language, the scene and what you did. Keep your disc image, saves and generated files private — they are yours.
