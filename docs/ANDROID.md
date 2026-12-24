@@ -26,6 +26,7 @@ Quando um gamepad é detectado, todos os botões de toque somem da tela, inclusi
 ## Construção
 
 - Builds `arm64-v8a` e `x86_64`; a rolagem de dispositivos usa o ABI correspondente.
+- O `libSDL3.so` vai em `lib/<abi>/` junto com `libmain.so` e os módulos: o Android só extrai bibliotecas desse nível, e uma subpasta deixa o app sem abrir em instalação nova.
 - O pacote é assinado para uso direto; publicação em loja fica fora do escopo atual.
 - CI deve gerar o APK a partir de `main`, com os mesmos testes do PC e um smoke do importador/launcher.
 - Nenhum arquivo de disco, ISO ou `recompdata` entra no repositório nem no APK.

@@ -86,12 +86,15 @@ for abi in arm64-v8a x86_64; do
     arm64-v8a) build="$ARM64_BUILD" ;;
     x86_64) build="$X86_BUILD" ;;
   esac
-  mkdir -p "$BUILD_DIR/package/lib/$abi/sdl"
+  mkdir -p "$BUILD_DIR/package/lib/$abi"
   for so in libmain.so libprogram.so libprogram_en.so; do
     [[ -f "$build/$so" ]] || { echo "missing $build/$so" >&2; exit 1; }
     cp "$build/$so" "$BUILD_DIR/package/lib/$abi/"
   done
-  cp "$build/_deps/sdl3-build/libSDL3.so" "$BUILD_DIR/package/lib/$abi/sdl/"
+  # Android only extracts native libraries directly under lib/<abi>/; SDL3
+  # must sit beside libmain.so or System.loadLibrary("SDL3") fails on a fresh
+  # install.
+  cp "$build/_deps/sdl3-build/libSDL3.so" "$BUILD_DIR/package/lib/$abi/"
 done
 
 "$BUILD_TOOLS/aapt2" link -o "$BUILD_DIR/unsigned.apk" -I "$ANDROID_JAR" --manifest android/AndroidManifest.xml
