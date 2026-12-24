@@ -14,7 +14,7 @@ public final class UpdateCheck {
         c.setConnectTimeout(8000);
         c.setReadTimeout(12000);
         c.setInstanceFollowRedirects(true);
-        c.setRequestProperty("User-Agent", "LondonRecompiled/0.6.0");
+        c.setRequestProperty("User-Agent", "LondonRecompiled/0.7.0");
         c.setRequestProperty("Accept", "application/vnd.github+json");
         try {
             int code = c.getResponseCode();

@@ -25,7 +25,6 @@
 #include <cfloat>
 #include <set>
 #include <utility>
-#include "fps60.hpp"
 #ifdef LONDON_PORTABLE
 #include "../../install.h"
 #endif
@@ -136,7 +135,7 @@ static void SDLCALL musicFolderSelected(void*,const char* const* files,int){
     if(files && *files) musicFolderPicked=*files;
 }
 
-static const char* APP_VERSION = "0.6.0";
+static const char* APP_VERSION = "0.7.0";
 
 static size_t updateWriteCb(char* ptr,size_t size,size_t nmemb,void* userdata){
     const size_t n=size*nmemb;
@@ -189,14 +188,14 @@ static bool androidHttpGet(const std::string& url,std::string& body,std::string&
 
 static bool updateHttpGet(const std::string& url,std::string& body,std::string& err) {
 #ifdef _WIN32
-    HINTERNET session=WinHttpOpen(L"LondonRecompiled/0.6.0",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    HINTERNET session=WinHttpOpen(L"LondonRecompiled/0.7.0",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
         nullptr,nullptr,0);
     if(!session){err="WinHttpOpen";return false;}
     HINTERNET conn=WinHttpConnect(session,L"api.github.com",443,0);
     HINTERNET req=conn?WinHttpOpenRequest(conn,L"GET",
         L"/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/latest",
         nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE):nullptr;
-    const wchar_t headers[]=L"Accept: application/vnd.github+json\r\nUser-Agent: LondonRecompiled/0.6.0\r\n";
+    const wchar_t headers[]=L"Accept: application/vnd.github+json\r\nUser-Agent: LondonRecompiled/0.7.0\r\n";
     bool ok=conn&&req&&
         WinHttpAddRequestHeaders(req,headers,sizeof(headers)-sizeof(wchar_t),0)&&
         WinHttpSendRequest(req,nullptr,0,nullptr,0,0,0)&&WinHttpReceiveResponse(req,nullptr);
@@ -246,7 +245,7 @@ static bool updateHttpGet(const std::string& url,std::string& body,std::string& 
     setopt(curl,CURLOPT_CONNECTTIMEOUT,3L);
     setopt(curl,CURLOPT_TIMEOUT,5L);
     setopt(curl,CURLOPT_NOSIGNAL,1L);
-    setopt(curl,CURLOPT_USERAGENT,"LondonRecompiled/0.6.0");
+    setopt(curl,CURLOPT_USERAGENT,"LondonRecompiled/0.7.0");
     setopt(curl,CURLOPT_WRITEFUNCTION,updateWriteCb);
     setopt(curl,CURLOPT_WRITEDATA,&body);
     setopt(curl,CURLOPT_MAXFILESIZE_LARGE,(curl_off_t)1024*1024);
@@ -358,13 +357,11 @@ struct App {
     // the idle wait on queued input and vsync'd gameplay ticks start late
     // inside the 60 Hz grid so the frame lands on the next display refresh.
     bool lowLatency=true;
-    // Optional 60 fps display interpolation (docs/60FPS.md). Off by default.
-    bool fps60=false, smokeRun=false, checkUpdates=false;
+    bool smokeRun=false, checkUpdates=false;
     bool updateRunning=false, updateChecked=false;
     std::mutex updateMu;
     Str updateError, updateVersion, updateUrl;
     std::thread updateThread;
-    london60::Smooth60 smooth;
     int aspect=0;
     SDL_Texture* landscape{};
     std::vector<unsigned char> widePixels;
@@ -733,7 +730,7 @@ struct App {
         rememberLayout();
         cfg={{"schema",controlsSchema},{"controls",{{"active",activeDevice},{"devices",layouts}}},
              {"language",language},{"volume",volume},{"mode",mode},{"size",size},{"custom",custom},
-             {"viewMode",int(viewMode)},{"manualView",manualView},{"eco",eco},{"lowLatency",lowLatency},{"fps60",fps60},{"touchOn",touchOn},
+             {"viewMode",int(viewMode)},{"manualView",manualView},{"eco",eco},{"lowLatency",lowLatency},{"touchOn",touchOn},
              {"useTouchSize",useTouchSize},{"useTouchAlpha",useTouchAlpha},{"useTouchY",useTouchY},
              {"touchSize",touchSize},{"touchAlpha",touchAlpha},{"touchY",touchY},
              {"debugSurvival",debugSurvival},
@@ -1385,7 +1382,6 @@ struct App {
         if(changed)editPicture();
         if(Checkbox((Str(tr("eco"))+"##eco").c_str(),&eco))store();
         if(Checkbox((Str(tr("lowLatency"))+"##lowLatency").c_str(),&lowLatency))store();
-        if(Checkbox((Str(tr("fps60"))+"##fps60").c_str(),&fps60))store();
     }
     void audioOptions(){
         if(SliderInt((Str(tr("volume"))+"##volume").c_str(),&volume,0,100,"%d%%")){
@@ -1875,17 +1871,11 @@ struct App {
         }
 
         int width=(result&2)?requested:320;
-        // Optional 60 fps presentation (docs/60FPS.md): only the picture
-        // copied to the texture is interpolated; host RGB and emulation stay
-        // untouched. Fast-forward/rewind and idle menus keep the raw frames.
-        const unsigned char* shown=pixels;
-        if(fps60 && playing && rate==1 && !smokeRun)shown=smooth.push(pixels,width);
-        else smooth.reset();
         auto dest=fitGame(safe,width);
         SDL_Rect update{0,0,width,240};
         SDL_FRect source{0,0,float(width),240};
         auto* texture=width==320?screen:landscape;
-        SDL_UpdateTexture(texture,&update,shown,width*3);
+        SDL_UpdateTexture(texture,&update,pixels,width*3);
         SDL_RenderTexture(renderer,texture,&source,&dest);
         scanlines(dest,dest.h/240.f);
 #ifdef __ANDROID__
@@ -2866,134 +2856,6 @@ struct App {
                  <<"(60 Hz model mean "<<legacyMean<<" -> "<<lateMean<<" ms, worst "
                  <<legacyWorst<<" -> "<<lateWorst<<" ms) and option persistence\n";
     }
-    void verify60fps(){
-        using namespace london60;
-        auto px=[](int x,int y,int c)->unsigned char{
-            uint32_t v=uint32_t(x)*73856093u ^ uint32_t(y)*19349663u ^ uint32_t(c+1)*83492791u;
-            v^=v>>13; v*=0x5bd1e995u; v^=v>>15;
-            return static_cast<unsigned char>(v>>24);
-        };
-        auto makeFrame=[&](int w,int dx,int dy){
-            std::vector<unsigned char> f(size_t(w)*240*3);
-            for(int y=0;y<240;y++)for(int x=0;x<w;x++){
-                const int sx=std::clamp(x-dx,0,w-1), sy=std::clamp(y-dy,0,239);
-                unsigned char* p=&f[(size_t(y)*w+size_t(x))*3];
-                for(int c=0;c<3;c++)p[c]=px(sx,sy,c);
-            }
-            return f;
-        };
-        constexpr int w=320;
-        auto A=makeFrame(w,0,0);
-        struct Vec{int dx,dy;};
-        for(Vec v: {Vec{4,0},Vec{-1,0},Vec{0,3},Vec{0,-1},Vec{3,2}}){
-            auto B=makeFrame(w,v.dx,v.dy);
-            Smooth60 d; Motion m=d.detect(A.data(),B.data(),w);
-            if(!m.ok || m.dx!=v.dx || m.dy!=v.dy || m.best>10)
-                throw std::runtime_error("60 fps pan detect ("+std::to_string(v.dx)+","+
-                    std::to_string(v.dy)+") got ("+std::to_string(m.dx)+","+std::to_string(m.dy)+") ok="+
-                    std::to_string(m.ok)+" best="+std::to_string(m.best));
-        }
-        {
-            Smooth60 d; Motion m=d.detect(A.data(),A.data(),w);
-            if(m.ok)throw std::runtime_error("60 fps static frame treated as pan");
-            auto noise=makeFrame(w,0,0);
-            for(size_t i=0;i<noise.size();i++)noise[i]=px(int(i)*7,int(i/7),int(i));
-            m=d.detect(A.data(),noise.data(),w);
-            if(m.ok)throw std::runtime_error("60 fps scene cut treated as pan");
-        }
-        // 30 Hz cadence A A B B C C -> shown A A mid(A,B) B mid(B,C) C.
-        const auto rawA=A;
-        auto B=makeFrame(w,4,0), C=makeFrame(w,8,0);
-        {
-            Smooth60 s; s.prepare(w);
-            std::vector<std::vector<unsigned char>> out;
-            const unsigned char* frames[6]={A.data(),A.data(),B.data(),B.data(),C.data(),C.data()};
-            for(auto* f:frames){
-                const unsigned char* o=s.push(f,w);
-                out.emplace_back(o,o+size_t(w)*240*3);
-            }
-            if(A!=rawA)throw std::runtime_error("60 fps push mutated host RGB");
-            if(out[0]!=A || out[1]!=A || out[3]!=B || out[5]!=C)
-                throw std::runtime_error("60 fps real frames out of place");
-            if(out[2]==A || out[2]==B || out[4]==B || out[4]==C)
-                throw std::runtime_error("60 fps midpoint missing");
-            const std::vector<unsigned char> midAB=makeFrame(w,2,0), midBC=makeFrame(w,6,0);
-            for(int y=0;y<240;y++)for(int x=2;x<w-2;x++)
-                if(memcmp(&out[2][(size_t(y)*w+x)*3],&midAB[(size_t(y)*w+x)*3],3))
-                    throw std::runtime_error("60 fps midpoint pixels");
-            for(int y=0;y<240;y++)for(int x=6;x<w-6;x++)
-                if(memcmp(&out[4][(size_t(y)*w+x)*3],&midBC[(size_t(y)*w+x)*3],3))
-                    throw std::runtime_error("60 fps second midpoint pixels");
-        }
-        // Static scene: output is the raw stream.
-        {
-            Smooth60 s; s.prepare(w);
-            for(int i=0;i<4;i++){
-                const unsigned char* o=s.push(A.data(),w);
-                if(o!=A.data() && memcmp(o,A.data(),size_t(w)*240*3))
-                    throw std::runtime_error("60 fps static frame changed");
-            }
-        }
-        // Native 60 Hz stream (a new picture every tick) is never blended or delayed.
-        {
-            std::vector<std::vector<unsigned char>> f;
-            for(int i=0;i<4;i++)f.push_back(makeFrame(w,i*2,0));
-            Smooth60 s; s.prepare(w);
-            for(int i=0;i<4;i++){
-                const unsigned char* o=s.push(f[i].data(),w);
-                if(memcmp(o,f[i].data(),size_t(w)*240*3))
-                    throw std::runtime_error("60 fps native 60 Hz stream changed");
-            }
-        }
-        // 15 Hz cadence (four ticks per picture) keeps passthrough without lag.
-        {
-            Smooth60 s; s.prepare(w);
-            const unsigned char* frames[8]={A.data(),A.data(),A.data(),A.data(),
-                                            B.data(),B.data(),B.data(),B.data()};
-            for(int i=0;i<8;i++){
-                const unsigned char* o=s.push(frames[i],w);
-                if(memcmp(o,frames[i],size_t(w)*240*3))
-                    throw std::runtime_error("60 fps 15 Hz cadence changed");
-            }
-        }
-        // Widescreen frames (560 px) use the same path.
-        {
-            constexpr int wide=560;
-            auto WA=makeFrame(wide,0,0), WB=makeFrame(wide,4,0);
-            Smooth60 s; s.prepare(wide);
-            const unsigned char* f[4]={WA.data(),WA.data(),WB.data(),WB.data()};
-            const unsigned char* o0=s.push(f[0],wide);
-            const unsigned char* o1=s.push(f[1],wide);
-            const unsigned char* o2=s.push(f[2],wide);
-            // Smooth60::push returns its shared internal output buffer; copy
-            // the midpoint before the next push overwrites it.
-            const std::vector<unsigned char> mid(o2,o2+size_t(wide)*240*3);
-            const unsigned char* o3=s.push(f[3],wide);
-            if(memcmp(o0,WA.data(),size_t(wide)*240*3)||memcmp(o1,WA.data(),size_t(wide)*240*3)||
-               memcmp(o3,WB.data(),size_t(wide)*240*3)||
-               mid==WA||mid==WB)
-                throw std::runtime_error("60 fps widescreen interpolation");
-            const std::vector<unsigned char> expect=makeFrame(wide,2,0);
-            for(int y=0;y<240;y++)for(int x=2;x<wide-2;x++)
-                if(memcmp(&mid[(size_t(y)*wide+x)*3],&expect[(size_t(y)*wide+x)*3],3))
-                    throw std::runtime_error("60 fps widescreen midpoint pixels");
-        }
-        // Option persistence (default off, stored in launcher.json).
-        {
-            const bool saved=fps60;
-            fps60=true;store();
-            if(!command("init")||state["config"].value("fps60",false)!=true)
-                throw std::runtime_error("60 fps option persistence on");
-            fps60=false;store();
-            if(!command("init")||state["config"].value("fps60",true)!=false)
-                throw std::runtime_error("60 fps option persistence off");
-            fps60=saved;store();
-            if(!command("init")||state["config"].value("fps60",false)!=saved)
-                throw std::runtime_error("60 fps option persistence restore");
-        }
-        std::cout<<"PASS 60 fps interpolation: pan detect, midpoint, cadence passthrough, "
-                   "widescreen and option persistence\n";
-    }
     void run(bool smoke){
         smokeRun=smoke;
         if(smoke){
@@ -3046,7 +2908,7 @@ struct App {
                 std::cout<<"PASS partial pt-BR selection and return to Japanese\n";
             }
             verifyModes();verifyDisplay();verifyTouch();verifyLatency();
-            verifyAudio();verifyBattleSpeed();verifyMusic();verify60fps();page="home";
+            verifyAudio();verifyBattleSpeed();verifyMusic();page="home";
             for(int bonus=0;bonus<=3;++bonus)for(int rate=0;rate<=2;++rate){
                 xpBonus=bonus;encounterRate=rate;store();
                 if(!command("init")||state["config"]["xpBonus"]!=bonus||state["config"]["encounterRate"]!=rate)

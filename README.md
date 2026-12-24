@@ -2,7 +2,7 @@
 
 A fan-made PC port of the Japanese PlayStation RPG *London Seirei Tanteidan*, running natively on Windows and Linux. The game itself isn't included: you bring your own copy of the Japanese disc (SLPS-01787) and the launcher builds everything from it on your machine.
 
-**[Download v0.6.0 — Windows and Linux](https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/tag/v0.6.0)**
+**[Download v0.7.0 — Windows and Linux](https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/tag/v0.7.0)**
 
 ## Screenshots
 
@@ -52,7 +52,6 @@ Measured on a clean Linux setup; Windows prepares the same game files. `recompda
 - **Chapter replay:** every chapter you finish becomes available in the Chapters list, starting the Prologue and Chapters 1–19; replaying a chapter puts you back at the state you had at the start of it without touching your main campaign.
 - **Rewind and fast-forward:** hold **F2 / L2** to rewind a few seconds, hold **F3 / R2** for 2× speed. Both can be remapped.
 - **Battle speed:** Settings → Gameplay offers Normal, 2×, 4× and Instant for battles, plus autobattle. Only battle logic and animations speed up; music and sound effects keep their normal speed and pitch.
-- **60 fps smooth motion (optional):** Settings → Display turns on 60 pictures per second for scrolling and pans, with in-between frames between the game's original 30 Hz pictures. Game logic, music, saves and widescreen stay untouched; off by default.
 - **Music player:** after setup the launcher extracts the soundtrack from your own disc and plays it as a playlist, with credits to the composers (Yukinori Kikuchi and Yuji Ogawa). Track titles aren't in the disc data, so tracks are numbered. Any track, or the whole set, can be saved as WAV into a folder you pick from the Music page.
 - **Display presets:** Classic (4:3, original balance), Modern (2× XP, half the random encounters, auto widescreen on maps that support it) or Custom.
 - **Controls:** the launcher detects whether you're on keyboard, PlayStation, Xbox or Nintendo gamepad and keeps a separate layout for each; remapping shows the exact key or button you pressed.
@@ -71,7 +70,7 @@ Measured on a clean Linux setup; Windows prepares the same game files. `recompda
 
 ## More
 
-- [Linux guide](docs/LINUX.md) · [Guia de Londres](docs/GUIA-LONDRES.md) · [Gameplay settings](docs/GAMEPLAY.md) · [Resume button](docs/RESUME.md) · [60 fps motion](docs/60FPS.md) · [Music player](docs/MUSIC.md) · [Screens/widescreen](docs/WIDESCREEN.md) · [Setup speed](docs/SETUP-SPEED.md)
+- [Linux guide](docs/LINUX.md) · [Guia de Londres](docs/GUIA-LONDRES.md) · [Gameplay settings](docs/GAMEPLAY.md) · [Resume button](docs/RESUME.md) · [Music player](docs/MUSIC.md) · [Screens/widescreen](docs/WIDESCREEN.md) · [Setup speed](docs/SETUP-SPEED.md)
 - [Credits](CREDITS.md) · [License](LICENSE)
 
 When reporting an issue, say which OS you're on, the game language, the scene and what you did. Keep your disc image, saves and generated files private — they are yours.

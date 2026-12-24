@@ -95,7 +95,6 @@
   "manualHint": "在这里保存自定义画面设置。",
   "eco": "菜单节能模式 (30 FPS)",
   "lowLatency": "低输入延迟",
-  "fps60": "60 fps: 平滑移动",
   "touchOn": "显示触摸控件",
   "aspect": "画面比例",
   "adaptive": "自适应",
