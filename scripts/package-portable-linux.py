@@ -54,6 +54,7 @@ for file in sorted(Path("translations/pt-BR").rglob("*.json")):
     add(file)
 for file in sorted(Path("assets/fonts").glob("*")):
     add(file)
+add("assets/icon.png")
 pt_lines_file = Path("translations/pt-BR/lines.json")
 pt_lines = json.loads(pt_lines_file.read_bytes()) if pt_lines_file.is_file() else {}
 if pt_lines:
