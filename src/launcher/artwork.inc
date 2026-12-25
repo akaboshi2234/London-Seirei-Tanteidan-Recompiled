@@ -100,7 +100,11 @@
         refreshCampaign=false;
         if(host("campaign","",0,nullptr,nullptr,output)!=0)return;
         Str data=output;
-        int chapter=std::stoi(data);
+        const auto colon=data.find(':');
+        const auto nonDigit=data.find_first_not_of("0123456789-");
+        if(colon==Str::npos||nonDigit==0||nonDigit==Str::npos||nonDigit>colon)return;
+        int chapter=0;
+        try{chapter=std::stoi(data);}catch(...){return;}
         if(chapter!=lastChapter){
             if(chapterArt)SDL_DestroyTexture(chapterArt);
             chapterArt=chapter<0?nullptr:decode(("chapter"+std::to_string(chapter)).c_str(),320,240,true);

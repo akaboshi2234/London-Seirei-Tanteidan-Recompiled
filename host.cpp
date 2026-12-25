@@ -3335,7 +3335,6 @@ static void importImage(fs::path src){
     }
     fs::rename(tmp,root/"disc.iso");
 }
-#ifndef __ANDROID__
 struct CampaignArt {
     int chapter=-1;
     S party;
@@ -3452,14 +3451,12 @@ static bool launcherArt(bool title,void* dst){
         return true;
     }catch(...){return false;}
 }
-#endif
 static int dispatch(const char* operation,const char* argument,int keys,void* rgb,void* samples,char* out){
     try{
         S op=operation,arg=argument;
         // Save files may still be settling in the background writer; every op
         // except the per-frame tick reads or replaces them.
         if(op!="playTick"&&op!="tick")flushPendingSaves();
-#ifndef __ANDROID__
         if(op=="campaign"){
             auto saved=lastCampaign(slots);
             auto current=game?readCampaign(game->cpu.ram):saved;
@@ -3470,7 +3467,6 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
         if(op=="art"&&(arg.starts_with("member")||arg.starts_with("chapter")))
             return rgb&&ready()&&campaignTexture(arg,(B*)rgb)?0:-1;
         if(op=="art")return rgb&&ready()&&launcherArt(arg=="title",rgb)?0:-1;
-#endif
         if(importing.valid() && (op=="new"||op=="newGamePlus"||op=="load"||op=="toggle"||op=="reload"))
             throw std::runtime_error("Import in progress");
         if(op=="musicReload"){
