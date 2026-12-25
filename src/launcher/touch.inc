@@ -1,7 +1,7 @@
     struct Touch { float x,y; int mask; const char* name; int action; };
     static constexpr Touch touchButtons[]{
-        {.84,.62,16,"T",0},{.90,.745,32,"O",0},{.76,.87,64,"X",0},
-        {.62,.93,2048,"START",0},
+        {.78,.745,4096,"T",0},{.865,.815,8192,"O",0},{.76,.87,16384,"X",0},
+        {.62,.93,8,"START",0},
         {.10,.08,0,"<<",2},{.50,.08,0,"II",1},{.90,.08,0,">>",3}};
     std::map<SDL_FingerID,int> fingers;
     SDL_FingerID stickFinger=0;
@@ -9,12 +9,13 @@
     float stickOriginX=0,stickOriginY=0,stickX=0,stickY=0;
     bool gameScreen=false; // The game screen, including the title/attract loop.
     bool touchRewind=false,touchFast=false;
+    float touchAspect=.45f;
     bool touchVisibleFor(bool padConnected){ return touchOn && !padConnected; }
     // A connected controller owns the input: the touch overlay disappears.
     bool touchVisible(){ return touchVisibleFor(pad!=nullptr); }
     SDL_FRect touchBox(Touch c){
         float scale=useTouchSize?touchSize/100.f:1.f;
-        float halfW=.062f*scale,halfH=.062f*scale;
+        float halfW=.055f*scale,halfH=halfW*touchAspect;
         float cy=std::clamp(c.y+(useTouchY?touchY:0)*.01f,halfH+.01f,1-halfH-.01f);
         return {c.x-halfW,cy-halfH,2*halfW,2*halfH};
     }
@@ -25,8 +26,8 @@
         mask=0;
         const float radius=.16f*(useTouchSize?touchSize/100.f:1.f);
         const float dz=radius*dead/100.f;
-        if(dx<-dz)mask|=32768; else if(dx>dz)mask|=8192;
-        if(dy<-dz)mask|=4096; else if(dy>dz)mask|=16384;
+        if(dx<-dz)mask|=128; else if(dx>dz)mask|=32;
+        if(dy<-dz)mask|=16; else if(dy>dz)mask|=64;
     }
     void touchEvent(SDL_Event& e){
         if(e.type==SDL_EVENT_FINGER_UP || e.type==SDL_EVENT_FINGER_CANCELED){
@@ -165,6 +166,8 @@
     void verifyTouch(){
         int oldSize=touchSize,oldY=touchY,oldDead=dead;
         bool oldOn=touchOn,oldSizeOn=useTouchSize,oldAlphaOn=useTouchAlpha,oldYOn=useTouchY;
+        float oldAspect=touchAspect;touchAspect=.45f;
+        SDL_Gamepad* oldPad=pad;pad=nullptr;
         touchOn=useTouchSize=useTouchY=true;
         if(touchVisibleFor(true))throw std::runtime_error("Touch visible with pad");
         if(!touchVisibleFor(false))throw std::runtime_error("Touch hidden without pad");
@@ -201,23 +204,23 @@
         finger(SDL_EVENT_FINGER_DOWN,.25f,.75f);
         if(!stickActive||!fingers.contains(7))throw std::runtime_error("Touch stick start");
         finger(SDL_EVENT_FINGER_MOTION,.40f,.75f);
-        if(fingers.at(7)!=8192)throw std::runtime_error("Touch stick right");
+        if(fingers.at(7)!=32)throw std::runtime_error("Touch stick right");
         finger(SDL_EVENT_FINGER_MOTION,.10f,.75f);
-        if(fingers.at(7)!=32768)throw std::runtime_error("Touch stick left");
+        if(fingers.at(7)!=128)throw std::runtime_error("Touch stick left");
         finger(SDL_EVENT_FINGER_MOTION,.40f,.60f);
-        if(fingers.at(7)!=(8192|4096))throw std::runtime_error("Touch stick diagonal");
+        if(fingers.at(7)!=(32|16))throw std::runtime_error("Touch stick diagonal");
         finger(SDL_EVENT_FINGER_UP,.40f,.60f);
         if(stickActive||!fingers.empty())throw std::runtime_error("Touch stick release");
-        finger(SDL_EVENT_FINGER_DOWN,.75f,.75f);
-        if(stickActive||!fingers.empty())throw std::runtime_error("Touch stick outside left half");
-        finger(SDL_EVENT_FINGER_UP,.75f,.75f);
+        finger(SDL_EVENT_FINGER_DOWN,.65f,.45f);
+        if(stickActive||fingers[7]!=0)throw std::runtime_error("Touch stick outside left half");
+        finger(SDL_EVENT_FINGER_UP,.65f,.45f);
         playing=true;touchOn=false;
         finger(SDL_EVENT_FINGER_DOWN,.25f,.75f);
-        if(stickActive||!fingers.empty())throw std::runtime_error("Hidden touch stick");
+        if(stickActive||fingers[7]!=0)throw std::runtime_error("Hidden touch stick");
         finger(SDL_EVENT_FINGER_DOWN,.5f,.12f);
         if(!playing)throw std::runtime_error("Hidden touch still paused");
         finger(SDL_EVENT_FINGER_UP,.5f,.12f);
         touchOn=oldOn;useTouchSize=oldSizeOn;useTouchAlpha=oldAlphaOn;useTouchY=oldYOn;
-        playing=false;touchSize=oldSize;touchY=oldY;dead=oldDead;
+        playing=false;touchSize=oldSize;touchY=oldY;dead=oldDead;touchAspect=oldAspect;pad=oldPad;
         std::cout<<"PASS touch buttons, floating stick, bounds, mapping and release\n";
     }
