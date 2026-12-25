@@ -155,8 +155,8 @@
   "ngplusConfirm": "確認",
   "ngplusStarted": "ニューゲーム+を開始しました。進行状況を引き継いでプロローグから再開します。",
   "updates": "アップデート",
-  "updateCheck": "アップデートを確認",
-  "updateCheckHint": "任意で有効にするとGitHubのリリースを確認します。自動ダウンロードはしません。",
+  "updateCheck": "アップデートを検索",
+  "updateCheckHint": "GitHub のリリースページをブラウザで開きます。自動でダウンロードやインストールは行われません。",
   "updateChecking": "アップデートを確認しています...",
   "updateAvailable": "アップデートがあります: v%s",
   "updateOpen": "リリースを開く",
@@ -167,5 +167,6 @@
   "battleInstant": "即時",
   "battleSpeedHint": "2x・4x・即時は戦闘とその演出だけを高速化します。音楽と効果音は通常の速度のままです。",
   "autobattle": "オートバトル",
-  "autobattleHint": "戦闘中に自動で攻撃し、対象を決定します。"
+  "autobattleHint": "戦闘中に自動で攻撃し、対象を決定します。",
+  "advancedTab": "詳細設定"
 }

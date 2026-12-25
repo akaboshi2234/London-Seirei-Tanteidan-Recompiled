@@ -130,7 +130,7 @@ static void SDLCALL musicFolderSelected(void*,const char* const* files,int){
     if(files && *files) musicFolderPicked=*files;
 }
 
-static const char* APP_VERSION = "0.6.0";
+static const char* APP_VERSION = "0.6.1";
 
 static Str guideTimeLabel(long long t){
     if(t<=0)return "-";
@@ -211,8 +211,7 @@ struct App {
     // the idle wait on queued input and vsync'd gameplay ticks start late
     // inside the 60 Hz grid so the frame lands on the next display refresh.
     bool lowLatency=true;
-    bool smokeRun=false, checkUpdates=false, updateNoticeDrawn=false;
-    std::shared_ptr<london::update::UpdateState> update=std::make_shared<london::update::UpdateState>();
+    bool smokeRun=false;
     int aspect=0;
     SDL_Texture* landscape{};
     std::vector<unsigned char> widePixels;
@@ -546,24 +545,6 @@ struct App {
 #include "presets.inc"
 #include "devices.inc"
 #include "display.inc"
-    void startUpdateCheck(){
-        london::update::startCheck(update,APP_VERSION);
-    }
-    // Discreet update notice shown outside the Updates tab: only reports a
-    // finished check whose result is an actually newer release.
-    bool updateReady(Str& version,Str& url){
-        if(!checkUpdates)return false;
-        std::lock_guard<std::mutex> lk(update->mu);
-        if(!update->checked||update->version.empty()||update->url.empty())return false;
-        version=update->version;url=update->url;
-        return true;
-    }
-    void openUpdateRelease(const Str& url){
-        // Only the project's GitHub release pages are ever opened; the launcher
-        // never downloads, installs or extracts anything by itself.
-        if(url.rfind(london::update::kTagUrlPrefix,0)!=0)return;
-        if(!SDL_OpenURL(url.c_str()))error=SDL_GetError();
-    }
     void store(){
         rememberLayout();
         cfg={{"schema",controlsSchema},{"controls",{{"active",activeDevice},{"devices",layouts}}},
@@ -577,7 +558,6 @@ struct App {
              {"enhancedAudio",enhancedAudio},{"gameVolume",gameVolume},
              {"battleSpeed",battleSpeed},{"autobattle",autobattle},
              {"musicVolume",musicVolume},{"musicRepeat",musicRepeat},{"musicShuffle",musicShuffle}};
-        london::update::setPreference(cfg,checkUpdates);
         cfg.update(picture());
         command("settings",cfg.dump());
     }
@@ -677,13 +657,11 @@ struct App {
         musicVolume=std::clamp(cfg.value("musicVolume",80),0,100);
         musicRepeat=std::clamp(cfg.value("musicRepeat",0),0,2);
         musicShuffle=cfg.value("musicShuffle",false);
-        checkUpdates=london::update::preferenceEnabled(cfg);
         const bool legacyControls=!(cfg.contains("schema") && cfg["schema"].is_number_integer() &&
                                    cfg["schema"].get<int>()>=controlsSchema);
         loadControls(cfg);
         if(legacyControls)store(); // Persist the migrated schema 2 layout.
         languages();
-        if(checkUpdates)startUpdateCheck();
         win=SDL_CreateWindow("London Seirei Tanteidan Recompiled",1040,720,
             SDL_WINDOW_RESIZABLE|(smoke?SDL_WINDOW_HIDDEN:0));
         applyWindowIcon(win);
@@ -1158,27 +1136,20 @@ struct App {
                 EndTabItem();
             }
             if(tab("updates",4)){
-                if(Checkbox((Str(tr("updateCheck"))+"##updateCheck").c_str(),&checkUpdates)){
-                    if(checkUpdates)startUpdateCheck();
-                    else london::update::cancelCheck(update);
-                    store();
+                if(Button((Str(tr("updateCheck"))+"##updateCheck").c_str())){
+                    if(!SDL_OpenURL(london::update::kReleasesPageUrl))error=SDL_GetError();
                 }
                 TextWrapped("%s",tr("updateCheckHint"));
-                if(checkUpdates){
-                    bool busy=false,hasResult=false,hasError=false;
-                    Str ver,url;
-                    {
-                        std::lock_guard<std::mutex> lk(update->mu);
-                        busy=update->running;hasResult=update->checked;hasError=!update->error.empty();
-                        ver=update->version;url=update->url;
-                    }
-                    if(busy)TextColored(ImVec4(1,.77f,.44f,1),"%s",tr("updateChecking"));
-                    else if(hasError)TextColored(ImVec4(1,.55f,.45f,1),"%s",tr("updateError"));
-                    else if(hasResult&&ver.empty())TextColored(ImVec4(1,.77f,.44f,1),"%s",tr("updateUpToDate"));
-                    else if(!ver.empty()){
-                        TextColored(ImVec4(1,.77f,.44f,1),"%s",trf("updateAvailable",ver).c_str());
-                        if(action("updateOpen")&&!url.empty())openUpdateRelease(url);
-                    }
+                EndTabItem();
+            }
+            if(tab("advancedTab",5)){
+                TextWrapped("%s",tr("hint"));
+                if(Button((Str(tr("import"))+"##advancedImport").c_str())){
+#ifdef __ANDROID__
+                    london::update::androidStartImport();
+#else
+                    page="import";notice.clear();
+#endif
                 }
                 EndTabItem();
             }
@@ -1425,24 +1396,12 @@ struct App {
         }
         aiNoticeShown=false;
         if(page=="home"){
-            updateNoticeDrawn=false;
             if(state.value("portuguese",false)){
                 Str label=ptCoverageLabel();
                 TextColored(gold,"%s",label.c_str());
             }
             else if(state["english"].get<bool>())TextColored(gold,"English   /   Cabal Translations");
             else TextColored(gold,"日本語");
-            // Clickable update notice: only appears after an enabled check
-            // finds a newer release, and only opens its GitHub release page.
-            Str updateVersion,updateUrl;
-            if(updateReady(updateVersion,updateUrl)){
-                PushStyleColor(ImGuiCol_Text,ImVec4(1,.77f,.44f,1));
-                TextWrapped("%s",trf("updateAvailable",updateVersion).c_str());
-                PopStyleColor();
-                const Str updateOpenLabel=Str(tr("updateOpen"))+"##updateNotice";
-                if(SmallButton(updateOpenLabel.c_str()))openUpdateRelease(updateUrl);
-                updateNoticeDrawn=true;
-            }
             Separator();
             if(state["english"].get<bool>()&&!state["available"].get<bool>())TextWrapped("%s",tr("missingEn"));
             BeginDisabled(!ready||busy);
@@ -1485,6 +1444,7 @@ struct App {
 #ifdef LONDON_PORTABLE
                 if(std::string_view(name)=="import")continue;
 #endif
+                if(std::string_view(name)=="import" && ready)continue;
                 if(action(name)){
                     page=name;notice.clear();
                     if(page=="saves"){refreshCards();thumbnail();}
@@ -2144,6 +2104,7 @@ struct App {
 #ifdef LONDON_PORTABLE
             if(std::string_view(target)=="import")continue;
 #endif
+            if(std::string_view(target)=="import" && state["ready"].get<bool>())continue;
             SDL_SetJoystickVirtualAxis(stick,SDL_GAMEPAD_AXIS_LEFTY,30000);tick();tick();
             SDL_SetJoystickVirtualAxis(stick,SDL_GAMEPAD_AXIS_LEFTY,0);tick();
             for(int i=1;i<steps;i++)press(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
@@ -2406,61 +2367,34 @@ struct App {
         const json savedLang=lang;
         const Str savedPage=page,savedLanguage=language,savedLocaleId=localeId;
         const int savedTab=probeTab;
-        const bool savedCheck=checkUpdates;
-        if(savedCheck)london::update::cancelCheck(update);
         if(locales.size()!=10)throw std::runtime_error("Expected ten launcher locales");
         for(const auto& [id,dict]:locales)
-            for(const auto* key:{"updates","updateCheck","updateCheckHint","updateChecking",
-                                 "updateAvailable","updateOpen","updateUpToDate","updateError"})
+            for(const auto* key:{"updates","updateCheck","updateCheckHint"})
                 if(dict.value(key,Str{}).empty())throw std::runtime_error(id+": missing "+key);
-        // Toggle persistence: on and off survive a config reload, and a
-        // missing key keeps the option off. No check is started here.
-        for(bool enabled:{true,false}){
-            checkUpdates=enabled;store();
-            if(!command("init")||london::update::preferenceEnabled(state["config"])!=enabled)
-                throw std::runtime_error("Update toggle persistence");
-        }
-        cfg.erase(london::update::kConfigKey);
-        if(!command("settings",cfg.dump())||!command("init")||
-           london::update::preferenceEnabled(state["config"]))
-            throw std::runtime_error("Update toggle default off");
-        if(update->running||update->checked)
-            throw std::runtime_error("Update check ran while disabled");
-        // A notice only appears after a finished check found a newer release.
-        {
-            std::lock_guard<std::mutex> lk(update->mu);
-            update->checked=true;update->version="99.0.0";
-            update->url=std::string(london::update::kTagUrlPrefix)+"v99.0.0";
-        }
-        Str ver,url;
-        checkUpdates=false;
-        if(updateReady(ver,url))throw std::runtime_error("Update notice with option off");
-        checkUpdates=true;
-        if(!updateReady(ver,url)||ver!="99.0.0")throw std::runtime_error("Update notice result");
-        error.clear();
-        openUpdateRelease("https://example.invalid/release");
-        if(!error.empty())throw std::runtime_error("Update notice opened foreign URL");
-        // Clickable home notice rendered in three shipped locales.
-        page="home";lastPage.clear();
+        // Old builds stored an opt-in update-check key. It is now ignored:
+        // even with it saved true the launcher must not start any network
+        // check on startup; the Updates tab only shows a manual button.
+        const json savedConfig=cfg;
+        cfg[london::update::kConfigKey]=true;
+        if(!command("settings",cfg.dump())||!command("init"))
+            throw std::runtime_error("Legacy update key");
+        page="settings";probeTab=4;lastPage.clear();
         std::error_code ec;fs::create_directories("generated",ec);
         for(const auto* id:{"pt-BR","en-US","ja-JP"}){
             language=id;localeId=id;lang=locales.at(id);
-            updateNoticeDrawn=false;
             menu();menu();
-            if(!updateNoticeDrawn)throw std::runtime_error("Missing home update notice");
             auto* surface=SDL_RenderReadPixels(renderer,nullptr);
             if(!surface)throw std::runtime_error(SDL_GetError());
             const bool saved=SDL_SaveBMP(surface,(Str("generated/ui-update-")+id+".bmp").c_str());
             SDL_DestroySurface(surface);
             if(!saved)throw std::runtime_error(SDL_GetError());
         }
-        london::update::cancelCheck(update);
+        cfg=savedConfig;cfg.erase(london::update::kConfigKey);
+        if(!command("settings",cfg.dump())||!command("init"))
+            throw std::runtime_error("Update settings restore");
         page=savedPage;language=savedLanguage;localeId=savedLocaleId;lang=savedLang;
-        probeTab=savedTab;checkUpdates=savedCheck;lastPage.clear();error.clear();
-        store();
-        if(!command("init")||london::update::preferenceEnabled(state["config"])!=savedCheck)
-            throw std::runtime_error("Update toggle restore");
-        std::cout<<"PASS opt-in update toggle persistence and home update notice\n";
+        probeTab=savedTab;lastPage.clear();error.clear();
+        std::cout<<"PASS update button and legacy preference ignored\n";
     }
     void verifyWidgetIds(){
         auto& io=GetIO();

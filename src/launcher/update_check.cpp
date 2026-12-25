@@ -438,6 +438,23 @@ bool httpGet(const std::string& url, std::string& body, std::string& error,
 #endif
 }
 
+#if defined(__ANDROID__)
+void androidStartImport() {
+    void* raw = SDL_GetAndroidJNIEnv();
+    if (!raw) return;
+    JNIEnv* env = static_cast<JNIEnv*>(raw);
+    jclass cls = env->FindClass("org/londonrecompiled/game/GameActivity");
+    if (!cls) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return;
+    }
+    jmethodID method = env->GetStaticMethodID(cls, "startImport", "()V");
+    if (method) env->CallStaticVoidMethod(cls, method);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    env->DeleteLocalRef(cls);
+}
+#endif
+
 void startCheck(const std::shared_ptr<UpdateState>& state, const std::string& currentVersion,
                 FetchFn fetch) {
     if (!state) return;

@@ -243,8 +243,8 @@
   "ngplusConfirm": "Confirmar",
   "ngplusStarted": "Novo Jogo+ iniciado: campanha recomeçada do Prólogo com a sua progressão.",
   "updates": "Atualizações",
-  "updateCheck": "Verificar atualizações",
-  "updateCheckHint": "Opcional. Verifica as releases do GitHub quando ativado e nunca baixa nada automaticamente.",
+  "updateCheck": "Buscar atualizações",
+  "updateCheckHint": "Abre a página de releases no GitHub no navegador. Nada é baixado ou instalado automaticamente.",
   "updateChecking": "Verificando atualizações...",
   "updateAvailable": "Atualização disponível: v%s",
   "updateOpen": "Abrir release",
@@ -284,5 +284,6 @@
   "battleInstant": "Instantânea",
   "battleSpeedHint": "2x, 4x e Instantânea aceleram só as batalhas e suas animações. A música e os efeitos sonoros continuam na velocidade normal.",
   "autobattle": "Batalha automática",
-  "autobattleHint": "Ataca e confirma os alvos automaticamente durante as batalhas."
+  "autobattleHint": "Ataca e confirma os alvos automaticamente durante as batalhas.",
+  "advancedTab": "Avançado"
 }

@@ -243,8 +243,8 @@
   "ngplusConfirm": "Confirm",
   "ngplusStarted": "New Game+ started: campaign restarted from the Prologue with your progress.",
   "updates": "Updates",
-  "updateCheck": "Check for updates",
-  "updateCheckHint": "Opt-in. Checks GitHub Releases once when enabled and never downloads anything automatically.",
+  "updateCheck": "Search for updates",
+  "updateCheckHint": "Opens the GitHub releases page in your browser. Nothing is downloaded or installed automatically.",
   "updateChecking": "Checking for updates...",
   "updateAvailable": "Update available: v%s",
   "updateOpen": "Open release",
@@ -284,5 +284,6 @@
   "battleInstant": "Instant",
   "battleSpeedHint": "2x, 4x and Instant speed up only battles and their animations. Music and sound effects keep their normal speed.",
   "autobattle": "Autobattle",
-  "autobattleHint": "Attacks and confirms targets automatically during battles."
+  "autobattleHint": "Attacks and confirms targets automatically during battles.",
+  "advancedTab": "Advanced"
 }

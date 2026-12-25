@@ -391,6 +391,12 @@
             PushStyleVar(ImGuiStyleVar_ChildRounding,6.f);
             PushStyleVar(ImGuiStyleVar_WindowPadding,{4,4});
             BeginChild("##musictracks",{0,listH},ImGuiChildFlags_Borders|ImGuiChildFlags_AlwaysUseWindowPadding);
+            {
+                const ImGuiIO& io=GetIO();
+                if(IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+                   IsMouseDragging(ImGuiMouseButton_Left) && io.MouseDelta.y!=0.f)
+                    SetScrollY(GetScrollY()-io.MouseDelta.y);
+            }
             trackPoints.clear();
             trackPoints.reserve(size_t(n));
             musicDownloadPoints.clear();

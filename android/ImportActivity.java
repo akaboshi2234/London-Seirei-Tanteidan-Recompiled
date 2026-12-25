@@ -30,7 +30,8 @@ public class ImportActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         marker = new File(getFilesDir(), "import-v1.ok");
-        if (marker.isFile()) {
+        boolean force = getIntent() != null && getIntent().getBooleanExtra("force_import", false);
+        if (marker.isFile() && !force) {
             launch();
             return;
         }

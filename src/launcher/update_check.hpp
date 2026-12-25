@@ -22,6 +22,8 @@ inline constexpr const char* kLatestUrl =
     "https://api.github.com/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/latest";
 inline constexpr const char* kReleasesUrl =
     "https://api.github.com/repos/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases?per_page=20";
+inline constexpr const char* kReleasesPageUrl =
+    "https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases";
 inline constexpr const char* kTagUrlPrefix =
     "https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/tag/";
 inline constexpr const char* kConfigKey = "checkUpdates";
@@ -400,5 +402,11 @@ void startCheck(const std::shared_ptr<UpdateState>& state, const std::string& cu
 // Cancels an in-flight check and clears the visible result.  Never blocks on
 // the network and is safe to call from the UI thread.
 void cancelCheck(const std::shared_ptr<UpdateState>& state);
+
+#if defined(__ANDROID__)
+// Opens the Android import screen again (used by Settings > Advanced when a
+// recompilation is already complete and the home import button is hidden).
+void androidStartImport();
+#endif
 
 }  // namespace london::update

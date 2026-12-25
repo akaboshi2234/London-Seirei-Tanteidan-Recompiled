@@ -155,8 +155,8 @@
   "ngplusConfirm": "확인",
   "ngplusStarted": "뉴 게임+ 시작됨: 진행도를 유지한 채 프롤로그부터 캠페인을 다시 시작합니다.",
   "updates": "업데이트",
-  "updateCheck": "업데이트 확인",
-  "updateCheckHint": "선택 사항입니다. 활성화하면 GitHub 릴리스를 확인하며 자동으로 다운로드하지 않습니다.",
+  "updateCheck": "업데이트 찾기",
+  "updateCheckHint": "GitHub 릴리스 페이지를 브라우저로 엽니다. 자동으로 다운로드하거나 설치하지 않습니다.",
   "updateChecking": "업데이트 확인 중...",
   "updateAvailable": "업데이트가 있습니다: v%s",
   "updateOpen": "릴리스 열기",
@@ -167,5 +167,6 @@
   "battleInstant": "즉시",
   "battleSpeedHint": "2x, 4x, 즉시는 전투와 그 연출만 빠르게 합니다. 음악과 효과음은 원래 속도를 유지합니다.",
   "autobattle": "자동 전투",
-  "autobattleHint": "전투 중 자동으로 공격하고 대상을 확인합니다."
+  "autobattleHint": "전투 중 자동으로 공격하고 대상을 확인합니다.",
+  "advancedTab": "고급"
 }

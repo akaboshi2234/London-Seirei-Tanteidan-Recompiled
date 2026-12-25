@@ -155,8 +155,8 @@
   "ngplusConfirm": "確認",
   "ngplusStarted": "新遊戲+已開始：戰役從序章重新開始，進度已保留。",
   "updates": "更新",
-  "updateCheck": "檢查更新",
-  "updateCheckHint": "可選。啟用後檢查 GitHub 發布，不會自動下載。",
+  "updateCheck": "搜尋更新",
+  "updateCheckHint": "在瀏覽器中開啟 GitHub 發行頁面。不會自動下載或安裝任何內容。",
   "updateChecking": "正在檢查更新...",
   "updateAvailable": "有可用更新：v%s",
   "updateOpen": "開啟發布",
@@ -167,5 +167,6 @@
   "battleInstant": "即時",
   "battleSpeedHint": "2x、4x 與即時只加快戰鬥及其動畫。音樂與音效維持正常速度。",
   "autobattle": "自動戰鬥",
-  "autobattleHint": "在戰鬥中自動攻擊並確認目標。"
+  "autobattleHint": "在戰鬥中自動攻擊並確認目標。",
+  "advancedTab": "進階"
 }

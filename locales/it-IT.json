@@ -155,8 +155,8 @@
   "ngplusConfirm": "Conferma",
   "ngplusStarted": "Nuova Partita+ avviata: campagna ricominciata dal Prologo con i tuoi progressi.",
   "updates": "Aggiornamenti",
-  "updateCheck": "Controlla aggiornamenti",
-  "updateCheckHint": "Opzionale. Controlla le release GitHub e non scarica nulla automaticamente.",
+  "updateCheck": "Cerca aggiornamenti",
+  "updateCheckHint": "Apre la pagina delle release su GitHub nel browser. Niente viene scaricato o installato automaticamente.",
   "updateChecking": "Controllo aggiornamenti...",
   "updateAvailable": "Aggiornamento disponibile: v%s",
   "updateOpen": "Apri release",
@@ -167,5 +167,6 @@
   "battleInstant": "Istantanea",
   "battleSpeedHint": "2x, 4x e Istantanea accelerano solo le battaglie e le loro animazioni. Musica ed effetti sonori mantengono la velocità normale.",
   "autobattle": "Battaglia automatica",
-  "autobattleHint": "Attacca e conferma i bersagli automaticamente durante le battaglie."
+  "autobattleHint": "Attacca e conferma i bersagli automaticamente durante le battaglie.",
+  "advancedTab": "Avanzate"
 }

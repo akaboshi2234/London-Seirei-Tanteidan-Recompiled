@@ -26,8 +26,8 @@ LOCALES = ["de-DE", "en-US", "es-ES", "fr-FR", "it-IT", "ja-JP", "ko-KR",
 UPDATE_KEYS = ["updates", "updateCheck", "updateCheckHint", "updateChecking",
                "updateAvailable", "updateOpen", "updateUpToDate", "updateError"]
 # Keys used by the update tab UI itself (the tab label is "updates").
-UI_KEYS = ["updateCheck", "updateCheckHint", "updateChecking", "updateAvailable",
-           "updateOpen", "updateUpToDate", "updateError"]
+# The tab now only shows a manual button that opens the releases page.
+UI_KEYS = ["updateCheck", "updateCheckHint"]
 SPECIFIER = re.compile(
     r"%(?:[0-9]+\$)?[-+ #0]*[0-9]*(?:\.[0-9]+)?[hljztL]*[diuoxXfFeEgGaAcspn%]")
 

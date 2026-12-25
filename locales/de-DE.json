@@ -155,8 +155,8 @@
   "ngplusConfirm": "Bestätigen",
   "ngplusStarted": "Neues Spiel+ gestartet: Kampagne im Prolog mit deinem Fortschritt neu begonnen.",
   "updates": "Updates",
-  "updateCheck": "Updates prüfen",
-  "updateCheckHint": "Opt-in. Prüft GitHub-Releases, wenn aktiv, und lädt nichts automatisch.",
+  "updateCheck": "Nach Updates suchen",
+  "updateCheckHint": "Öffnet die GitHub-Releases-Seite im Browser. Nichts wird automatisch heruntergeladen oder installiert.",
   "updateChecking": "Prüfe Updates...",
   "updateAvailable": "Update verfügbar: v%s",
   "updateOpen": "Release öffnen",
@@ -167,5 +167,6 @@
   "battleInstant": "Sofort",
   "battleSpeedHint": "2x, 4x und Sofort beschleunigen nur Kämpfe und ihre Animationen. Musik und Effekte behalten ihre normale Geschwindigkeit.",
   "autobattle": "Autokampf",
-  "autobattleHint": "Greift in Kämpfen automatisch an und bestätigt Ziele."
+  "autobattleHint": "Greift in Kämpfen automatisch an und bestätigt Ziele.",
+  "advancedTab": "Erweitert"
 }

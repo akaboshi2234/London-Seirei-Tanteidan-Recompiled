@@ -155,8 +155,8 @@
   "ngplusConfirm": "Confirmer",
   "ngplusStarted": "Nouvelle Partie+ lancée : campagne relancée depuis le Prologue avec votre progression.",
   "updates": "Mises à jour",
-  "updateCheck": "Vérifier les mises à jour",
-  "updateCheckHint": "Optionnel. Vérifie les releases GitHub et ne télécharge rien automatiquement.",
+  "updateCheck": "Rechercher des mises à jour",
+  "updateCheckHint": "Ouvre la page des releases GitHub dans le navigateur. Rien n'est téléchargé ou installé automatiquement.",
   "updateChecking": "Vérification des mises à jour...",
   "updateAvailable": "Mise à jour disponible : v%s",
   "updateOpen": "Ouvrir la release",
@@ -167,5 +167,6 @@
   "battleInstant": "Instantané",
   "battleSpeedHint": "2x, 4x et Instantané accélèrent uniquement les combats et leurs animations. La musique et les effets sonores gardent leur vitesse normale.",
   "autobattle": "Combat automatique",
-  "autobattleHint": "Attaque et confirme les cibles automatiquement pendant les combats."
+  "autobattleHint": "Attaque et confirme les cibles automatiquement pendant les combats.",
+  "advancedTab": "Avancé"
 }
