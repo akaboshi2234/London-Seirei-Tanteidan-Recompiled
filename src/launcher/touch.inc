@@ -1,14 +1,14 @@
     struct Touch { float x,y; int mask; const char* name; int action; float w,h; };
     static constexpr Touch touchPortrait[]{
-        {.11,.10,0,"REW",2,.167,.093},{.37,.10,8,"START",0,.167,.093},
+        {.11,.10,0,"REW",2,.167,.093},{.37,.10,2048,"START",0,.167,.093},
         {.63,.10,0,"PAUSE",1,.167,.093},{.89,.10,0,"FF",3,.167,.093},
-        {.833,.733,4096,"T",0,.148,.148},{.685,.8125,16384,"X",0,.148,.148},
-        {.88,.8625,8192,"O",0,.198,.198}};
+        {.833,.733,16,"T",0,.148,.148},{.685,.8125,64,"X",0,.148,.148},
+        {.88,.8625,32,"O",0,.198,.198}};
     static constexpr Touch touchLandscape[]{
-        {.11,.10,0,"REW",2,.167,.093},{.37,.10,8,"START",0,.167,.093},
+        {.11,.10,0,"REW",2,.167,.093},{.37,.10,2048,"START",0,.167,.093},
         {.63,.10,0,"PAUSE",1,.167,.093},{.89,.10,0,"FF",3,.167,.093},
-        {.84,.40,4096,"T",0,.148,.148},{.76,.65,16384,"X",0,.148,.148},
-        {.88,.83,8192,"O",0,.198,.198}};
+        {.84,.40,16,"T",0,.148,.148},{.76,.65,64,"X",0,.148,.148},
+        {.88,.83,32,"O",0,.198,.198}};
     struct TouchSet { const Touch* items; int count; };
     TouchSet touchLayout(){ return touchAspect<1.f ? TouchSet{touchPortrait,int(std::size(touchPortrait))}
                                                   : TouchSet{touchLandscape,int(std::size(touchLandscape))}; }
@@ -37,8 +37,8 @@
         mask=0;
         const float radius=.16f*(useTouchSize?touchSize/100.f:1.f);
         const float dz=radius*dead/100.f;
-        if(dx<-dz)mask|=128; else if(dx>dz)mask|=32;
-        if(dy<-dz)mask|=16; else if(dy>dz)mask|=64;
+        if(dx<-dz)mask|=32768; else if(dx>dz)mask|=8192;
+        if(dy<-dz)mask|=4096; else if(dy>dz)mask|=16384;
     }
     void touchEvent(SDL_Event& e){
         if(e.type==SDL_EVENT_FINGER_UP || e.type==SDL_EVENT_FINGER_CANCELED){
@@ -111,7 +111,7 @@
             SDL_FRect box{(ox+w*area.x)/2.f,(oy+h*area.y)/2.f,w*area.w/2.f,h*area.h/2.f};
             const float cx=box.x+box.w*.5f,cy=box.y+box.h*.5f;
             const bool on=(c.action==2&&touchRewind)||(c.action==3&&touchFast);
-            const bool gold=(c.mask==8192)||(c.mask==8);
+            const bool gold=(c.mask==32);
             const Uint8 lr=gold?255:(on?255:240),lg=gold?216:(on?214:230),lb=gold?150:(on?150:210);
             const bool pill=c.w>c.h*1.15f;
             const float r=pill?box.h*.5f:std::min(box.w,box.h)*.5f;
@@ -127,10 +127,20 @@
                 circle(cx,cy,r,lr,lg,lb,.62f*a);
                 circle(cx,cy,r*.93f,15,28,42,.72f*a);
             }
-            const float ir=r*.42f;
-            if(c.mask==8){ // START
-                SDL_SetRenderDrawColor(renderer,lr,lg,lb,255);
-                SDL_RenderDebugText(renderer,cx-20.f,cy-5.f,"START");
+            const float ir=r*(pill?.46f:.42f);
+            if(c.mask==2048){ // START
+                const float lh=r*.56f,lw=lh*.62f,gap=lw*.28f;
+                const float total=5*lw+4*gap;
+                float x=cx-total*.5f;
+                const float y0=cy-lh*.5f;
+                for(char ch:std::string_view("START")){
+                    auto L=[&](float ax,float ay,float bx,float by){line(x+ax*lw,y0+ay*lh,x+bx*lw,y0+by*lh,lr,lg,lb,1.f);};
+                    if(ch=='S'){L(1,0,0,0);L(0,0,0,.5f);L(0,.5f,1,.5f);L(1,.5f,1,1);L(1,1,0,1);}
+                    else if(ch=='T'){L(0,0,1,0);L(.5f,0,.5f,1);}
+                    else if(ch=='A'){L(0,1,.5f,0);L(.5f,0,1,1);L(.2f,.62f,.8f,.62f);}
+                    else if(ch=='R'){L(0,1,0,0);L(0,0,1,0);L(1,0,1,.5f);L(1,.5f,0,.5f);L(.5f,.5f,1,1);}
+                    x+=lw+gap;
+                }
             }else if(c.action==2||c.action==3){
                 const float dir=c.action==2?-1.f:1.f;
                 const float aw=ir*.62f,ah=ir*.82f,gap=aw*.28f;
@@ -143,23 +153,24 @@
                     SDL_RenderGeometry(renderer,nullptr,v,3,nullptr,0);
                 }
                 const float barx=cx-dir*(aw+gap)*.64f;
+                const float barw=std::max(1.5f,ir*.16f);
                 SDL_SetRenderDrawColor(renderer,lr,lg,lb,Uint8(255*a));
-                SDL_FRect bar{barx-1.2f,cy-ah,2.4f,ah*2.f};
+                SDL_FRect bar{barx-barw*.5f,cy-ah,barw,ah*2.f};
                 SDL_RenderFillRect(renderer,&bar);
             }else if(c.action==1){ // Pause
                 SDL_SetRenderDrawColor(renderer,lr,lg,lb,Uint8(255*a));
-                const float bw=std::max(2.f,ir*.22f),bh=ir*.95f;
+                const float bw=std::max(2.5f,ir*.30f),bh=ir*.95f;
                 SDL_FRect b1{cx-ir*.52f-bw*.5f,cy-bh,bw,bh*2.f};
                 SDL_FRect b2{cx+ir*.52f-bw*.5f,cy-bh,bw,bh*2.f};
                 SDL_RenderFillRect(renderer,&b1);SDL_RenderFillRect(renderer,&b2);
-            }else if(c.mask==8192){ // Circle
+            }else if(c.mask==32){ // Circle
                 circle(cx,cy,ir,lr,lg,lb,.95f);
                 circle(cx,cy,ir*.68f,15,28,42,.95f);
-            }else if(c.mask==16384){ // Cross
+            }else if(c.mask==64){ // Cross
                 const float d=ir*.72f;
                 line(cx-d,cy-d,cx+d,cy+d,lr,lg,lb,1.f);
                 line(cx+d,cy-d,cx-d,cy+d,lr,lg,lb,1.f);
-            }else if(c.mask==4096){ // Triangle
+            }else if(c.mask==16){ // Triangle
                 auto tri=[&](float s,Uint8 R,Uint8 G,Uint8 B){
                     SDL_Vertex v[3]={{{cx,cy-s},{R/255.f,G/255.f,B/255.f,1}},
                                      {{cx+s*.95f,cy+s*.72f},{R/255.f,G/255.f,B/255.f,1}},
@@ -233,11 +244,11 @@
             finger(SDL_EVENT_FINGER_DOWN,.25f,.75f);
             if(!stickActive||!fingers.contains(7))throw std::runtime_error("Touch stick start");
             finger(SDL_EVENT_FINGER_MOTION,.40f,.75f);
-            if(fingers.at(7)!=32)throw std::runtime_error("Touch stick right");
+            if(fingers.at(7)!=8192)throw std::runtime_error("Touch stick right");
             finger(SDL_EVENT_FINGER_MOTION,.10f,.75f);
-            if(fingers.at(7)!=128)throw std::runtime_error("Touch stick left");
+            if(fingers.at(7)!=32768)throw std::runtime_error("Touch stick left");
             finger(SDL_EVENT_FINGER_MOTION,.40f,.60f);
-            if(fingers.at(7)!=(32|16))throw std::runtime_error("Touch stick diagonal");
+            if(fingers.at(7)!=(8192|4096))throw std::runtime_error("Touch stick diagonal");
             finger(SDL_EVENT_FINGER_UP,.40f,.60f);
             if(stickActive||!fingers.empty())throw std::runtime_error("Touch stick release");
             finger(SDL_EVENT_FINGER_DOWN,.65f,.45f);

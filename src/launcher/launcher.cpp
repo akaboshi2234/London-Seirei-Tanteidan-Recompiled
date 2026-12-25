@@ -192,7 +192,7 @@ struct App {
         SDL_SCANCODE_UP,SDL_SCANCODE_DOWN,SDL_SCANCODE_LEFT,SDL_SCANCODE_RIGHT,
         SDL_SCANCODE_RETURN,SDL_SCANCODE_BACKSPACE,SDL_SCANCODE_Q,SDL_SCANCODE_W,SDL_SCANCODE_1,SDL_SCANCODE_2,
         SDL_SCANCODE_F3,SDL_SCANCODE_F2};
-    static constexpr int masks[]{8192,16384,4096,32768,16,64,128,32,8,1,1024,2048,256,512};
+    static constexpr int masks[]{32,64,16,128,4096,16384,32768,8192,2048,256,4,8,1,2};
     std::array<int,actionCount> buttons{SDL_GAMEPAD_BUTTON_EAST,SDL_GAMEPAD_BUTTON_SOUTH,
         SDL_GAMEPAD_BUTTON_NORTH,SDL_GAMEPAD_BUTTON_WEST,SDL_GAMEPAD_BUTTON_DPAD_UP,
         SDL_GAMEPAD_BUTTON_DPAD_DOWN,SDL_GAMEPAD_BUTTON_DPAD_LEFT,SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
@@ -1006,8 +1006,8 @@ struct App {
         if(pad){
             int x=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTX),y=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTY);
             int threshold=32767*dead/100;
-            if(abs(x)>threshold) result|=x<0?128:32;
-            if(abs(y)>threshold) result|=y<0?16:64;
+            if(abs(x)>threshold) result|=x<0?32768:8192;
+            if(abs(y)>threshold) result|=y<0?4096:16384;
         }
         return result;
     }
@@ -2212,11 +2212,11 @@ struct App {
         SDL_SetJoystickVirtualButton(stick,SDL_GAMEPAD_BUTTON_EAST,true);
         SDL_SetJoystickVirtualAxis(stick,SDL_GAMEPAD_AXIS_LEFTX,-30000);
         SDL_UpdateJoysticks();
-        if((input()&0x4080)!=0x4080)throw std::runtime_error("Gamepad mapping failed");
+        if((input()&0x8040)!=0x8040)throw std::runtime_error("Gamepad mapping failed");
         SDL_SetJoystickVirtualButton(stick,SDL_GAMEPAD_BUTTON_EAST,false);
         SDL_SetJoystickVirtualAxis(stick,SDL_GAMEPAD_AXIS_LEFTX,400);
         SDL_UpdateJoysticks();
-        if(input()&0x4080)throw std::runtime_error("Gamepad dead zone failed");
+        if(input()&0x8040)throw std::runtime_error("Gamepad dead zone failed");
         navArmed=false;
         SDL_SetJoystickVirtualAxis(stick,SDL_GAMEPAD_AXIS_LEFTY,30000);
         SDL_UpdateJoysticks();
