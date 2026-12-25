@@ -68,7 +68,8 @@
         }
     }
     void loadArt(){
-        if((triedArt&&!refreshCampaign&&cover)||state.value("busy",false))return;
+        if(!state.is_object()||state.value("busy",false))return;
+        if((triedArt&&!refreshCampaign&&cover))return;
         const bool ready=state.value("ready",false);
         auto decode=[&](const char* key,int w,int h,bool allowHost)->SDL_Texture*{
             std::vector<unsigned char> pixels(w*h*4);
