@@ -53,6 +53,8 @@ for folder, target in [("imgui", "imgui"), ("SDL3", "SDL3")]:
     add(Path("vendor") / folder / "LICENSE.txt", "vendor/" + target + "/LICENSE.txt")
 for lang in "pt-BR en-US es-ES fr-FR de-DE it-IT ja-JP ko-KR zh-CN zh-TW".split():
     add("locales/" + lang + ".json")
+for file in sorted(Path("assets/fonts").glob("*")):
+    add(file)
 
 # Review gate: the public package stays English/Japanese unless the caller
 # explicitly opts into the experimental translation. The whole translations

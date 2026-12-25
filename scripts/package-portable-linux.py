@@ -52,6 +52,8 @@ for lang in "pt-BR en-US es-ES fr-FR de-DE it-IT ja-JP ko-KR zh-CN zh-TW".split(
     add("locales/" + lang + ".json")
 for file in sorted(Path("translations/pt-BR").rglob("*.json")):
     add(file)
+for file in sorted(Path("assets/fonts").glob("*")):
+    add(file)
 pt_lines_file = Path("translations/pt-BR/lines.json")
 pt_lines = json.loads(pt_lines_file.read_bytes()) if pt_lines_file.is_file() else {}
 if pt_lines:

@@ -683,17 +683,40 @@ struct App {
         // sharing a label/ID before they silently misbehave, and the smoke
         // test hovers every launcher page with it enabled.
         io.ConfigDebugHighlightIdConflicts=true;
+        // The launcher UI has 10 languages, including Japanese, Korean and Chinese.
+        // Build the CJK glyph set from the actual UI strings and merge it into the
+        // Latin font; the bundled subset fonts keep the atlas and the packages small.
+        ImFontGlyphRangesBuilder cjk;
+        for(const char* id:{"ja-JP","ko-KR","zh-CN","zh-TW"}){
+            auto it=locales.find(id);
+            if(it==locales.end()) continue;
+            for(auto& [key,value]:it->second.items())
+                if(value.is_string())cjk.AddText(value.get_ref<const Str&>().c_str());
+        }
+        cjk.AddText("日本語 日本語版 한국어 简体中文 繁體中文");
+        ImVector<ImWchar> cjkRanges;
+        cjk.BuildRanges(&cjkRanges);
         bool first=true;
         for(auto file:{"assets/fonts/ui.ttf","C:/Windows/Fonts/segoeui.ttf",
                        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/usr/share/fonts/TTF/DejaVuSans.ttf",
-                       "C:/Windows/Fonts/msyh.ttc","C:/Windows/Fonts/msgothic.ttc","C:/Windows/Fonts/meiryo.ttc",
+                       "/system/fonts/Roboto-Regular.ttf"}){
+            if(!fs::exists(file)) continue;
+            ImFontConfig fc;fc.MergeMode=!first;
+            io.Fonts->AddFontFromFileTTF(file,19,&fc);
+            first=false;
+        }
+        for(auto file:{"assets/fonts/NotoSansCJK-JP.otf","assets/fonts/NotoSansCJK-KR.otf",
+                       "assets/fonts/NotoSansCJK-SC.otf","assets/fonts/NotoSansCJK-TC.otf",
+                       "fonts/NotoSansCJK-JP.otf","fonts/NotoSansCJK-KR.otf",
+                       "fonts/NotoSansCJK-SC.otf","fonts/NotoSansCJK-TC.otf",
+                       "/system/fonts/NotoSansCJK-Regular.ttc","C:/Windows/Fonts/msyh.ttc",
+                       "C:/Windows/Fonts/msgothic.ttc","C:/Windows/Fonts/meiryo.ttc",
                        "C:/Windows/Fonts/YuGothR.ttc","C:/Windows/Fonts/malgun.ttf",
-                       "/system/fonts/Roboto-Regular.ttf","/system/fonts/NotoSansCJK-Regular.ttc",
                        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
                        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc"}){
             if(!fs::exists(file)) continue;
             ImFontConfig fc;fc.MergeMode=!first;
-            io.Fonts->AddFontFromFileTTF(file,19,&fc);
+            io.Fonts->AddFontFromFileTTF(file,19,&fc,cjkRanges.Data);
             first=false;
         }
         if(fs::exists("C:/Windows/Fonts/georgiab.ttf"))

@@ -25,7 +25,7 @@ for so in libmain.so libprogram.so libprogram_en.so _deps/sdl3-build/libSDL3.so;
   [[ -f "$ARM64_BUILD/$so" || -f "$X86_BUILD/$so" ]] || true
 done
 
-mkdir -p "$OUT_DIR" "$BUILD_DIR/classes" "$BUILD_DIR/package" "$BUILD_DIR/assets/locales" "$BUILD_DIR/assets/translations/pt-BR"
+mkdir -p "$OUT_DIR" "$BUILD_DIR/classes" "$BUILD_DIR/package" "$BUILD_DIR/assets/locales" "$BUILD_DIR/assets/translations/pt-BR" "$BUILD_DIR/assets/fonts"
 
 python3 - "$DATA_ROOT" "$BUILD_DIR" <<'PY'
 import hashlib, pathlib, sys, zipfile
@@ -60,7 +60,8 @@ PY
 
 cp "$BUILD_DIR/private.txt" "$BUILD_DIR/assets/private.txt"
 cp locales/*.json "$BUILD_DIR/assets/locales/"
-cp translations/pt-BR/*.json "$BUILD_DIR/assets/translations/pt-BR/"
+cp -R translations/pt-BR/. "$BUILD_DIR/assets/translations/pt-BR/"
+cp assets/fonts/* "$BUILD_DIR/assets/fonts/"
 python3 - "$DATA_ROOT" "$BUILD_DIR/assets" <<'PY'
 import pathlib, shutil, sys
 root = pathlib.Path(sys.argv[1])
