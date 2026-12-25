@@ -215,6 +215,7 @@ struct App {
     bool smokeRun=false;
     int aspect=0;
     float buttonScale=1.f;
+    float uiScale=1.f,uiStyleScale=1.f;
     SDL_Texture* landscape{};
     std::vector<unsigned char> widePixels;
     bool command(const char* op,Str arg="0"){
@@ -931,7 +932,7 @@ struct App {
         }
         const float gap=GetStyle().ItemSpacing.x;
         const float col=(GetContentRegionAvail().x-gap)*0.5f;
-        if(Button((Str(tr("memCardCreate"))+"##memCardFormat").c_str(),{-1,28})){
+        if(Button((Str(tr("memCardCreate"))+"##memCardFormat").c_str(),{-1,28*buttonScale})){
             if(command("cardFormat",std::to_string(cardSlot))){
                 notice=tr("memCardFormatted");notifyUntil=SDL_GetTicks()+2400;
                 refreshCards();
@@ -1381,17 +1382,19 @@ struct App {
         loadArt();
         bool home=page=="home";
         bool portrait=dim.y>dim.x*1.08f;
-        buttonScale=portrait?1.25f:1.f;
+        uiScale=std::clamp((portrait?dim.y/1000.f:dim.y/720.f),1.f,2.4f);
+        if(uiScale!=uiStyleScale){GetStyle().ScaleAllSizes(uiScale/uiStyleScale);uiStyleScale=uiScale;}
+        GetIO().FontGlobalScale=uiScale;
+        buttonScale=portrait?(home?std::min(uiScale,1.75f):uiScale):1.f;
         float split=!portrait&&dim.x>=(home?820:1010)&&dim.y>=540?dim.x-(home?std::clamp(dim.x*.43f,390.f,570.f):620.f):0;
         backdrop(dim,split);
-        float w=std::min(portrait?(home?900.f:720.f):(home?460.f:555.f),dim.x-split-64);
+        float w=std::min(portrait?(home?std::min(980.f,dim.x-64):dim.x-64):(home?460.f:555.f),dim.x-split-64);
         float top=portrait?(home?dim.y*.40f:26.f):std::max(26.f,(dim.y-(home?(split?540:615):670))/2);
         SetCursorPos({split+(dim.x-split-w)/2,top});
         // Keep independent scrolling, but navigate buttons directly rather
         // than requiring activation of the child window first.
         const Str shown=page;
         BeginChild(shown.c_str(),{w,dim.y-top-26},ImGuiChildFlags_NavFlattened);
-        if(portrait)PushFont(nullptr,20);
         childPos=GetWindowPos();childSize=GetWindowSize();childScrollMax=GetScrollMaxY();
         // Touch drag scrolling for list-heavy pages (the language list and other
         // selectable lists do not scroll from the mouse wheel on Android).
@@ -1458,7 +1461,7 @@ struct App {
             BeginDisabled(!ready||busy);
 
             // Eleven rows must fit a 720p window without scrolling.
-            PushStyleVar(ImGuiStyleVar_ItemSpacing,{GetStyle().ItemSpacing.x,6.f});
+            PushStyleVar(ImGuiStyleVar_ItemSpacing,{GetStyle().ItemSpacing.x,6.f*buttonScale});
             const ResumePick resume=latestSave();
             const bool saved=resume.any();
             homeResumeDrawn=false;homeNewGameDrawn=false;
@@ -1609,7 +1612,7 @@ struct App {
                 if(replaying>=0){
                     TextColored(gold,"%s",replayBanner(replaying).c_str());
                     if(state.value("hasCampaign",false)){
-                        if(Button((Str(tr("resumeCampaign"))+"##resumeCampaign").c_str(),{-1,34}))resumeCampaign();
+                        if(Button((Str(tr("resumeCampaign"))+"##resumeCampaign").c_str(),{-1,34*buttonScale}))resumeCampaign();
                     }else{
                         TextWrapped("%s",tr("campaignNote"));
                     }
@@ -1622,7 +1625,7 @@ struct App {
                     Str label=chapterEntry(i,unlocked,snapshot,replaying==i);
                     PushID(i);
                     BeginDisabled(!unlocked||!snapshot||replaying==i);
-                    if(Button(label.c_str(),{-1,32}))replay(i);
+                    if(Button(label.c_str(),{-1,32*buttonScale}))replay(i);
                     EndDisabled();
                     PopID();
                 }
@@ -1647,7 +1650,6 @@ struct App {
                 PopStyleColor();
             }
         }
-        if(portrait)PopFont();
         EndChild();
         if(ngplusDialog)OpenPopup("##ngplusConfirm");
         ngplusWarningShown=false;
@@ -1695,6 +1697,7 @@ struct App {
         return widths[choice];
     }
     bool frame(int testRate=0){
+        GetIO().FontGlobalScale=1.f;
         int outputW=0,outputH=0;
         SDL_GetRenderOutputSize(renderer,&outputW,&outputH);
         auto safe=safeArea(outputW,outputH);
@@ -1752,13 +1755,14 @@ struct App {
         SDL_UpdateTexture(texture,&update,upload,outW*3);
         SDL_RenderTexture(renderer,texture,&source,&dest);
         if(dest.y>safe.y+.5f || dest.y+dest.h<safe.y+safe.h-.5f){
-            auto row=[&](int y,float mul,Uint8&R,Uint8&G,Uint8&B){
+            auto row=[&](int y0,int y1,float mul,Uint8&R,Uint8&G,Uint8&B){
                 long r=0,g=0,b=0;
-                for(int x=0;x<width;x++){
+                for(int y=y0;y<=y1;y++)for(int x=0;x<width;x++){
                     const unsigned char* p=pixels+(size_t(y)*width+x)*3;
                     r+=p[0];g+=p[1];b+=p[2];
                 }
-                auto s=[&](long v){return Uint8(std::clamp(long(float(v)/std::max(1,width)*mul),0L,255L));};
+                const long n=long(y1-y0+1)*width;
+                auto s=[&](long v){return Uint8(std::clamp(long(float(v)/std::max(1L,n)*mul),0L,255L));};
                 R=s(r);G=s(g);B=s(b);
             };
             auto quad=[&](float y0,float y1,Uint8 r0,Uint8 g0,Uint8 b0,Uint8 r1,Uint8 g1,Uint8 b1){
@@ -1768,8 +1772,8 @@ struct App {
                 SDL_RenderGeometry(renderer,nullptr,v,4,idx,6);
             };
             Uint8 tr,tg,tb,tr2,tg2,tb2,br,bg,bb,br2,bg2,bb2;
-            if(dest.y>safe.y+.5f){row(0,.5f,tr,tg,tb);row(0,1.f,tr2,tg2,tb2);quad(safe.y,dest.y,tr,tg,tb,tr2,tg2,tb2);}
-            if(dest.y+dest.h<safe.y+safe.h-.5f){row(239,1.f,br,bg,bb);row(239,.5f,br2,bg2,bb2);quad(dest.y+dest.h,safe.y+safe.h,br,bg,bb,br2,bg2,bb2);}
+            if(dest.y>safe.y+.5f){row(15,45,.5f,tr,tg,tb);row(15,45,1.f,tr2,tg2,tb2);quad(safe.y,dest.y,tr,tg,tb,tr2,tg2,tb2);}
+            if(dest.y+dest.h<safe.y+safe.h-.5f){row(195,224,1.f,br,bg,bb);row(195,224,.5f,br2,bg2,bb2);quad(dest.y+dest.h,safe.y+safe.h,br,bg,bb,br2,bg2,bb2);}
         }
         scanlines(dest,dest.h/240.f);
 #ifdef __ANDROID__

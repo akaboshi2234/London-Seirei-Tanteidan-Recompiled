@@ -174,6 +174,16 @@
                 const float scale=std::min<float>({std::min((size.x-82)/440.f,1.45f),size.y*.36f/504.f});
                 const float cy=268.f*scale+std::max(18.f,size.y*.02f);
                 drawBackdropArt((x+r)*.5f,cy,scale);
+                const float bottom=size.y-std::max(12.f,size.y*.012f);
+                if(!roster.empty()&&roster!="0"){
+                    const int n=int(roster.size());
+                    const float zoom=std::min<float>({size.x*.72f/(40.f*n),size.y*.19f/64.f,3.4f});
+                    const float factor=n==3?2.15f:3.1f;
+                    drawParty(d,(x+r)*.5f,bottom-26.f*zoom,zoom/factor);
+                }else if(cast[0]){
+                    const float zoom=std::min<float>({size.x*.6f/40.f,size.y*.2f/64.f,5.f});
+                    drawMember(d,(x+r)*.5f,bottom-26.f*zoom,zoom,cast[0]);
+                }
             }
             return;
         }
