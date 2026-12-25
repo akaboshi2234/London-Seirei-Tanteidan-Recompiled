@@ -1,7 +1,7 @@
     struct Touch { float x,y; int mask; const char* name; int action; float w,h; };
     static constexpr Touch touchPortrait[]{
-        {.11,.596,0,"REW",2,.167,.093},{.37,.596,8,"START",0,.167,.093},
-        {.63,.596,0,"PAUSE",1,.167,.093},{.89,.596,0,"FF",3,.167,.093},
+        {.11,.10,0,"REW",2,.167,.093},{.37,.10,8,"START",0,.167,.093},
+        {.63,.10,0,"PAUSE",1,.167,.093},{.89,.10,0,"FF",3,.167,.093},
         {.833,.733,4096,"T",0,.148,.148},{.685,.8125,16384,"X",0,.148,.148},
         {.88,.8625,8192,"O",0,.198,.198}};
     static constexpr Touch touchLandscape[]{

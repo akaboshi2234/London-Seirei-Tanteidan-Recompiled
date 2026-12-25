@@ -119,20 +119,9 @@
     static void jewel(ImDrawList* d,float x,float y,float r,ImU32 c){
         d->AddQuadFilled({x-r,y},{x,y-r},{x+r,y},{x,y+r},c);
     }
-    void backdrop(ImVec2 size,float split){
+    void drawBackdropArt(float cx,float cy,float scale){
         auto d=GetWindowDrawList();
-        auto o=GetWindowPos();
-        float x=o.x,y=o.y,r=x+size.x,b=y+size.y;
-        d->AddRectFilledMultiColor(o,{r,b},IM_COL32(36,66,54,255),IM_COL32(13,33,30,255),
-            IM_COL32(10,24,23,255),IM_COL32(16,37,32,255));
         auto hair=IM_COL32(201,166,100,100);
-        for(float inset:{12.f,16.f})d->AddRect({x+inset,y+inset},{r-inset,b-inset},hair);
-        for(float xx:{x+14,r-14})for(float yy:{y+14,b-14})jewel(d,xx,yy,5,brass);
-        if(!split)return;
-        float mid=x+split, cx=(x+mid)/2,cy=(y+b)/2;
-        d->AddLine({mid,y+40},{mid,b-40},hair);
-        for(float yy:{y+40,b-40})jewel(d,mid,yy,4,brass);
-        float scale=std::min<float>(std::min<float>((split-82)/440.f,(size.y-100)/540.f),1.45f);
         auto title=[&](const char* text,float dy,float pt,ImU32 color,ImFont* f){
             auto font=f?f:GetFont();
             float height=pt*scale;
@@ -170,6 +159,29 @@
             d->AddLine({cx+sign*95*scale,yy},{cx+sign*180*scale,yy},hair);
             jewel(d,cx+sign*180*scale,yy,4,brass);
         }
+    }
+    void backdrop(ImVec2 size,float split){
+        auto d=GetWindowDrawList();
+        auto o=GetWindowPos();
+        float x=o.x,y=o.y,r=x+size.x,b=y+size.y;
+        d->AddRectFilledMultiColor(o,{r,b},IM_COL32(36,66,54,255),IM_COL32(13,33,30,255),
+            IM_COL32(10,24,23,255),IM_COL32(16,37,32,255));
+        auto hair=IM_COL32(201,166,100,100);
+        for(float inset:{12.f,16.f})d->AddRect({x+inset,y+inset},{r-inset,b-inset},hair);
+        for(float xx:{x+14,r-14})for(float yy:{y+14,b-14})jewel(d,xx,yy,5,brass);
+        if(!split){
+            if(size.y>size.x*1.08f&&page=="home"){
+                const float scale=std::min<float>({std::min((size.x-82)/440.f,1.45f),size.y*.36f/504.f});
+                const float cy=268.f*scale+std::max(18.f,size.y*.02f);
+                drawBackdropArt((x+r)*.5f,cy,scale);
+            }
+            return;
+        }
+        float mid=x+split, cx=(x+mid)/2,cy=(y+b)/2;
+        d->AddLine({mid,y+40},{mid,b-40},hair);
+        for(float yy:{y+40,b-40})jewel(d,mid,yy,4,brass);
+        float scale=std::min<float>(std::min<float>((split-82)/440.f,(size.y-100)/540.f),1.45f);
+        drawBackdropArt(cx,cy,scale);
     }
     bool action(const char* key){
         // Show the localized label but seed the ImGui ID with the action key,

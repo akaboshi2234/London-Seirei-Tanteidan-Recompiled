@@ -2,15 +2,15 @@
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <application android:icon="@mipmap/ic_launcher" android:label="London Recompiled" android:allowBackup="false" android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
-        <activity android:name=".ImportActivity" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="true">
+        <activity android:name=".ImportActivity" android:screenOrientation="sensor" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <activity android:name=".GameActivity" android:exported="false" android:screenOrientation="sensorLandscape"
+        <activity android:name=".GameActivity" android:exported="false" android:screenOrientation="sensor"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"/>
-        <activity android:name="org.libsdl.app.SDLActivity" android:exported="false" android:screenOrientation="sensorLandscape"
+        <activity android:name="org.libsdl.app.SDLActivity" android:exported="false" android:screenOrientation="sensor"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"/>
     </application>
 </manifest>

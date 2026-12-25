@@ -1379,10 +1379,11 @@ struct App {
         Begin("London",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoSavedSettings);
         loadArt();
         bool home=page=="home";
-        float split=dim.x>=(home?820:1010)&&dim.y>=540?dim.x-(home?std::clamp(dim.x*.43f,390.f,570.f):620.f):0;
+        bool portrait=dim.y>dim.x*1.08f;
+        float split=!portrait&&dim.x>=(home?820:1010)&&dim.y>=540?dim.x-(home?std::clamp(dim.x*.43f,390.f,570.f):620.f):0;
         backdrop(dim,split);
         float w=std::min(home?460.f:555.f,dim.x-split-64);
-        float top=std::max(26.f,(dim.y-(home?(split?540:615):670))/2);
+        float top=portrait?(home?dim.y*.40f:26.f):std::max(26.f,(dim.y-(home?(split?540:615):670))/2);
         SetCursorPos({split+(dim.x-split-w)/2,top});
         // Keep independent scrolling, but navigate buttons directly rather
         // than requiring activation of the child window first.
@@ -1409,7 +1410,7 @@ struct App {
         }
         if(probeScrollY>=0)SetScrollY(probeScrollY);
         ImVec4 gold{1,.77f,.44f,1};
-        if(home&&!split){
+        if(home&&!split&&!portrait){
             const bool badge=dim.x>=480&&(chapterArt||cast[0]);
             if(badge){
                 if(chapterArt)Image((ImTextureID)(intptr_t)chapterArt,{72,54});
@@ -1746,6 +1747,26 @@ struct App {
         SDL_FRect source{0,0,float(outW),float(outH)};
         SDL_UpdateTexture(texture,&update,upload,outW*3);
         SDL_RenderTexture(renderer,texture,&source,&dest);
+        if(dest.y>safe.y+.5f || dest.y+dest.h<safe.y+safe.h-.5f){
+            auto row=[&](int y,float mul,Uint8&R,Uint8&G,Uint8&B){
+                long r=0,g=0,b=0;
+                for(int x=0;x<width;x++){
+                    const unsigned char* p=pixels+(size_t(y)*width+x)*3;
+                    r+=p[0];g+=p[1];b+=p[2];
+                }
+                auto s=[&](long v){return Uint8(std::clamp(long(float(v)/std::max(1,width)*mul),0L,255L));};
+                R=s(r);G=s(g);B=s(b);
+            };
+            auto quad=[&](float y0,float y1,Uint8 r0,Uint8 g0,Uint8 b0,Uint8 r1,Uint8 g1,Uint8 b1){
+                SDL_Vertex v[4]={{{float(safe.x),y0},{r0/255.f,g0/255.f,b0/255.f,1}},{{float(safe.x+safe.w),y0},{r0/255.f,g0/255.f,b0/255.f,1}},
+                                 {{float(safe.x),y1},{r1/255.f,g1/255.f,b1/255.f,1}},{{float(safe.x+safe.w),y1},{r1/255.f,g1/255.f,b1/255.f,1}}};
+                int idx[6]={0,1,2,2,1,3};
+                SDL_RenderGeometry(renderer,nullptr,v,4,idx,6);
+            };
+            Uint8 tr,tg,tb,tr2,tg2,tb2,br,bg,bb,br2,bg2,bb2;
+            if(dest.y>safe.y+.5f){row(0,.5f,tr,tg,tb);row(0,1.f,tr2,tg2,tb2);quad(safe.y,dest.y,tr,tg,tb,tr2,tg2,tb2);}
+            if(dest.y+dest.h<safe.y+safe.h-.5f){row(239,1.f,br,bg,bb);row(239,.5f,br2,bg2,bb2);quad(dest.y+dest.h,safe.y+safe.h,br,bg,bb,br2,bg2,bb2);}
+        }
         scanlines(dest,dest.h/240.f);
 #ifdef __ANDROID__
         touchAspect=std::clamp(float(safe.w)/std::max(1,safe.h),0.3f,3.f);
