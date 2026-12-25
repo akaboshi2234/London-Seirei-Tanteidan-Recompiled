@@ -168,5 +168,15 @@
   "battleSpeedHint": "2x・4x・即時は戦闘とその演出だけを高速化します。音楽と効果音は通常の速度のままです。",
   "autobattle": "オートバトル",
   "autobattleHint": "戦闘中に自動で攻撃し、対象を決定します。",
-  "advancedTab": "詳細設定"
+  "advancedTab": "詳細設定",
+  "screenLook": "画面の見た目",
+  "screenSharp": "シャープ",
+  "screenCrtSoft": "CRT ソフト",
+  "screenLcdGrid": "LCD グリッド",
+  "screenWarmComposite": "ウォームコンポジット",
+  "ditherPs1": "PS1 15bit ディザ",
+  "textureFilter": "テクスチャフィルター",
+  "filterNearest": "ニアレスト",
+  "filterBilinear": "バイリニア",
+  "ssaa2x": "SSAA 2x"
 }

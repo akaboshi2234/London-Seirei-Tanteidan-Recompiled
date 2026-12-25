@@ -168,5 +168,15 @@
   "battleSpeedHint": "2x, 4x et Instantané accélèrent uniquement les combats et leurs animations. La musique et les effets sonores gardent leur vitesse normale.",
   "autobattle": "Combat automatique",
   "autobattleHint": "Attaque et confirme les cibles automatiquement pendant les combats.",
-  "advancedTab": "Avancé"
+  "advancedTab": "Avancé",
+  "screenLook": "Rendu de l'écran",
+  "screenSharp": "Net",
+  "screenCrtSoft": "CRT doux",
+  "screenLcdGrid": "Grille LCD",
+  "screenWarmComposite": "Composite chaud",
+  "ditherPs1": "Dither 15 bits PS1",
+  "textureFilter": "Filtre de texture",
+  "filterNearest": "Nearest",
+  "filterBilinear": "Bilinéaire",
+  "ssaa2x": "SSAA 2x"
 }

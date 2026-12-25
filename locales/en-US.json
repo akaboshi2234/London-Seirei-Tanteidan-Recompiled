@@ -285,5 +285,15 @@
   "battleSpeedHint": "2x, 4x and Instant speed up only battles and their animations. Music and sound effects keep their normal speed.",
   "autobattle": "Autobattle",
   "autobattleHint": "Attacks and confirms targets automatically during battles.",
-  "advancedTab": "Advanced"
+  "advancedTab": "Advanced",
+  "screenLook": "Screen look",
+  "screenSharp": "Sharp",
+  "screenCrtSoft": "CRT Soft",
+  "screenLcdGrid": "LCD Grid",
+  "screenWarmComposite": "Warm Composite",
+  "ditherPs1": "PS1 15-bit dither",
+  "textureFilter": "Texture filter",
+  "filterNearest": "Nearest",
+  "filterBilinear": "Bilinear",
+  "ssaa2x": "SSAA 2x"
 }

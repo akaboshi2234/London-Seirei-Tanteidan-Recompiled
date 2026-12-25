@@ -168,5 +168,15 @@
   "battleSpeedHint": "2x、4x 與即時只加快戰鬥及其動畫。音樂與音效維持正常速度。",
   "autobattle": "自動戰鬥",
   "autobattleHint": "在戰鬥中自動攻擊並確認目標。",
-  "advancedTab": "進階"
+  "advancedTab": "進階",
+  "screenLook": "螢幕外觀",
+  "screenSharp": "銳利",
+  "screenCrtSoft": "CRT 柔和",
+  "screenLcdGrid": "LCD 網格",
+  "screenWarmComposite": "暖色複合",
+  "ditherPs1": "PS1 15位抖動",
+  "textureFilter": "紋理過濾",
+  "filterNearest": "最近鄰",
+  "filterBilinear": "雙線性",
+  "ssaa2x": "SSAA 2x"
 }

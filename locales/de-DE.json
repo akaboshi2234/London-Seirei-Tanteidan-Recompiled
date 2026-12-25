@@ -168,5 +168,15 @@
   "battleSpeedHint": "2x, 4x und Sofort beschleunigen nur Kämpfe und ihre Animationen. Musik und Effekte behalten ihre normale Geschwindigkeit.",
   "autobattle": "Autokampf",
   "autobattleHint": "Greift in Kämpfen automatisch an und bestätigt Ziele.",
-  "advancedTab": "Erweitert"
+  "advancedTab": "Erweitert",
+  "screenLook": "Bildschirm-Look",
+  "screenSharp": "Scharf",
+  "screenCrtSoft": "CRT weich",
+  "screenLcdGrid": "LCD-Raster",
+  "screenWarmComposite": "Warm Composite",
+  "ditherPs1": "PS1-15-Bit-Dither",
+  "textureFilter": "Texturfilter",
+  "filterNearest": "Nearest",
+  "filterBilinear": "Bilinear",
+  "ssaa2x": "SSAA 2x"
 }

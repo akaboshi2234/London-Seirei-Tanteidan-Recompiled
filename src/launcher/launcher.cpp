@@ -151,6 +151,7 @@ struct App {
     SDL_Window* win{};
     SDL_Renderer* renderer{};
     SDL_Texture *screen{},*preview{};
+    std::vector<unsigned char> postPixels;
     SDL_AudioStream* sound{};
     bool enhancedAudio=false;
     int gameVolume=100, audioPrimeFrames=800;
@@ -206,7 +207,7 @@ struct App {
     bool autobattle=false;
     bool debugSurvival=false;
     int volume=80, mode=0, size=0, dead=22;
-    bool vsync=true, crt=false;
+    bool vsync=true;
     // Low input latency (docs/INPUT-LATENCY.md). On by default: menus wake
     // the idle wait on queued input and vsync'd gameplay ticks start late
     // inside the 60 Hz grid so the frame lands on the next display refresh.
@@ -667,7 +668,7 @@ struct App {
         applyWindowIcon(win);
         if(win)SDL_SetWindowMinimumSize(win,400,240);
         if(!win || !(renderer=SDL_CreateRenderer(win,nullptr))) throw std::runtime_error(SDL_GetError());
-        screen=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,320,240);
+        screen=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,640,480);
         preview=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,320,240);
         if(!screen || !preview) throw std::runtime_error(SDL_GetError());
         SDL_SetTextureScaleMode(screen,SDL_SCALEMODE_NEAREST);
@@ -1187,8 +1188,15 @@ struct App {
         if(aspect)TextWrapped("%s",tr("aspectHint"));
 #endif
         changed|=Checkbox("VSync",&vsync);
-        changed|=Checkbox("CRT",&crt);
-        if(crt)changed|=percent("crtStrength",crtStrength,0,100);
+        {
+            const char* looks[]={tr("screenSharp"),tr("screenCrtSoft"),tr("screenLcdGrid"),tr("screenWarmComposite")};
+            changed|=Combo((Str(tr("screenLook"))+"##screenLook").c_str(),&screenLook,looks,4);
+            if(screenLook!=0)changed|=percent("crtStrength",crtStrength,0,100);
+            changed|=Checkbox((Str(tr("ditherPs1"))+"##ditherPs1").c_str(),&dither);
+            const char* filters[]={tr("filterNearest"),tr("filterBilinear")};
+            changed|=Combo((Str(tr("textureFilter"))+"##textureFilter").c_str(),&textureFilter,filters,2);
+            changed|=Checkbox((Str(tr("ssaa2x"))+"##ssaa2x").c_str(),&ssaa);
+        }
 
         if(changed)editPicture();
         if(Checkbox((Str(tr("eco"))+"##eco").c_str(),&eco))store();
@@ -1653,7 +1661,7 @@ struct App {
 #endif
         int requested=viewWidth(viewAspect,w,h);
         if(requested>320 && !landscape){
-            landscape=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,560,240);
+            landscape=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,1120,480);
             if(landscape){
                 widePixels.resize(560*240*3);
                 SDL_SetTextureScaleMode(landscape,SDL_SCALEMODE_NEAREST);
@@ -1679,10 +1687,30 @@ struct App {
 
         int width=(result&2)?requested:320;
         auto dest=fitGame(safe,width);
-        SDL_Rect update{0,0,width,240};
-        SDL_FRect source{0,0,float(width),240};
+        postProcess(pixels,width,240);
+        int outW=width,outH=240;
+        unsigned char* upload=pixels;
+        if(ssaa){
+            outW=width*2;outH=480;
+            postPixels.resize(size_t(outW)*outH*3);
+            for(int y=0;y<240;++y){
+                for(int x=0;x<width;++x){
+                    const unsigned char* s=pixels+(size_t(y)*width+x)*3;
+                    for(int dy=0;dy<2;++dy){
+                        for(int dx=0;dx<2;++dx){
+                            unsigned char* d=postPixels.data()+(size_t(y*2+dy)*outW+x*2+dx)*3;
+                            d[0]=s[0];d[1]=s[1];d[2]=s[2];
+                        }
+                    }
+                }
+            }
+            upload=postPixels.data();
+        }
         auto* texture=width==320?screen:landscape;
-        SDL_UpdateTexture(texture,&update,pixels,width*3);
+        SDL_SetTextureScaleMode(texture,(ssaa||textureFilter==1)?SDL_SCALEMODE_LINEAR:SDL_SCALEMODE_NEAREST);
+        SDL_Rect update{0,0,outW,outH};
+        SDL_FRect source{0,0,float(outW),float(outH)};
+        SDL_UpdateTexture(texture,&update,upload,outW*3);
         SDL_RenderTexture(renderer,texture,&source,&dest);
         scanlines(dest,dest.h/240.f);
 #ifdef __ANDROID__

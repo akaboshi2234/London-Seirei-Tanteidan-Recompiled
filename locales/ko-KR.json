@@ -168,5 +168,15 @@
   "battleSpeedHint": "2x, 4x, 즉시는 전투와 그 연출만 빠르게 합니다. 음악과 효과음은 원래 속도를 유지합니다.",
   "autobattle": "자동 전투",
   "autobattleHint": "전투 중 자동으로 공격하고 대상을 확인합니다.",
-  "advancedTab": "고급"
+  "advancedTab": "고급",
+  "screenLook": "화면 느낌",
+  "screenSharp": "선명",
+  "screenCrtSoft": "CRT 소프트",
+  "screenLcdGrid": "LCD 그리드",
+  "screenWarmComposite": "웜 컴포지트",
+  "ditherPs1": "PS1 15비트 디더",
+  "textureFilter": "텍스처 필터",
+  "filterNearest": "니어레스트",
+  "filterBilinear": "바이리니어",
+  "ssaa2x": "SSAA 2x"
 }

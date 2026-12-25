@@ -6,7 +6,9 @@
     bool touchOn=true,useTouchSize=false,useTouchAlpha=false,useTouchY=false;
 
     json picture()const{
-        return {{"xpBonus",xpBonus},{"encounterRate",encounterRate},{"vsync",vsync},{"aspect",aspect},{"crt",crt},{"crtStrength",crtStrength}};
+        return {{"xpBonus",xpBonus},{"encounterRate",encounterRate},{"vsync",vsync},{"aspect",aspect},
+                {"screenLook",screenLook},{"crtStrength",crtStrength},{"dither",dither},
+                {"textureFilter",textureFilter},{"ssaa",ssaa}};
     }
     void loadPicture(const json& data){
         xpBonus=data.value("xpBonus",xpBonus);
@@ -15,16 +17,32 @@
         if(encounterRate<0||encounterRate>2)encounterRate=0;
         vsync=data.value("vsync",true);
         aspect=std::clamp(data.value("aspect",4),0,4);
-        crt=data.value("crt",false);
+        const bool legacyCrt=data.value("crt",false);
+        screenLook=std::clamp(data.value("screenLook",legacyCrt?1:0),0,3);
         crtStrength=std::clamp(data.value("crtStrength",25),0,100);
+        dither=data.value("dither",true);
+        textureFilter=std::clamp(data.value("textureFilter",0),0,1);
+        ssaa=data.value("ssaa",false);
     }
     void applyPreset(ViewMode preset){
         aspect=preset==Modern?4:0;
         xpBonus=preset==Modern?2:0;
         encounterRate=preset==Modern?1:0;
+        screenLook=preset==Modern?0:1;
+        crtStrength=25;
+        dither=true;
+        textureFilter=0;
+#ifdef __ANDROID__
+        ssaa=false;
+#else
+        ssaa=preset==Modern;
+#endif
     }
     void syncView(){
         SDL_SetRenderVSync(renderer,vsync?1:0);
+        const SDL_ScaleMode scale=(ssaa||textureFilter==1)?SDL_SCALEMODE_LINEAR:SDL_SCALEMODE_NEAREST;
+        if(screen)SDL_SetTextureScaleMode(screen,scale);
+        if(landscape)SDL_SetTextureScaleMode(landscape,scale);
     }
     void editPicture(){
         viewMode=Manual;
@@ -38,8 +56,6 @@
         else{
             vsync=true;
             applyPreset(next);
-            crt=false;
-            crtStrength=25;
         }
         viewMode=next;
         syncView();store();
@@ -89,13 +105,18 @@
         auto shared=state["slots"];
         auto check=[](bool ok){if(!ok)throw std::runtime_error("Quick setup regression");};
         selectView(Manual);
-        aspect=3;crt=true;crtStrength=48;xpBonus=3;encounterRate=2;
+        aspect=3;screenLook=2;crtStrength=48;dither=false;textureFilter=1;ssaa=true;xpBonus=3;encounterRate=2;
         editPicture();
         auto customView=picture();
         selectView(Classic);
-        check(aspect==0&&!crt&&xpBonus==0&&encounterRate==0);
+        check(aspect==0&&screenLook==1&&dither&&textureFilter==0&&!ssaa&&xpBonus==0&&encounterRate==0);
         selectView(Modern);
-        check(aspect==4&&!crt&&xpBonus==2&&encounterRate==1);
+        check(aspect==4&&screenLook==0&&dither&&textureFilter==0&&xpBonus==2&&encounterRate==1);
+#ifdef __ANDROID__
+        check(!ssaa);
+#else
+        check(ssaa);
+#endif
         auto modern=picture();
         check(command("init"));
         cfg=state["config"];
@@ -107,7 +128,7 @@
         check(picture()==customView);
         selectView(Modern);
         for(auto [flag,key]:std::initializer_list<std::pair<bool*,const char*>>{
-            {&vsync,"vsync"},{&crt,"crt"}}){
+            {&vsync,"vsync"},{&dither,"dither"}}){
             *flag=!*flag;editPicture();
             auto expected=modern;
             expected[key]=*flag;
