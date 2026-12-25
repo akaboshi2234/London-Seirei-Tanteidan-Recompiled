@@ -9,6 +9,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import java.io.*;
 import java.security.MessageDigest;
@@ -20,6 +21,9 @@ import java.util.zip.*;
 public class ImportActivity extends Activity {
     private TextView status;
     private Button choose;
+    private ProgressBar progress;
+    private TextView progressLabel;
+    private long lastPercent = -1;
     private File marker;
 
     private void launch() {
@@ -54,8 +58,49 @@ public class ImportActivity extends Activity {
         choose.setOnClickListener(v -> select());
         root.addView(choose);
 
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setVisibility(View.GONE);
+        root.addView(progress, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        progressLabel = new TextView(this);
+        progressLabel.setGravity(Gravity.CENTER);
+        progressLabel.setTextSize(16);
+        progressLabel.setVisibility(View.GONE);
+        root.addView(progressLabel);
+
         setContentView(root);
         if (state == null) select();
+    }
+
+    private void showProgress() {
+        lastPercent = -1;
+        progress.setProgress(0);
+        progress.setVisibility(View.VISIBLE);
+        progressLabel.setText("Recompilando... 0%");
+        progressLabel.setVisibility(View.VISIBLE);
+        status.setText("Recompilando o jogo...");
+    }
+
+    private void hideProgress() {
+        progress.setVisibility(View.GONE);
+        progressLabel.setVisibility(View.GONE);
+        lastPercent = -1;
+    }
+
+    private void progressUpdate(long done, long total, String entry) {
+        if (total <= 0) return;
+        final int pct = (int) Math.min(100, Math.max(0, done * 100 / total));
+        if (pct == lastPercent && entry == null) return;
+        lastPercent = pct;
+        runOnUiThread(() -> {
+            progress.setVisibility(View.VISIBLE);
+            progress.setProgress(pct);
+            progressLabel.setVisibility(View.VISIBLE);
+            progressLabel.setText("Recompilando... " + pct + "%");
+            if (entry != null) status.setText(entry);
+        });
     }
 
     private void select() {
@@ -95,7 +140,7 @@ public class ImportActivity extends Activity {
         return expected;
     }
 
-    private void copyAsset(String entry, String target) throws Exception {
+    private void copyAsset(String entry, String target, long[] copied, long total) throws Exception {
         File out = new File(getFilesDir(), target);
         out.getParentFile().mkdirs();
         File tmp = new File(out.getPath() + ".partial");
@@ -103,7 +148,11 @@ public class ImportActivity extends Activity {
              OutputStream outStream = new FileOutputStream(tmp)) {
             byte[] buffer = new byte[1024 * 1024];
             int n;
-            while ((n = in.read(buffer)) != -1) outStream.write(buffer, 0, n);
+            while ((n = in.read(buffer)) != -1) {
+                outStream.write(buffer, 0, n);
+                copied[0] += n;
+                progressUpdate(copied[0], total, entry);
+            }
         }
         Files.move(tmp.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING);
     }
@@ -130,11 +179,14 @@ public class ImportActivity extends Activity {
         // Both .bin and .chd are accepted as the user's disc source. The APK
         // carries the original and patched disc data, so importing works
         // locally on Android without a PC or an external chdman/mkpsxiso.
-        copyAsset("original.iso", "profile/disc.iso");
+        long total = 0;
+        for (String[] fields : expected.values()) total += Long.parseLong(fields[1]);
+        long[] copied = {0};
+        copyAsset("original.iso", "profile/disc.iso", copied, total);
 
         for (String entry : expected.keySet()) {
             if (entry.equals("original.iso")) continue;
-            copyAsset(entry, "private-v1/" + entry);
+            copyAsset(entry, "private-v1/" + entry, copied, total);
         }
         marker.createNewFile();
         runOnUiThread(this::launch);
@@ -146,6 +198,7 @@ public class ImportActivity extends Activity {
 
         choose.setEnabled(false);
         choose.setVisibility(View.GONE);
+        showProgress();
         final String name = displayName(data);
 
         new Thread(() -> {
@@ -159,13 +212,15 @@ public class ImportActivity extends Activity {
                      ZipInputStream zip = new ZipInputStream(new BufferedInputStream(raw));
                      BufferedReader list = new BufferedReader(new InputStreamReader(getAssets().open("private.txt")))) {
                     Map<String, String[]> expected = loadManifest();
+                    long total = 0;
+                    for (String[] fields : expected.values()) total += Long.parseLong(fields[1]);
+                    long[] copied = {0};
                     byte[] buffer = new byte[131072];
                     ZipEntry item;
                     while ((item = zip.getNextEntry()) != null) {
                         String entry = item.getName();
                         String[] match = expected.remove(entry);
                         if (match == null) throw new IOException("Entrada inesperada: " + entry);
-                        runOnUiThread(() -> status.setText(entry));
                         File out = new File(getFilesDir(),
                             entry.equals("original.iso") ? "profile/disc.iso" : "private-v1/" + entry);
                         out.getParentFile().mkdirs();
@@ -178,6 +233,8 @@ public class ImportActivity extends Activity {
                                 if ((remaining -= n) < 0) throw new IOException("Tamanho inesperado: " + entry);
                                 hash.update(buffer, 0, n);
                                 stream.write(buffer, 0, n);
+                                copied[0] += n;
+                                progressUpdate(copied[0], total, entry);
                             }
                         }
                         String actual = String.format(Locale.ROOT, "%064x",
@@ -200,6 +257,7 @@ public class ImportActivity extends Activity {
                       + "Selecione o zip de dados gerado pelo PC (não o .bin/.chd do jogo).";
                 final String detail = e.getMessage() == null ? "" : "\n\nDetalhe: " + e.getMessage();
                 runOnUiThread(() -> {
+                    hideProgress();
                     status.setText(message + detail);
                     choose.setEnabled(true);
                     choose.setVisibility(View.VISIBLE);
