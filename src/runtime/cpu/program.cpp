@@ -639,7 +639,11 @@ struct Machine {
             if(special && (bonus||enc)){
                 if(bonus && pc==0x80022608u && dest==3 && r[6]<=0x7fff){
                     // Apply only to the positive award, before the level check.
-                    result+=(r[6]*bonus+1)/2;
+                    // Update the award register too so the victory message and
+                    // the stored result show the boosted amount.
+                    const U extra=(r[6]*bonus+1)/2;
+                    result+=extra;
+                    r[6]+=extra;
                 }else if(enc && pc==0x80032568u && dest==2){
                     // Random field check only. The original roll is random % 101.
                     // Keep alternate buckets of 101 without advancing the RNG.
