@@ -157,6 +157,15 @@
         }
     }
     Str musicDefaultDir(){
+#ifdef __ANDROID__
+        // Staging export inside the app's own storage; the chosen SAF tree is
+        // written by GameActivity.copyMusicFiles() after the export finishes.
+        if(char* pref=SDL_GetPrefPath("LondonRecompiled","London")){
+            auto u=(fs::u8path(pref)/"Music").u8string();
+            SDL_free(pref);
+            return Str((const char*)u.data(),u.size());
+        }
+#endif
         Str base;
         if(const char* music=SDL_GetUserFolder(SDL_FOLDER_MUSIC);music&&*music)base=music;
         else if(const char* docs=SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);docs&&*docs)base=docs;
@@ -249,17 +258,18 @@
     }
     void musicFinishAndroidCopy(){
 #ifdef __ANDROID__
-        if(musicChosenUri.empty()||musicCopyDone||musicExportActive())return;
+        if(musicCopyDone||musicExportActive())return;
         if(!musicExportState.value("finished",false))return;
-        const Str dir=musicExportState.value("dir",Str{});
-        if(dir.empty())return;
-        london::update::androidCopyMusic(musicChosenUri,dir);
-        musicCopyDone=true;
         const int index=musicExportState.value("index",-1);
         const int total=musicExportState.value("total",0);
+        const Str dir=musicExportState.value("dir",Str{});
+        if(!musicChosenUri.empty()&&!dir.empty()){
+            london::update::androidCopyMusic(musicChosenUri,dir);
+            notice=trf("musicDownloadedAt",musicTreeName(musicChosenUri).c_str());
+        }
+        musicCopyDone=true;
         if(total>1){for(int i=0;i<total;++i)musicDownloaded.insert(i);}
         else if(index>=0)musicDownloaded.insert(index);
-        notice=trf("musicDownloadedAt",musicTreeName(musicChosenUri).c_str());
 #endif
     }
     void musicOpenFolder(const Str& dir){
