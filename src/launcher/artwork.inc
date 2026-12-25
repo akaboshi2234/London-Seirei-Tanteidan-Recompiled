@@ -70,9 +70,9 @@
     void loadArt(){
         if((triedArt&&!refreshCampaign&&cover)||state.value("busy",false))return;
         const bool ready=state.value("ready",false);
-        auto decode=[&](const char* key,int w,int h)->SDL_Texture*{
+        auto decode=[&](const char* key,int w,int h,bool allowHost)->SDL_Texture*{
             std::vector<unsigned char> pixels(w*h*4);
-            bool ok=host("art",key,0,pixels.data(),nullptr,output)==0;
+            bool ok=allowHost&&host("art",key,0,pixels.data(),nullptr,output)==0;
             // The committed sprite keeps the protagonist on the dial from the
             // first opening: host art needs the prepared disc, which does not
             // exist yet on a fresh install.
@@ -92,17 +92,17 @@
         };
         if(!triedArt){
             triedArt=true;
-            for(int i=0;i<4;i++)cast[i]=decode(("member"+std::to_string(i)).c_str(),40,64);
+            for(int i=0;i<4;i++)cast[i]=decode(("member"+std::to_string(i)).c_str(),40,64,ready);
         }
         if(!ready)return;
-        if(!cover)cover=decode("title",320,240);
+        if(!cover)cover=decode("title",320,240,true);
         refreshCampaign=false;
         if(host("campaign","",0,nullptr,nullptr,output)!=0)return;
         Str data=output;
         int chapter=std::stoi(data);
         if(chapter!=lastChapter){
             if(chapterArt)SDL_DestroyTexture(chapterArt);
-            chapterArt=chapter<0?nullptr:decode(("chapter"+std::to_string(chapter)).c_str(),320,240);
+            chapterArt=chapter<0?nullptr:decode(("chapter"+std::to_string(chapter)).c_str(),320,240,true);
             lastChapter=chapter;
         }
         roster.clear();
