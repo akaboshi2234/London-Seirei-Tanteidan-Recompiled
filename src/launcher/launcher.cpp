@@ -214,6 +214,7 @@ struct App {
     bool lowLatency=true;
     bool smokeRun=false;
     int aspect=0;
+    float buttonScale=1.f;
     SDL_Texture* landscape{};
     std::vector<unsigned char> widePixels;
     bool command(const char* op,Str arg="0"){
@@ -1380,15 +1381,17 @@ struct App {
         loadArt();
         bool home=page=="home";
         bool portrait=dim.y>dim.x*1.08f;
+        buttonScale=portrait?1.25f:1.f;
         float split=!portrait&&dim.x>=(home?820:1010)&&dim.y>=540?dim.x-(home?std::clamp(dim.x*.43f,390.f,570.f):620.f):0;
         backdrop(dim,split);
-        float w=std::min(home?460.f:555.f,dim.x-split-64);
+        float w=std::min(portrait?(home?900.f:720.f):(home?460.f:555.f),dim.x-split-64);
         float top=portrait?(home?dim.y*.40f:26.f):std::max(26.f,(dim.y-(home?(split?540:615):670))/2);
         SetCursorPos({split+(dim.x-split-w)/2,top});
         // Keep independent scrolling, but navigate buttons directly rather
         // than requiring activation of the child window first.
         const Str shown=page;
         BeginChild(shown.c_str(),{w,dim.y-top-26},ImGuiChildFlags_NavFlattened);
+        if(portrait)PushFont(nullptr,20);
         childPos=GetWindowPos();childSize=GetWindowSize();childScrollMax=GetScrollMaxY();
         // Touch drag scrolling for list-heavy pages (the language list and other
         // selectable lists do not scroll from the mouse wheel on Android).
@@ -1644,6 +1647,7 @@ struct App {
                 PopStyleColor();
             }
         }
+        if(portrait)PopFont();
         EndChild();
         if(ngplusDialog)OpenPopup("##ngplusConfirm");
         ngplusWarningShown=false;

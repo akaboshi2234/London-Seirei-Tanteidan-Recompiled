@@ -187,7 +187,7 @@
         // Show the localized label but seed the ImGui ID with the action key,
         // so identical translations for two actions can never share an ID.
         const Str label=Str(tr(key))+(std::string_view(key)=="resume"?resumeLabel:Str{})+"##"+key;
-        if(page!="home")return Button(label.c_str(),{-1,40});
+        if(page!="home")return Button(label.c_str(),{-1,40*buttonScale});
         const std::string_view id(key);
         bool primary=id=="resume"||(id=="play"&&playPrimary);
         PushStyleVar(ImGuiStyleVar_ButtonTextAlign,{0,.5f});
@@ -198,7 +198,7 @@
             PushStyleColor(ImGuiCol_ButtonActive,ImVec4(.78f,.57f,.29f,1));
             PushStyleColor(ImGuiCol_Text,ImVec4(.075f,.15f,.12f,1));
         }
-        bool pressed=Button(label.c_str(),{-1,primary?54.f:41.f});
+        bool pressed=Button(label.c_str(),{-1,(primary?54.f:41.f)*buttonScale});
         auto a=GetItemRectMin(),b=GetItemRectMax();
         auto d=GetWindowDrawList();
         auto c=primary?GetColorU32(ImGuiCol_Text):GetColorU32(ImVec4(.85f,.7f,.44f,1));
