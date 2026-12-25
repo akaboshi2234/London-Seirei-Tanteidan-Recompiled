@@ -673,7 +673,10 @@ struct App {
             SDL_WINDOW_RESIZABLE|(smoke?SDL_WINDOW_HIDDEN:0));
         applyWindowIcon(win);
         if(win)SDL_SetWindowMinimumSize(win,400,240);
-        if(!win || !(renderer=SDL_CreateRenderer(win,"opengl") ?: SDL_CreateRenderer(win,nullptr))) throw std::runtime_error(SDL_GetError());
+        if(!win)throw std::runtime_error(SDL_GetError());
+        renderer=SDL_CreateRenderer(win,"opengl");
+        if(!renderer)renderer=SDL_CreateRenderer(win,nullptr);
+        if(!renderer)throw std::runtime_error(SDL_GetError());
         screen=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,640,480);
         preview=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,320,240);
         if(!screen || !preview) throw std::runtime_error(SDL_GetError());
