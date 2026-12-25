@@ -673,7 +673,7 @@ struct App {
             SDL_WINDOW_RESIZABLE|(smoke?SDL_WINDOW_HIDDEN:0));
         applyWindowIcon(win);
         if(win)SDL_SetWindowMinimumSize(win,400,240);
-        if(!win || !(renderer=SDL_CreateRenderer(win,nullptr))) throw std::runtime_error(SDL_GetError());
+        if(!win || !(renderer=SDL_CreateRenderer(win,"opengl") ?: SDL_CreateRenderer(win,nullptr))) throw std::runtime_error(SDL_GetError());
         screen=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,640,480);
         preview=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,320,240);
         if(!screen || !preview) throw std::runtime_error(SDL_GetError());
@@ -1387,11 +1387,18 @@ struct App {
         uiScale=std::clamp((portrait?dim.y/1000.f:dim.y/720.f),1.f,2.4f);
         if(uiScale!=uiStyleScale){GetStyle().ScaleAllSizes(uiScale/uiStyleScale);uiStyleScale=uiScale;}
         GetIO().FontGlobalScale=uiScale;
-        buttonScale=portrait?(home?std::min(uiScale,1.75f):uiScale):1.f;
-        float split=!portrait&&dim.x>=(home?820:1010)&&dim.y>=540?dim.x-(home?std::clamp(dim.x*.43f,390.f,570.f):620.f):0;
+        buttonScale=portrait?(home?std::min(uiScale,1.75f):uiScale):uiScale;
+        float content=0.f;
+        if(!portrait && dim.x>=(home?820:1010) && dim.y>=540){
+            content=(home?std::clamp(dim.x*.43f,390.f,570.f):620.f)*uiScale;
+            content=std::min(content,std::max(0.f,dim.x-260.f));
+        }
+        float split=!portrait&&dim.x>=(home?820:1010)&&dim.y>=540?dim.x-content:0;
         backdrop(dim,split);
-        float w=std::min(portrait?(home?std::min(980.f,dim.x-64):dim.x-64):(home?460.f:555.f),dim.x-split-64);
-        float top=portrait?(home?dim.y*.40f:26.f):std::max(26.f,(dim.y-(home?(split?540:615):670))/2);
+        float baseW=portrait?(home?std::min(980.f,dim.x-64):dim.x-64):(home?460.f:555.f)*uiScale;
+        float w=std::min(baseW,dim.x-split-64);
+        float baseH=(home?(split?540.f:615.f):670.f)*uiScale;
+        float top=portrait?(home?dim.y*.40f:26.f):std::max(26.f,(dim.y-baseH)/2);
         SetCursorPos({split+(dim.x-split-w)/2,top});
         // Keep independent scrolling, but navigate buttons directly rather
         // than requiring activation of the child window first.
@@ -3088,7 +3095,7 @@ bool confirmRuntimeMigration(const RuntimeCheck& check,const fs::path& data,cons
         if(!win)throw std::runtime_error(SDL_GetError());
         SDL_SetWindowMinimumSize(win,560,400);
         SDL_SetWindowPosition(win,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED);
-        renderer=SDL_CreateRenderer(win,nullptr);
+        renderer=SDL_CreateRenderer(win,"opengl");if(!renderer)renderer=SDL_CreateRenderer(win,nullptr);
         if(!renderer)throw std::runtime_error(SDL_GetError());
         SDL_SetRenderVSync(renderer,1);
         CreateContext();
@@ -3221,7 +3228,7 @@ fs::path launchPreparation(InstallRequest request,const fs::path& base,InstallPr
         if(!win)throw std::runtime_error(SDL_GetError());
         SDL_SetWindowMinimumSize(win,560,400);
         SDL_SetWindowPosition(win,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED);
-        renderer=SDL_CreateRenderer(win,nullptr);
+        renderer=SDL_CreateRenderer(win,"opengl");if(!renderer)renderer=SDL_CreateRenderer(win,nullptr);
         if(!renderer)throw std::runtime_error(SDL_GetError());
         SDL_SetRenderVSync(renderer,1);
         CreateContext();

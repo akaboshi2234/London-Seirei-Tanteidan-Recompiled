@@ -438,12 +438,6 @@ static void writeSaveJob(const PendingSave& job){
     if(!job.preview.empty())writeFile(slot.dir/"preview.rgb",job.preview);
 }
 static void pendingSaveWorker(){
-#ifdef __linux__
-    // The snapshot is already captured; finish the file work only on spare
-    // CPU so the write never competes with the frame being presented.
-    sched_param idle{};
-    sched_setscheduler(0,SCHED_IDLE,&idle);
-#endif
     for(;;){
         PendingSave job;
         {
@@ -486,6 +480,18 @@ static void flushPendingSaves(){
         }
     }
     if(failed)throw std::runtime_error(message.empty()?"Save failed":message);
+}
+static void shutdownPendingSaves(){
+    if(!pendingSaveStarted)return;
+    {
+        std::unique_lock<std::mutex> lock(pendingSaveMutex);
+        pendingSaveCv.wait(lock,[]{return pendingSaves.empty()&&!pendingSaveBusy;});
+        pendingSaveQuit=true;
+    }
+    pendingSaveCv.notify_all();
+    if(pendingSaveThread.joinable())pendingSaveThread.join();
+    pendingSaveStarted=false;
+    pendingSaveQuit=false;
 }
 static void enqueuePendingSave(PendingSave&& job){
     startSaveWriter();
@@ -3456,7 +3462,8 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
         S op=operation,arg=argument;
         // Save files may still be settling in the background writer; every op
         // except the per-frame tick reads or replaces them.
-        if(op!="playTick"&&op!="tick")flushPendingSaves();
+        if(op=="save"||op=="load"||op=="preview"||op=="new"||op=="newGamePlus"||
+           op=="resumeCampaign"||op=="stop")flushPendingSaves();
         if(op=="campaign"){
             auto saved=lastCampaign(slots);
             auto current=game?readCampaign(game->cpu.ram):saved;
@@ -4712,11 +4719,13 @@ int main(int argc,char** argv){
 
 
             testMenuStrings();testPortuguese();testPageArchive();testMusic();testRun(false);testRun(true);
+            shutdownPendingSaves();
             musicExportShutdown();
             return 0;
         }
         int result=launch(dispatch,direct?2:int(smoke));
         if(importing.valid())importing.get();
+        shutdownPendingSaves();
         musicExportShutdown();
         return result;
     }catch(const std::exception& e){
