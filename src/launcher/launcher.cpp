@@ -1233,7 +1233,6 @@ struct App {
         }
 
         if(changed)editPicture();
-        if(Checkbox((Str(tr("lowLatency"))+"##lowLatency").c_str(),&lowLatency))store();
     }
     void audioOptions(){
         if(SliderInt((Str(tr("volume"))+"##volume").c_str(),&volume,0,100,"%d%%")){
@@ -2805,12 +2804,13 @@ struct App {
         while(SDL_PollEvent(&drain)){}
         if(FrameClock::waitInput(SDL_GetTicksNS()+12000000ull))
             throw std::runtime_error("Menu wait without input");
-        // 4. Option persistence.
-        const bool saved=lowLatency;
-        lowLatency=false;store();
-        if(!command("init")||state["config"].value("lowLatency",true)!=false)
-            throw std::runtime_error("Low latency option persistence");
-        lowLatency=saved;store();
+        // 4. Low latency is always on; a legacy saved false is ignored.
+        cfg["lowLatency"]=false;
+        readDisplay();
+        if(!lowLatency)throw std::runtime_error("Low latency forced on");
+        store();
+        if(!command("init")||state["config"].value("lowLatency",true)!=true)
+            throw std::runtime_error("Low latency persistence");
         std::cout<<"PASS input latency: frame grid, early menu wake, late vsync ticks "
                  <<"(60 Hz model mean "<<legacyMean<<" -> "<<lateMean<<" ms, worst "
                  <<legacyWorst<<" -> "<<lateWorst<<" ms) and option persistence\n";

@@ -17,7 +17,7 @@
         }else manualView=picture();
         if(viewMode!=Manual)applyPreset(viewMode);
         eco=cfg.value("eco",true);
-        lowLatency=cfg.value("lowLatency",true);
+        lowLatency=true; // always on; legacy saved false is ignored
         touchOn=cfg.value("touchOn",true);
         touchSize=number("touchSize",100,65,105);
         touchAlpha=number("touchAlpha",82,20,100);
