@@ -217,7 +217,9 @@ struct App {
     float buttonScale=1.f;
     float uiScale=1.f,uiStyleScale=1.f;
     SDL_Texture* landscape{};
+    SDL_Texture* tallTex{};
     std::vector<unsigned char> widePixels;
+    std::vector<unsigned char> tallPixels;
     bool command(const char* op,Str arg="0"){
         if(host(op,arg.c_str(),0,rgb.data(),pcm.data(),output)<0){ error=output; return false; }
         if(Str(op)=="save"||Str(op)=="stop"||Str(op)=="load"||Str(op)=="new"||Str(op)=="newGamePlus"||Str(op)=="replay"||Str(op)=="resumeCampaign")refreshCampaign=true;
@@ -1696,6 +1698,11 @@ struct App {
         constexpr int widths[]={320,427,384,560};
         return widths[choice];
     }
+    static int viewHeight(int choice,int w,int h){
+        if(choice==4 && h>w)
+            return std::clamp(int(std::lround(320.0*h/std::max(1,w))),240,800);
+        return 240;
+    }
     bool frame(int testRate=0){
         GetIO().FontGlobalScale=1.f;
         int outputW=0,outputH=0;
@@ -1704,6 +1711,7 @@ struct App {
         int w=safe.w,h=safe.h;
         int viewAspect=aspect;
         int requested=viewWidth(viewAspect,w,h);
+        int requestedH=viewHeight(viewAspect,w,h);
         if(requested>320 && !landscape){
             landscape=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,1120,480);
             if(landscape){
@@ -1711,11 +1719,18 @@ struct App {
                 SDL_SetTextureScaleMode(landscape,SDL_SCALEMODE_NEAREST);
             }else{error=SDL_GetError();aspect=0;requested=320;}
         }
-        auto* pixels=requested>320?widePixels.data():rgb.data();
+        if(requestedH>240 && !tallTex){
+            tallTex=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,640,1600);
+            if(tallTex){
+                tallPixels.resize(size_t(320)*800*3);
+                SDL_SetTextureScaleMode(tallTex,SDL_SCALEMODE_NEAREST);
+            }else{error=SDL_GetError();aspect=0;requested=viewWidth(0,w,h);requestedH=240;}
+        }
+        auto* pixels=requestedH>240?tallPixels.data():(requested>320?widePixels.data():rgb.data());
         int rate=playRate();
         if(testRate)rate=testRate;
         int result=0;
-        const auto widthArg=std::to_string(requested);
+        const auto widthArg=requestedH>240?("320x"+std::to_string(requestedH)):std::to_string(requested);
         const std::string viewArg=rate==2?widthArg+":ff":widthArg;
         const int controls=input();
         result=host(rate<0?"rewind":"playTick",viewArg.c_str(),controls,pixels,pcm.data(),output);
@@ -1728,14 +1743,15 @@ struct App {
         }
 
         int width=(result&2)?requested:320;
-        auto dest=fitGame(safe,width);
-        postProcess(pixels,width,240);
-        int outW=width,outH=240;
+        int height=(result&2)?requestedH:240;
+        auto dest=fitGame(safe,width,height);
+        postProcess(pixels,width,height);
+        int outW=width,outH=height;
         unsigned char* upload=pixels;
         if(ssaa){
-            outW=width*2;outH=480;
+            outW=width*2;outH=height*2;
             postPixels.resize(size_t(outW)*outH*3);
-            for(int y=0;y<240;++y){
+            for(int y=0;y<height;++y){
                 for(int x=0;x<width;++x){
                     const unsigned char* s=pixels+(size_t(y)*width+x)*3;
                     for(int dy=0;dy<2;++dy){
@@ -1748,7 +1764,7 @@ struct App {
             }
             upload=postPixels.data();
         }
-        auto* texture=width==320?screen:landscape;
+        auto* texture=height>240?tallTex:(width==320?screen:landscape);
         SDL_SetTextureScaleMode(texture,(ssaa||textureFilter==1)?SDL_SCALEMODE_LINEAR:SDL_SCALEMODE_NEAREST);
         SDL_Rect update{0,0,outW,outH};
         SDL_FRect source{0,0,float(outW),float(outH)};
@@ -1775,7 +1791,7 @@ struct App {
             if(dest.y>safe.y+.5f){row(15,45,.5f,tr,tg,tb);row(15,45,1.f,tr2,tg2,tb2);quad(safe.y,dest.y,tr,tg,tb,tr2,tg2,tb2);}
             if(dest.y+dest.h<safe.y+safe.h-.5f){row(195,224,1.f,br,bg,bb);row(195,224,.5f,br2,bg2,bb2);quad(dest.y+dest.h,safe.y+safe.h,br,bg,bb,br2,bg2,bb2);}
         }
-        scanlines(dest,dest.h/240.f);
+        scanlines(dest,dest.h/height);
 #ifdef __ANDROID__
         touchAspect=std::clamp(float(safe.w)/std::max(1,safe.h),0.3f,3.f);
         touchDraw(safe.x,safe.y,w,h);

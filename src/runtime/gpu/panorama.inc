@@ -1,16 +1,19 @@
 // Passive second render target. Neither the mirror nor the decoder is serialized.
 namespace {
 constexpr int maxView=560;
+constexpr int maxTall=800;
 struct ExtraBlock {
     std::vector<uint8_t> source;
     uint16_t data[160*128];
 };
 struct MapView {
     Machine* owner=nullptr;
-    int width=0,building=-1;
+    int width=0,height=240,building=-1;
     bool ready[2]{};
     int strips=0,leftEdge[2]{},rightEdge[2]{};
+    int mapTop[2]{},mapBottom[2]{};
     uint16_t frames[2][240*maxView]{};
+    std::vector<uint16_t> tallFrames[2];
     std::unique_ptr<Machine> canvas,decoder;
     ExtraBlock cache[12];
     unsigned hand=0;
@@ -97,6 +100,47 @@ struct MapView {
             }
             y+=nrows;
         }
+        if(height>240&&width==320){
+            const int topExtra=(height-240)/2;
+            const int bottomExtra=height-240-topExtra;
+            auto& tall=tallFrames[page];
+            if(tall.size()!=size_t(320)*height)tall.assign(size_t(320)*height,0);
+            else std::fill(tall.begin(),tall.end(),0);
+            // Rows above and below the original 240-line view come from the
+            // same map blocks; rows outside the map stay empty for surroundV.
+            auto fillRows=[&](int outStart,int count,int syStart){
+                for(int y=0;y<count;){
+                    int sy=syStart+y;
+                    if(sy>=rows*128)break;
+                    if(sy<0){y+=std::min(-sy,count-y);continue;}
+                    int nrows=std::min(128-sy%128,count-y);
+                    for(int x=first;x<last;){
+                        int sx=x0+x,id=(sy/128)*cols+sx/160;
+                        const uint8_t* tile=nullptr;
+                        for(int i=0;i<9;i++)if(ring[i]==id && ring[i+10]<9){
+                            tile=ring+24+40960*ring[i+10];break;
+                        }
+                        if(!tile)tile=reinterpret_cast<const uint8_t*>(extra(m,id,map,kind));
+                        if(!tile)return false;
+                        int stop=x+std::min(160-sx%160,last-x);
+                        while(x<stop){
+                            sx=x0+x;
+                            int n=std::min(16-sx%16,stop-x);
+                            int offset=2048*((sx%160)/16)+16*(sy%128)+sx%16;
+                            for(int j=0;j<nrows;++j)
+                                std::memcpy(tall.data()+size_t(outStart+y+j)*320+x,tile+2*(offset+j*16),2*n);
+                            x+=n;
+                        }
+                    }
+                    y+=nrows;
+                }
+                return true;
+            };
+            mapTop[page]=std::max(0,topExtra-y0);
+            mapBottom[page]=std::min(height,topExtra+rows*128-y0);
+            if(topExtra&&!fillRows(0,topExtra,y0-topExtra))return false;
+            if(bottomExtra&&!fillRows(topExtra+240,bottomExtra,y0+240))return false;
+        }
         building=page;strips=0;
         return true;
     }
@@ -180,6 +224,22 @@ struct MapView {
         // Only expose a mirror synchronized with the displayed PSX page.
         for(int y=15;y<225;y++)
             if(std::memcmp(original+y*1024+15,view+y*width+15+margin,289*2))return false;
+        if(height>240){
+            const int topExtra=(height-240)/2;
+            const auto& tall=tallFrames[page];
+            const bool tallOk=tall.size()==size_t(320)*height;
+            for(int y=0;y<height;y++){
+                const bool central=y>=topExtra&&y<topExtra+240;
+                for(int x=0;x<width;x++){
+                    U px;
+                    if(central)px=view[(y-topExtra)*width+x];
+                    else if(tallOk)px=tall[size_t(y)*320+x];
+                    else px=0;
+                    for(U k=0;k<15;k+=5)*dst++=uint8_t(((px>>k)&31)*255/31);
+                }
+            }
+            return true;
+        }
         for(int y=0;y<240;y++)for(int x=0;x<width;x++){
             U px=view[y*width+x];
             for(U k=0;k<15;k+=5)*dst++=uint8_t(((px>>k)&31)*255/31);
@@ -214,21 +274,83 @@ static void surround(uint8_t* dst,int width,int first,int last){
         }
     }
 }
+// Same muted fill for missing rows above and below a tall view.
+static void surroundV(uint8_t* dst,int width,int height,int topStart,int bottomStart,
+                      int topSrc0,int topSrc1,int botSrc0,int botSrc1){
+    if(topStart>0){
+        const int rows=std::max(1,topSrc1-topSrc0+1);
+        std::vector<int> col(size_t(width)*3);
+        for(int x=0;x<width;x++){
+            int a=std::max(0,x-30),b=std::min(width,x+31);
+            for(int k=0;k<3;k++){
+                int sum=0;
+                for(int yy=topSrc0;yy<=topSrc1;yy++)
+                    for(int xx=a;xx<b;xx++)sum+=dst[3*(size_t(yy)*width+xx)+k];
+                col[3*x+k]=sum/((b-a)*rows);
+            }
+        }
+        for(int d=1;d<=topStart;d++){
+            int gain=188-84*d/topStart;
+            unsigned char* row=dst+size_t(topStart-d)*width*3;
+            for(int x=0;x<width;x++)for(int k=0;k<3;k++)row[3*x+k]=uint8_t(col[3*x+k]*gain/256);
+        }
+    }
+    if(bottomStart<height-1){
+        int span=height-1-bottomStart;
+        const int rows=std::max(1,botSrc1-botSrc0+1);
+        std::vector<int> col(size_t(width)*3);
+        for(int x=0;x<width;x++){
+            int a=std::max(0,x-30),b=std::min(width,x+31);
+            for(int k=0;k<3;k++){
+                int sum=0;
+                for(int yy=botSrc0;yy<=botSrc1;yy++)
+                    for(int xx=a;xx<b;xx++)sum+=dst[3*(size_t(yy)*width+xx)+k];
+                col[3*x+k]=sum/((b-a)*rows);
+            }
+        }
+        for(int d=1;d<=span;d++){
+            int gain=188-84*d/span;
+            unsigned char* row=dst+size_t(bottomStart+d)*width*3;
+            for(int x=0;x<width;x++)for(int k=0;k<3;k++)row[3*x+k]=uint8_t(col[3*x+k]*gain/256);
+        }
+    }
+}
 static MapView panorama;
 }
 static void observePacket(const Machine& m){
     if(panorama.owner==&m)panorama.observe(m);
 }
-EXPORT void view_begin(Machine* m,int width){
-    if(width<=320||width>maxView)m=nullptr;
-    if(panorama.owner!=m||panorama.width!=width){
-        panorama.owner=m;panorama.width=width;panorama.building=-1;
+EXPORT void view_begin(Machine* m,int width,int height){
+    if(!((width>320&&width<=maxView&&height==240)||
+         (width==320&&height>240&&height<=maxTall)))m=nullptr;
+    if(panorama.owner!=m||panorama.width!=width||panorama.height!=height){
+        panorama.owner=m;panorama.width=width;panorama.height=height;panorama.building=-1;
         panorama.ready[0]=panorama.ready[1]=false;
     }
 }
-EXPORT int view_rgb(Machine* m,uint8_t* dst,int width){
-    if(!m||!dst||width<=320||width>maxView)return 0;
-    if(panorama.owner==m && panorama.width==width && panorama.read(*m,dst)){
+EXPORT int view_rgb(Machine* m,uint8_t* dst,int width,int height){
+    if(!m||!dst)return 0;
+    if(height>240){
+        if(width!=320||height>maxTall)return 0;
+        const int topExtra=(height-240)/2;
+        if(panorama.owner==m && panorama.width==width && panorama.height==height &&
+           panorama.read(*m,dst)){
+            int page=(m->display>>10)/240;
+            int top=panorama.mapTop[page],bottom=panorama.mapBottom[page]-1;
+            surroundV(dst,width,height,top,bottom,top,top,bottom,bottom);
+            return 1;
+        }
+        std::vector<uint8_t> temp(size_t(320)*240*3);
+        rgb(m,temp.data());
+        std::memset(dst,0,size_t(width)*height*3);
+        for(int y=0;y<240;y++)
+            std::memcpy(dst+size_t(topExtra+y)*width*3,temp.data()+size_t(y)*320*3,320*3);
+        surroundV(dst,width,height,topExtra,topExtra+239,
+                  topExtra+15,topExtra+45,topExtra+195,topExtra+224);
+        return 2;
+    }
+    if(width<=320||width>maxView)return 0;
+    if(panorama.owner==m && panorama.width==width && panorama.height==240 && panorama.read(*m,dst)){
         int page=(m->display>>10)/240;
         surround(dst,width,panorama.leftEdge[page],panorama.rightEdge[page]);
         return 1;

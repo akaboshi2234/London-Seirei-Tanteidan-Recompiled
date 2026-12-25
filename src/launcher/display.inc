@@ -72,14 +72,15 @@
         else if(screenLook==3)warmComposite(pixels,w,h,crtStrength);
         if(dither)dither15(pixels,w,h);
     }
-    void scanlines(SDL_FRect dest,float scale){
+    void scanlines(SDL_FRect dest,float scale,int rows=240){
         if((screenLook!=1 && screenLook!=2) || !crtStrength || scale<2)return;
-        std::array<SDL_FRect,240> lines;
-        for(int y=0;y<240;++y)
+        std::array<SDL_FRect,800> lines;
+        const int count=std::clamp(rows,1,800);
+        for(int y=0;y<count;++y)
             lines[y]={dest.x,roundf(dest.y+y*scale),dest.w,std::max(1.f,floorf(scale/3))};
         SDL_SetRenderDrawBlendMode(renderer,SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(renderer,0,0,0,Uint8(crtStrength*255/100));
-        SDL_RenderFillRects(renderer,lines.data(),int(lines.size()));
+        SDL_RenderFillRects(renderer,lines.data(),count);
         if(screenLook==2){
             std::array<SDL_FRect,560> cols;
             const int count=std::clamp(int(std::lround(dest.w/scale)),1,560);
@@ -88,15 +89,15 @@
             SDL_RenderFillRects(renderer,cols.data(),count);
         }
     }
-    static SDL_FRect fitGame(SDL_Rect area,int width){
+    static SDL_FRect fitGame(SDL_Rect area,int width,int height=240){
         // A 16:9 frame is 426.67 pixels wide at 240p. Undo the source
         // rounding when the viewport matches, without cropping the edges.
         if(area.w<=0||area.h<=0)return {};
         int w=area.w,h=area.h;
-        const double ideal=240.0*w/h;
+        const double ideal=double(height)*w/h;
         if(std::lround(ideal)!=width){
-            if(ideal>width)w=int(std::lround(h*double(width)/240));
-            else h=int(std::lround(w*240.0/width));
+            if(ideal>width)w=int(std::lround(h*double(width)/height));
+            else h=int(std::lround(w*double(height)/width));
         }
         return {float(area.x+(area.w-w)/2),float(area.y+(area.h-h)/2),float(w),float(h)};
     }
@@ -131,6 +132,8 @@
         auto narrow=fitGame({0,0,800,800},320);
         if(classic.x!=240||classic.y||classic.w!=1440||classic.h!=1080||
            narrow.y!=100||narrow.h!=600||narrow.w!=800)throw std::runtime_error("4:3 fit");
+        if(viewHeight(4,400,900)!=720||viewHeight(4,1200,900)!=240)
+            throw std::runtime_error("Tall view height");
         std::cout<<"PASS full viewport and proportional 4:3 fallback\n";
         if(screenLook!=1||crtStrength!=32||!dither)
             throw std::runtime_error("Display settings");

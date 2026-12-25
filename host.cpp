@@ -268,8 +268,8 @@ struct Module{
     unsigned (*takeEvents)()=nullptr;
     void (*audio)(Cpu*,short*)=nullptr;
     void (*rgb)(Cpu*,B*)=nullptr;
-    void (*viewBegin)(Cpu*,int)=nullptr;
-    int (*viewRgb)(Cpu*,B*,int)=nullptr;
+    void (*viewBegin)(Cpu*,int,int)=nullptr;
+    int (*viewRgb)(Cpu*,B*,int,int)=nullptr;
     void (*ptbrConfigureCodes)(const B*,const B*)=nullptr;
     void (*ptbrConfigureRanges)(const U*,const U*,int)=nullptr;
     void (*ptbrConfigureGlyphs)(const U*,const unsigned short*,int)=nullptr;
@@ -1859,11 +1859,11 @@ static std::unique_ptr<Game> game;
 // also needs its pixels because the renderer caches geometry outside Cpu.
 struct PastFrame {
     Game machine;
-    int width;
+    int width,height;
     std::vector<B> pixels;
     S caption;
-    PastFrame(const Game& g,int w,const B* rgb,const S& text):
-        machine(g),width(w),pixels(rgb,rgb+w*240*3),caption(text){}
+    PastFrame(const Game& g,int w,int h,const B* rgb,const S& text):
+        machine(g),width(w),height(h),pixels(rgb,rgb+size_t(w)*h*3),caption(text){}
 };
 // Ten snapshots per second, at most ~234 MiB including wide frames.
 static constexpr size_t kHistoryLimit=60;
@@ -3558,8 +3558,15 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             resetBattleState();
         }
         if(op=="rewind"){
-            int width=std::stoi(arg);
+            int width=320,height=240;
+            {
+                const S view=arg.substr(0,arg.find(':'));
+                const auto x=view.find('x');
+                if(x!=S::npos){width=std::stoi(view.substr(0,x));height=std::stoi(view.substr(x+1));}
+                else width=view.empty()?320:std::stoi(view);
+            }
             require(game && width>=320 && width<=560,"Invalid rewind");
+            require(height==240||(width==320&&height>240&&height<=800),"Invalid rewind height");
             out[0]=0;
             if(history.empty()){
                 module(game->english).rgb(&game->cpu,(B*)rgb);
@@ -3583,24 +3590,32 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             --rewindWait;
             const auto& past=history.back();
             memcpy(out,past.caption.c_str(),past.caption.size()+1);
-            if(width==past.width || past.width==320){
+            if((width==past.width && height==past.height) ||
+               (past.width==320 && past.height==240)){
                 memcpy(rgb,past.pixels.data(),past.pixels.size());
-                return past.width>320?3:1;
+                return (past.width>320||past.height>240)?3:1;
             }
             module(game->english).rgb(&game->cpu,(B*)rgb);
             return 1;
         }
         if(op=="tick"||op=="playTick"){
-            int width=arg.empty()?320:std::stoi(arg);
+            int width=320,height=240;
+            {
+                const S view=arg.substr(0,arg.find(':'));
+                const auto x=view.find('x');
+                if(x!=S::npos){width=std::stoi(view.substr(0,x));height=std::stoi(view.substr(x+1));}
+                else width=view.empty()?320:std::stoi(view);
+            }
             const bool fastForward=arg.find(":ff")!=S::npos;
             require(width>=320&&width<=560,"Unsupported view width");
+            require(height==240||(width==320&&height>240&&height<=800),"Unsupported view height");
             auto& source=module(game->english);
             if(source.viewBegin){
                 if(game->refreshView){
-                    source.viewBegin(nullptr,0);
+                    source.viewBegin(nullptr,0,0);
                     game->refreshView=false;
                 }
-                source.viewBegin(&game->cpu,width);
+                source.viewBegin(&game->cpu,width,height);
             }
             int mapBefore=game->mapValue(),chapterBefore=game->chapterValue(),modeBefore=game->modeValue();
             // Battle speed and autobattle (Settings -> Gameplay). Subtick game
@@ -3688,9 +3703,9 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             }
             if(op=="playTick"&&game)fastLoadLastFade=game->fadeValue();
             if(portuguese&&game->english)patchEnglishDialogue(*game);
-            if(source.viewBegin&&(game->refreshView||restored))source.viewBegin(nullptr,0);
-            bool expanded=width>320 && source.viewRgb &&
-                source.viewRgb(&game->cpu,(B*)rgb,width);
+            if(source.viewBegin&&(game->refreshView||restored))source.viewBegin(nullptr,0,0);
+            bool expanded=(width>320||height>240) && source.viewRgb &&
+                source.viewRgb(&game->cpu,(B*)rgb,width,height);
             S caption=captionFor(*game);
             memcpy(out,caption.c_str(),caption.size()+1);
             if(op=="playTick"){
@@ -3699,7 +3714,7 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
                 // Ten snapshots per second, capped by kHistoryLimit.
                 if(history.empty() || ++elapsedTicks>=6){
                     if(history.size()>=kHistoryLimit)history.pop_front();
-                    history.emplace_back(*game,expanded?width:320,(B*)rgb,caption);
+                    history.emplace_back(*game,expanded?width:320,expanded?height:240,(B*)rgb,caption);
                     elapsedTicks=0;
                 }
             }
