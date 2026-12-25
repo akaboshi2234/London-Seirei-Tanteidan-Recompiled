@@ -3894,14 +3894,7 @@ static void setup(){
     while(std::getline(names,name)){
         if(name.empty())continue;
         fs::path file=base/name;
-        std::error_code ec;
-        Sint64 assetSize=-1;
-        if(SDL_IOStream* asset=SDL_IOFromFile(name.c_str(),"rb")){
-            assetSize=SDL_GetIOSize(asset);
-            SDL_CloseIO(asset);
-        }
-        if(assetSize>=0 && fs::is_regular_file(file,ec) && fs::file_size(file,ec)==uintmax_t(assetSize))
-            continue;
+        
         auto data=(char*)SDL_LoadFile(name.c_str(),&size);
         require(data!=nullptr,"Asset "+name);
         writeFile(file,S(data,size));SDL_free(data);
