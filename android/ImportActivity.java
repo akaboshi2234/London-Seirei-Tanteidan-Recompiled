@@ -140,8 +140,13 @@ public class ImportActivity extends Activity {
         return expected;
     }
 
-    private void copyAsset(String entry, String target, long[] copied, long total) throws Exception {
+    private void copyAsset(String entry, String target, long expected, long[] copied, long total) throws Exception {
         File out = new File(getFilesDir(), target);
+        if (out.isFile() && out.length() == expected) {
+            copied[0] += expected;
+            progressUpdate(copied[0], total, entry);
+            return;
+        }
         out.getParentFile().mkdirs();
         File tmp = new File(out.getPath() + ".partial");
         try (InputStream in = getAssets().open(entry);
@@ -182,11 +187,11 @@ public class ImportActivity extends Activity {
         long total = 0;
         for (String[] fields : expected.values()) total += Long.parseLong(fields[1]);
         long[] copied = {0};
-        copyAsset("original.iso", "profile/disc.iso", copied, total);
+        copyAsset("original.iso", "profile/disc.iso", Long.parseLong(original[1]), copied, total);
 
         for (String entry : expected.keySet()) {
             if (entry.equals("original.iso")) continue;
-            copyAsset(entry, "private-v1/" + entry, copied, total);
+            copyAsset(entry, "private-v1/" + entry, Long.parseLong(expected.get(entry)[1]), copied, total);
         }
         marker.createNewFile();
         runOnUiThread(this::launch);
