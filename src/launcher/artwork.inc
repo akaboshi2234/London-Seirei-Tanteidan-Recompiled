@@ -68,7 +68,6 @@
         }
     }
     void loadArt(){
-#ifndef __ANDROID__
         if((triedArt&&!refreshCampaign&&cover)||state.value("busy",false))return;
         const bool ready=state.value("ready",false);
         auto decode=[&](const char* key,int w,int h)->SDL_Texture*{
@@ -109,7 +108,6 @@
         roster.clear();
         for(char id:data.substr(data.find(':')+1))
             if(id>='0'&&id<='3'&&cast[id-'0'])roster+=id;
-#endif
     }
     static constexpr ImU32 brass=IM_COL32(208,166,96,255);
     static constexpr ImU32 ivory=IM_COL32(255,235,192,255);
