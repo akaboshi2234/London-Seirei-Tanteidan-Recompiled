@@ -921,7 +921,7 @@ struct App {
                     Str blocks=trf("memCardBlocks",file.value("blocks",0));
                     Str line=label+"  —  "+blocks;
                     PushID(i);
-                    if(Selectable((line+"##cardFile").c_str(),cardSaveIndex==i,0,{0,24}))cardSaveIndex=i;
+                    if(Selectable((line+"##cardFile").c_str(),cardSaveIndex==i,0,{0,24*buttonScale}))cardSaveIndex=i;
                     if(IsItemHovered()){
                         Str name=file.value("name",Str{});
                         if(!name.empty())SetTooltip("%s",name.c_str());
@@ -945,22 +945,22 @@ struct App {
             {"PlayStation memory card","mcd;mcr;gme"},{"All files","*"}};
         static const SDL_DialogFileFilter saveFilters[]={
             {"PlayStation single save","mcs;psv"},{"All files","*"}};
-        if(Button((Str(tr("memCardImport"))+"##memCardImport").c_str(),{col,28})){
+        if(Button((Str(tr("memCardImport"))+"##memCardImport").c_str(),{col,28*buttonScale})){
             cardPickAction=1;cardPickSlot=cardSlot;
             SDL_ShowOpenFileDialog(cardSelected,nullptr,win,cardFilters,2,nullptr,false);
         }
         SameLine();
-        if(Button((Str(tr("memCardExport"))+"##memCardExport").c_str(),{col,28})){
+        if(Button((Str(tr("memCardExport"))+"##memCardExport").c_str(),{col,28*buttonScale})){
             cardPickAction=2;cardPickSlot=cardSlot;
             SDL_ShowSaveFileDialog(cardSelected,nullptr,win,cardFilters,2,nullptr);
         }
-        if(Button((Str(tr("memCardImportSave"))+"##memCardImportSave").c_str(),{col,28})){
+        if(Button((Str(tr("memCardImportSave"))+"##memCardImportSave").c_str(),{col,28*buttonScale})){
             cardPickAction=3;cardPickSlot=cardSlot;
             SDL_ShowOpenFileDialog(cardSelected,nullptr,win,saveFilters,2,nullptr,false);
         }
         SameLine();
         BeginDisabled(files.empty());
-        if(Button((Str(tr("memCardExportSave"))+"##memCardExportSave").c_str(),{col,28})){
+        if(Button((Str(tr("memCardExportSave"))+"##memCardExportSave").c_str(),{col,28*buttonScale})){
             cardPickAction=4;cardPickSlot=cardSlot;
             cardPickName=files[cardSaveIndex].value("name",Str{});
             SDL_ShowSaveFileDialog(cardSelected,nullptr,win,saveFilters,2,nullptr);
