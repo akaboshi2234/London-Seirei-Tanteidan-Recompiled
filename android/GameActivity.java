@@ -28,6 +28,86 @@ public class GameActivity extends SDLActivity {
         super.onDestroy();
     }
 
+    private static final int REQUEST_MUSIC_FOLDER = 4701;
+    private static String musicFolderUri = null;
+
+    // Music download destination picker (SAF). The chosen tree URI is polled by
+    // the native launcher; exported WAVs are copied into it by copyMusicFiles().
+    public static void chooseMusicFolder() {
+        GameActivity activity = current;
+        if (activity == null) return;
+        activity.runOnUiThread(() -> {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            try {
+                activity.startActivityForResult(intent, REQUEST_MUSIC_FOLDER);
+            } catch (Exception ignored) {}
+        });
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_MUSIC_FOLDER && resultCode == RESULT_OK && data != null) {
+            android.net.Uri uri = data.getData();
+            if (uri != null) {
+                try {
+                    getContentResolver().takePersistableUriPermission(uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                } catch (Exception ignored) {}
+                musicFolderUri = uri.toString();
+            }
+        }
+    }
+
+    public static String takeMusicFolder() {
+        String uri = musicFolderUri;
+        musicFolderUri = null;
+        return uri;
+    }
+
+    public static void copyMusicFiles(String uri, String srcDir) {
+        GameActivity activity = current;
+        if (activity == null || uri == null || srcDir == null) return;
+        try {
+            android.net.Uri tree = android.net.Uri.parse(uri);
+            String docId = android.provider.DocumentsContract.getTreeDocumentId(tree);
+            android.net.Uri dir = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, docId);
+            java.io.File[] files = new java.io.File(srcDir).listFiles();
+            if (files == null) return;
+            for (java.io.File file : files) {
+                if (!file.isFile() || !file.getName().toLowerCase().endsWith(".wav")) continue;
+                android.net.Uri out = android.provider.DocumentsContract.createDocument(
+                    activity.getContentResolver(), dir, "audio/wav", file.getName());
+                if (out == null) continue;
+                try (java.io.InputStream in = new java.io.FileInputStream(file);
+                     java.io.OutputStream os = activity.getContentResolver().openOutputStream(out)) {
+                    if (os == null) continue;
+                    byte[] buffer = new byte[1 << 16];
+                    int n;
+                    while ((n = in.read(buffer)) > 0) os.write(buffer, 0, n);
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    public static void openMusicFolder() {
+        GameActivity activity = current;
+        if (activity == null || musicFolderUri == null) return;
+        activity.runOnUiThread(() -> {
+            try {
+                android.net.Uri tree = android.net.Uri.parse(musicFolderUri);
+                String docId = android.provider.DocumentsContract.getTreeDocumentId(tree);
+                android.net.Uri dir = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, docId);
+                Intent intent = new Intent(Intent.ACTION_VIEW);
+                intent.setDataAndType(dir, android.provider.DocumentsContract.Document.MIME_TYPE_DIR);
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(intent);
+            } catch (Exception ignored) {}
+        });
+    }
+
     // Called by the native launcher from Settings > Advanced. Reopens the
     // import screen even when the recompilation marker already exists.
     public static void startImport() {

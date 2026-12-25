@@ -178,5 +178,7 @@
   "textureFilter": "紋理過濾",
   "filterNearest": "最近鄰",
   "filterBilinear": "雙線性",
-  "ssaa2x": "SSAA 2x"
+  "ssaa2x": "SSAA 2x",
+  "musicDownloaded": "已下載",
+  "musicDownloadedAt": "已下載到 %s"
 }

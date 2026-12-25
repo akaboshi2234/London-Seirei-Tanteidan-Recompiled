@@ -178,5 +178,7 @@
   "textureFilter": "テクスチャフィルター",
   "filterNearest": "ニアレスト",
   "filterBilinear": "バイリニア",
-  "ssaa2x": "SSAA 2x"
+  "ssaa2x": "SSAA 2x",
+  "musicDownloaded": "ダウンロード済み",
+  "musicDownloadedAt": "%s にダウンロードしました"
 }

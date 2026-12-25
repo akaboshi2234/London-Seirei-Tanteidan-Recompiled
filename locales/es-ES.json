@@ -178,5 +178,7 @@
   "textureFilter": "Filtro de textura",
   "filterNearest": "Nearest",
   "filterBilinear": "Bilinear",
-  "ssaa2x": "SSAA 2x"
+  "ssaa2x": "SSAA 2x",
+  "musicDownloaded": "Descargada",
+  "musicDownloadedAt": "Descargada en %s"
 }

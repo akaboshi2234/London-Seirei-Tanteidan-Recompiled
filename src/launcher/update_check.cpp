@@ -453,6 +453,83 @@ void androidStartImport() {
     if (env->ExceptionCheck()) env->ExceptionClear();
     env->DeleteLocalRef(cls);
 }
+
+// Music export on Android: the SAF tree picker, the result poll, copying the
+// exported WAVs into the chosen tree and opening that folder in the file manager.
+void androidChooseMusicFolder() {
+    void* raw = SDL_GetAndroidJNIEnv();
+    if (!raw) return;
+    JNIEnv* env = static_cast<JNIEnv*>(raw);
+    jclass cls = env->FindClass("org/londonrecompiled/game/GameActivity");
+    if (!cls) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return;
+    }
+    jmethodID method = env->GetStaticMethodID(cls, "chooseMusicFolder", "()V");
+    if (method) env->CallStaticVoidMethod(cls, method);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    env->DeleteLocalRef(cls);
+}
+
+std::string androidTakeMusicFolder() {
+    void* raw = SDL_GetAndroidJNIEnv();
+    if (!raw) return {};
+    JNIEnv* env = static_cast<JNIEnv*>(raw);
+    jclass cls = env->FindClass("org/londonrecompiled/game/GameActivity");
+    if (!cls) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return {};
+    }
+    std::string out;
+    jmethodID method = env->GetStaticMethodID(cls, "takeMusicFolder", "()Ljava/lang/String;");
+    if (method) {
+        jstring value = static_cast<jstring>(env->CallStaticObjectMethod(cls, method));
+        if (value) {
+            const char* chars = env->GetStringUTFChars(value, nullptr);
+            if (chars) { out = chars; env->ReleaseStringUTFChars(value, chars); }
+            env->DeleteLocalRef(value);
+        }
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    env->DeleteLocalRef(cls);
+    return out;
+}
+
+void androidCopyMusic(const std::string& uri, const std::string& srcDir) {
+    void* raw = SDL_GetAndroidJNIEnv();
+    if (!raw) return;
+    JNIEnv* env = static_cast<JNIEnv*>(raw);
+    jclass cls = env->FindClass("org/londonrecompiled/game/GameActivity");
+    if (!cls) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return;
+    }
+    jmethodID method = env->GetStaticMethodID(cls, "copyMusicFiles", "(Ljava/lang/String;Ljava/lang/String;)V");
+    if (method) {
+        jstring jUri = env->NewStringUTF(uri.c_str());
+        jstring jDir = env->NewStringUTF(srcDir.c_str());
+        env->CallStaticVoidMethod(cls, method, jUri, jDir);
+        env->DeleteLocalRef(jUri);
+        env->DeleteLocalRef(jDir);
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    env->DeleteLocalRef(cls);
+}
+
+void androidOpenMusicFolder() {
+    void* raw = SDL_GetAndroidJNIEnv();
+    if (!raw) return;
+    JNIEnv* env = static_cast<JNIEnv*>(raw);
+    jclass cls = env->FindClass("org/londonrecompiled/game/GameActivity");
+    if (!cls) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return;
+    }
+    jmethodID method = env->GetStaticMethodID(cls, "openMusicFolder", "()V");
+    if (method) env->CallStaticVoidMethod(cls, method);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    env->DeleteLocalRef(cls);
+}
 #endif
 
 void startCheck(const std::shared_ptr<UpdateState>& state, const std::string& currentVersion,

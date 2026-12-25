@@ -178,5 +178,7 @@
   "textureFilter": "텍스처 필터",
   "filterNearest": "니어레스트",
   "filterBilinear": "바이리니어",
-  "ssaa2x": "SSAA 2x"
+  "ssaa2x": "SSAA 2x",
+  "musicDownloaded": "다운로드됨",
+  "musicDownloadedAt": "%s에 다운로드됨"
 }

@@ -19,6 +19,9 @@
     std::vector<ImVec2> musicDownloadPoints;
     ImVec2 musicDownloadAllPoint{},musicCancelPoint{},musicReplacePoint{},musicRenamePoint{};
     bool musicDownloadAllDrawn=false;
+    Str musicChosenUri;
+    bool musicCopyDone=false;
+    std::set<int> musicDownloaded;
 
     static Str musicFmtTime(double sec){
         int s=int(std::floor(std::max(0.0,sec)+0.5));
@@ -175,11 +178,9 @@
             return;
         }
 #ifdef __ANDROID__
-        // No native folder picker on Android: save into the app's Music folder.
-        {
-            std::lock_guard guard(lockPath);
-            musicFolderPicked=musicDefaultDir();
-        }
+        // SAF tree picker; the exported WAVs are copied into the chosen tree by
+        // GameActivity.copyMusicFiles() once the export finishes.
+        london::update::androidChooseMusicFolder();
         return;
 #endif
         const Str suggested=musicLastDir.empty()?musicDefaultDir():musicLastDir;
@@ -206,6 +207,7 @@
             return false;
         }
         musicLastDir=folder;
+        musicCopyDone=false;
         musicPollExport(true);
         if(musicExportState.is_object()&&musicExportState.value("needs_confirm",false)){
             musicConflicts=musicExportState.value("conflicts",json::array());
@@ -226,8 +228,44 @@
             }
         }
         if(!folder.empty())musicRequestExport(folder,track,false,false);
+#ifdef __ANDROID__
+        const Str uri=london::update::androidTakeMusicFolder();
+        if(!uri.empty()){
+            musicChosenUri=uri;musicCopyDone=false;
+            const int pending=musicFolderPickTrack;
+            musicFolderPickTrack=-1;
+            musicRequestExport(musicDefaultDir(),pending,false,false);
+        }
+#endif
+    }
+    static Str musicTreeName(const Str& uri){
+        auto slash=uri.rfind('/');
+        Str name=slash==Str::npos?uri:uri.substr(slash+1);
+        auto colon=name.rfind("%3A");
+        if(colon!=Str::npos)name=name.substr(colon+3);
+        else if((colon=name.rfind("%3a"))!=Str::npos)name=name.substr(colon+3);
+        for(auto& c:name)if(c=='%'){c=' ';}
+        return name;
+    }
+    void musicFinishAndroidCopy(){
+#ifdef __ANDROID__
+        if(musicChosenUri.empty()||musicCopyDone||musicExportActive())return;
+        if(!musicExportState.value("finished",false))return;
+        const Str dir=musicExportState.value("dir",Str{});
+        if(dir.empty())return;
+        london::update::androidCopyMusic(musicChosenUri,dir);
+        musicCopyDone=true;
+        const int index=musicExportState.value("index",-1);
+        const int total=musicExportState.value("total",0);
+        if(total>1){for(int i=0;i<total;++i)musicDownloaded.insert(i);}
+        else if(index>=0)musicDownloaded.insert(index);
+        notice=trf("musicDownloadedAt",musicTreeName(musicChosenUri).c_str());
+#endif
     }
     void musicOpenFolder(const Str& dir){
+#ifdef __ANDROID__
+        if(!musicChosenUri.empty()){london::update::androidOpenMusicFolder();return;}
+#endif
         Str path=dir;
         for(char& c:path)if(c=='\\')c='/';
         Str url="file://";
@@ -242,6 +280,7 @@
     void musicPage(){
         musicConsumeFolder();
         musicPollExport();
+        musicFinishAndroidCopy();
         auto& m=state["music"];
         const bool ready=m.value("ready",false);
         const ImVec4 gold{1,.77f,.44f,1};
@@ -453,7 +492,8 @@
                 PushFont(nullptr,15.f);
                 PushStyleColor(ImGuiCol_Text,ImVec4(1,.85f,.6f,1));
                 BeginDisabled(exportActive);
-                if(Button((Str(tr("musicDownload"))+"##dl").c_str(),{dlW,btnH}))musicChooseFolder(i);
+                const Str dlLabel=musicDownloaded.count(i)?Str(tr("musicDownloaded")):Str(tr("musicDownload"));
+                if(Button((dlLabel+"##dl").c_str(),{dlW,btnH}))musicChooseFolder(i);
                 EndDisabled();
                 PopStyleColor();
                 PopFont();

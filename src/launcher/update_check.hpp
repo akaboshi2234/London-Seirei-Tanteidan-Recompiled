@@ -407,6 +407,10 @@ void cancelCheck(const std::shared_ptr<UpdateState>& state);
 // Opens the Android import screen again (used by Settings > Advanced when a
 // recompilation is already complete and the home import button is hidden).
 void androidStartImport();
+void androidChooseMusicFolder();
+std::string androidTakeMusicFolder();
+void androidCopyMusic(const std::string& uri, const std::string& srcDir);
+void androidOpenMusicFolder();
 #endif
 
 }  // namespace london::update
