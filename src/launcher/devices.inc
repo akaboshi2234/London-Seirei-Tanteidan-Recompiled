@@ -18,15 +18,38 @@
         }
         return true;
     }
-    json defaultLayout()const{
-        return json{{"keys",defaultKeys},{"buttons",defaultButtons},{"dead",22}};
+    static bool sameLayoutArray(const json& value,const std::array<int,actionCount>& expected){
+        std::array<int,actionCount> values{};
+        return parseLayoutArray(value,values) && values==expected;
     }
-    json sanitizedLayout(const json& source)const{
-        json layout=defaultLayout();
+    // The player's confirm/cancel defaults follow the controller family:
+    // Xbox/PlayStation/generic use the bottom face button (A/Cross) to confirm
+    // and the right one (B/Circle) to cancel; Nintendo uses the right A to
+    // confirm and the bottom B to cancel.
+    std::array<int,actionCount> familyButtons(const Str& family)const{
+        auto result=defaultButtons;
+        if(family!="nintendo")std::swap(result[0],result[1]);
+        return result;
+    }
+    json defaultLayout(const Str& family=Str{})const{
+        return json{{"keys",defaultKeys},{"buttons",familyButtons(family)},{"dead",22}};
+    }
+    // Layouts saved before the family-aware default are identical to the old
+    // default layout. Treat those as untouched so existing customized layouts
+    // stay as they are while never-edited devices get the new defaults.
+    bool oldDefaultLayout(const json& source)const{
+        if(!source.is_object())return false;
+        if(source.contains("keys") && !sameLayoutArray(source["keys"],defaultKeys))return false;
+        if(source.contains("buttons") && !sameLayoutArray(source["buttons"],defaultButtons))return false;
+        if(source.contains("dead") && (!source["dead"].is_number_integer() || source["dead"].get<int>()!=22))return false;
+        return source.contains("keys") || source.contains("buttons");
+    }
+    json sanitizedLayout(const json& source,const Str& family=Str{})const{
+        json layout=defaultLayout(family);
         if(!source.is_object())return layout;
         std::array<int,actionCount> values=defaultKeys;
         if(source.contains("keys") && parseLayoutArray(source["keys"],values))layout["keys"]=values;
-        values=defaultButtons;
+        values=familyButtons(family);
         if(source.contains("buttons") && parseLayoutArray(source["buttons"],values))layout["buttons"]=values;
         if(source.contains("dead") && source["dead"].is_number_integer())
             layout["dead"]=std::clamp(source["dead"].get<int>(),0,90);
@@ -42,7 +65,7 @@
     }
     void rememberLayout(){
         if(!layouts.contains(activeDevice) || !layouts[activeDevice].is_object())
-            layouts[activeDevice]=defaultLayout();
+            layouts[activeDevice]=defaultLayout(activeDevice);
         layouts[activeDevice]={{"keys",keys},{"buttons",buttons},{"dead",dead}};
     }
     // Schema 1 (v0.4.1 and older) stored one shared layout in profiles 1-4
@@ -51,7 +74,7 @@
     // without the fast-forward/rewind actions; both migrate to schema 3.
     void loadControls(const json& config){
         layouts=json::object();
-        for(const char* family:deviceFamilies)layouts[family]=defaultLayout();
+        for(const char* family:deviceFamilies)layouts[family]=defaultLayout(family);
         activeDevice="keyboard";
         const bool modern=config.contains("controls") &&
             config["controls"].is_object() && config["controls"].contains("devices") &&
@@ -59,7 +82,8 @@
         if(modern){
             const auto& saved=config["controls"]["devices"];
             for(const char* family:deviceFamilies)
-                if(saved.contains(family))layouts[family]=sanitizedLayout(saved[family]);
+                if(saved.contains(family))
+                    layouts[family]=oldDefaultLayout(saved[family])?defaultLayout(family):sanitizedLayout(saved[family],family);
             if(config["controls"].contains("active") && config["controls"]["active"].is_string()){
                 const Str active=config["controls"]["active"].get<Str>();
                 if(std::any_of(std::begin(deviceFamilies),std::end(deviceFamilies),
@@ -75,14 +99,16 @@
                 const Str key=std::to_string(selected);
                 if(config["profiles"].contains(key))legacy=config["profiles"][key];
             }
-            json layout=sanitizedLayout(legacy);
+            const bool untouched=oldDefaultLayout(legacy);
+            json layout=untouched?defaultLayout("keyboard"):sanitizedLayout(legacy,"keyboard");
             std::array<int,actionCount> values=layout["keys"].get<std::array<int,actionCount>>();
             if(config.contains("keys") && parseLayoutArray(config["keys"],values))layout["keys"]=values;
             values=layout["buttons"].get<std::array<int,actionCount>>();
             if(config.contains("buttons") && parseLayoutArray(config["buttons"],values))layout["buttons"]=values;
             if(config.contains("dead") && config["dead"].is_number_integer())
                 layout["dead"]=std::clamp(config["dead"].get<int>(),0,90);
-            for(const char* family:deviceFamilies)layouts[family]=layout;
+            for(const char* family:deviceFamilies)
+                layouts[family]=untouched?defaultLayout(family):layout;
         }
         applyLayout(layouts[activeDevice]);
     }

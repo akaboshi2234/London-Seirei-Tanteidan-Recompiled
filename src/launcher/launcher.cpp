@@ -1322,8 +1322,12 @@ struct App {
         auto map=[&](ImGuiKey key,SDL_GamepadButton button){
             io.AddKeyEvent(key,pad&&capture<0&&SDL_GetGamepadButton(pad,button));
         };
-        map(ImGuiKey_GamepadFaceDown,SDL_GAMEPAD_BUTTON_SOUTH);
-        map(ImGuiKey_GamepadFaceRight,SDL_GAMEPAD_BUTTON_EAST);
+        // Follow the controller's own labels for the launcher's confirm/back:
+        // Xbox/PlayStation/generic confirm with the bottom face button, while
+        // Nintendo confirms with the right A.
+        const bool nintendo=pad&&classifyPad(pad)=="nintendo";
+        map(ImGuiKey_GamepadFaceDown,nintendo?SDL_GAMEPAD_BUTTON_EAST:SDL_GAMEPAD_BUTTON_SOUTH);
+        map(ImGuiKey_GamepadFaceRight,nintendo?SDL_GAMEPAD_BUTTON_SOUTH:SDL_GAMEPAD_BUTTON_EAST);
         map(ImGuiKey_GamepadFaceLeft,SDL_GAMEPAD_BUTTON_WEST);
         map(ImGuiKey_GamepadFaceUp,SDL_GAMEPAD_BUTTON_NORTH);
         map(ImGuiKey_GamepadL1,SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
