@@ -353,7 +353,7 @@ struct App {
         TextDisabled("%s",line);
         Separator();
         Str search=guideFold(guideSearch);
-        float listH=std::clamp(childSize.y*.17f,88.f,112.f);
+        float listH=std::clamp(childSize.y*.24f,130.f,200.f);
         BeginChild("##guideList",{0,listH},ImGuiChildFlags_Borders);
         int shown=0;
         bool selectedVisible=false;
@@ -410,7 +410,7 @@ struct App {
         }
         bool hasSprite=sw>0&&sh>0&&loadGuideSprite(guideSel);
         if(hasSprite&&guideTex){
-            const float box=96.f;
+            const float box=128.f;
             float sc=std::min((box-8.f)/float(sw),(box-8.f)/float(sh));
             float dw=std::max(1.f,std::floor(sw*sc)),dh=std::max(1.f,std::floor(sh*sc));
             Image((ImTextureID)(intptr_t)guideTex,{dw,dh});
@@ -469,13 +469,11 @@ struct App {
                 SameLine(l2);TextUnformatted(tr("guideSp"));SameLine(v2);val(sp);
                 TextUnformatted(tr("guideAtk"));SameLine(v1);val(atk);
                 SameLine(l2);TextUnformatted(tr("guideDef"));SameLine(v2);val(def);
-                TextUnformatted(tr("guideSpd"));SameLine(v1);val(-1);
             }else{
                 row(tr("guideHp"),hp);
                 row(tr("guideSp"),sp);
                 row(tr("guideAtk"),atk);
                 row(tr("guideDef"),def);
-                row(tr("guideSpd"),-1);
             }
         }else{
             dimWrapped(tr("guideStatsLocked"));
@@ -1392,12 +1390,12 @@ struct App {
         buttonScale=portrait?(home?std::min(uiScale,1.75f):uiScale):uiScale;
         float content=0.f;
         if(!portrait && dim.x>=(home?820:1010) && dim.y>=540){
-            content=(home?std::clamp(dim.x*.43f,390.f,570.f):620.f)*uiScale;
+            content=(home?std::clamp(dim.x*.43f,390.f,570.f):(page=="guide"?800.f:620.f))*uiScale;
             content=std::min(content,std::max(0.f,dim.x-260.f));
         }
         float split=!portrait&&dim.x>=(home?820:1010)&&dim.y>=540?dim.x-content:0;
         backdrop(dim,split);
-        float baseW=portrait?(home?std::min(980.f,dim.x-64):dim.x-64):(home?460.f:555.f)*uiScale;
+        float baseW=portrait?(home?std::min(980.f,dim.x-64):dim.x-64):(home?460.f:(page=="guide"?720.f:555.f))*uiScale;
         float w=std::min(baseW,dim.x-split-64);
         float baseH=(home?(split?540.f:615.f):670.f)*uiScale;
         float top=portrait?(home?dim.y*.40f:26.f):std::max(26.f,(dim.y-baseH)/2);

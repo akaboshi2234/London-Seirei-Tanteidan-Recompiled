@@ -208,15 +208,11 @@ static bool guideTimFrame(const S& data,GuideFrame& out){
         comps.push_back(c);
     }
     constexpr int maxW=160,maxH=180;
-    int first=-1,best=-1; long bestScore=-1;
+    int best=-1; long bestScore=-1;
     for(size_t k=0;k<comps.size();k++){
         const auto& c=comps[k];
         int cw=c.maxx-c.minx+1,ch=c.maxy-c.miny+1;
         if(cw>maxW||ch>maxH||c.n<60)continue;
-        // The front frame is the first (top-left) frame of the enemy sheet.
-        if(first<0||c.miny<comps[size_t(first)].miny||
-           (c.miny==comps[size_t(first)].miny&&c.minx<comps[size_t(first)].minx))
-            first=int(k);
         bool touches=c.minx<=0||c.miny<=0||c.maxx>=w-1||c.maxy>=h-1;
         long score=(long(c.n)<<2)+(touches?0:1);
         if(score>bestScore||(score==bestScore&&best>=0&&
@@ -224,8 +220,7 @@ static bool guideTimFrame(const S& data,GuideFrame& out){
             best=int(k);bestScore=score;
         }
     }
-    bool front=false;
-    if(first>=0){best=first;front=true;}
+    bool front=best>=0;
     if(best<0){
         for(size_t k=0;k<comps.size();k++){
             const auto& c=comps[k];
@@ -262,7 +257,6 @@ static bool guideWritePendingSprite(int id,GuideEntry& g){
 }
 static bool guideUpdateSprite(int id,GuideEntry& g){
     if(!guidePendingFrameOk)return false;
-    if(g.sprW>0&&g.front)return false;
     if(g.sprW>0&&!guidePendingFrame.front)return false;
     return guideWritePendingSprite(id,g);
 }
