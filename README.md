@@ -2,7 +2,7 @@
 
 A fan-made PC port of the Japanese PlayStation RPG *London Seirei Tanteidan*, running natively on Windows and Linux. The game itself isn't included: you bring your own copy of the Japanese disc (SLPS-01787) and the launcher builds everything from it on your machine.
 
-**[Download v0.6.0 — Windows and Linux](https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/tag/v0.6.0)**
+**[Download v0.7.0 — Windows and Linux](https://github.com/akaboshi2234/London-Seirei-Tanteidan-Recompiled/releases/tag/v0.7.0)**
 
 ## Screenshots
 

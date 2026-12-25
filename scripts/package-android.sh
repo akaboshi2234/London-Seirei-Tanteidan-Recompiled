@@ -124,6 +124,6 @@ if [[ ! -f "$KEY" ]]; then
     -dname 'CN=London Local'
 fi
 "$BUILD_TOOLS/apksigner" sign --ks "$KEY" --ks-pass pass:android \
-  --out "$OUT_DIR/LondonRecompiled-v0.6.1.apk" "$BUILD_DIR/aligned.apk"
-"$BUILD_TOOLS/apksigner" verify --verbose "$OUT_DIR/LondonRecompiled-v0.6.1.apk"
-"$BUILD_TOOLS/aapt" dump badging "$OUT_DIR/LondonRecompiled-v0.6.1.apk" | grep -E 'native-code|sdkVersion|launchable-activity'
+  --out "$OUT_DIR/LondonRecompiled-v0.7.0.apk" "$BUILD_DIR/aligned.apk"
+"$BUILD_TOOLS/apksigner" verify --verbose "$OUT_DIR/LondonRecompiled-v0.7.0.apk"
+"$BUILD_TOOLS/aapt" dump badging "$OUT_DIR/LondonRecompiled-v0.7.0.apk" | grep -E 'native-code|sdkVersion|launchable-activity'
