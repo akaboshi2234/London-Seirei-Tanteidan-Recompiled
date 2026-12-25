@@ -1381,6 +1381,14 @@ struct App {
         const Str shown=page;
         BeginChild(shown.c_str(),{w,dim.y-top-26},ImGuiChildFlags_NavFlattened);
         childPos=GetWindowPos();childSize=GetWindowSize();childScrollMax=GetScrollMaxY();
+        // Touch drag scrolling for list-heavy pages (the language list and other
+        // selectable lists do not scroll from the mouse wheel on Android).
+        if(page=="language"||page=="chapters"||page=="saves"){
+            const ImGuiIO& scrollIo=GetIO();
+            if(IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+               IsMouseDragging(ImGuiMouseButton_Left) && scrollIo.MouseDelta.y!=0.f)
+                SetScrollY(GetScrollY()-scrollIo.MouseDelta.y);
+        }
         if(lastPage!=shown || padFocus){
             const bool newPage=lastPage!=shown;
             if(newPage)SetScrollY(0);
