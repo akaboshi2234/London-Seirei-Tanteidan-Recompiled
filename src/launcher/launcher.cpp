@@ -1210,12 +1210,10 @@ struct App {
         if(changed){video();store();}
         changed=false;
 #endif
-#ifndef __ANDROID__
         const char* ratios[]={"4:3","16:9","16:10","21:9",tr("adaptive")};
         const Str aspectLabel=Str(tr("aspect"))+"##aspect";
         changed|=Combo(aspectLabel.c_str(),&aspect,ratios,5);
         if(aspect)TextWrapped("%s",tr("aspectHint"));
-#endif
         changed|=Checkbox("VSync",&vsync);
         {
             const char* looks[]={tr("screenSharp"),tr("screenCrtSoft"),tr("screenLcdGrid"),tr("screenWarmComposite")};
@@ -1228,7 +1226,6 @@ struct App {
         }
 
         if(changed)editPicture();
-        if(Checkbox((Str(tr("eco"))+"##eco").c_str(),&eco))store();
         if(Checkbox((Str(tr("lowLatency"))+"##lowLatency").c_str(),&lowLatency))store();
     }
     void audioOptions(){
@@ -1698,9 +1695,6 @@ struct App {
         auto safe=safeArea(outputW,outputH);
         int w=safe.w,h=safe.h;
         int viewAspect=aspect;
-#ifdef __ANDROID__
-        viewAspect=4;
-#endif
         int requested=viewWidth(viewAspect,w,h);
         if(requested>320 && !landscape){
             landscape=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB24,SDL_TEXTUREACCESS_STREAMING,1120,480);
@@ -1754,6 +1748,7 @@ struct App {
         SDL_RenderTexture(renderer,texture,&source,&dest);
         scanlines(dest,dest.h/240.f);
 #ifdef __ANDROID__
+        touchAspect=std::clamp(float(safe.w)/std::max(1,safe.h),0.3f,3.f);
         touchDraw(safe.x,safe.y,w,h);
 #endif
         bool hasSubtitle=output[0]!=0;

@@ -16,9 +16,6 @@
             loadPicture(cfg);
         }else manualView=picture();
         if(viewMode!=Manual)applyPreset(viewMode);
-#ifdef __ANDROID__
-        aspect=4;
-#endif
         eco=cfg.value("eco",true);
         lowLatency=cfg.value("lowLatency",true);
         touchOn=cfg.value("touchOn",true);
