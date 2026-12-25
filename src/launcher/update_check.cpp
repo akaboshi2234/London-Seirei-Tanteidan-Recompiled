@@ -3,6 +3,7 @@
 #include "update_check.hpp"
 
 #include <chrono>
+#include <filesystem>
 #include <thread>
 #include <utility>
 
@@ -389,11 +390,17 @@ void runWorker(std::shared_ptr<UpdateState> state, std::string currentVersion, F
                     state->version.clear();
                     state->url.clear();
                     state->name.clear();
+                    state->assetUrl.clear();
+                    state->assetName.clear();
+                    state->assetSize = 0;
                 } else {
                     state->error.clear();
                     state->version = outcome.version;
                     state->url = outcome.url;
                     state->name = outcome.name;
+                    state->assetUrl = outcome.assetUrl;
+                    state->assetName = outcome.assetName;
+                    state->assetSize = outcome.assetSize;
                 }
                 if (!state->restart) {
                     state->running = false;
@@ -516,7 +523,7 @@ void androidCopyMusic(const std::string& uri, const std::string& srcDir) {
     env->DeleteLocalRef(cls);
 }
 
-void androidOpenMusicFolder() {
+void androidOpenMusicFolder(const std::string& uri) {
     void* raw = SDL_GetAndroidJNIEnv();
     if (!raw) return;
     JNIEnv* env = static_cast<JNIEnv*>(raw);
@@ -525,8 +532,12 @@ void androidOpenMusicFolder() {
         if (env->ExceptionCheck()) env->ExceptionClear();
         return;
     }
-    jmethodID method = env->GetStaticMethodID(cls, "openMusicFolder", "()V");
-    if (method) env->CallStaticVoidMethod(cls, method);
+    jmethodID method = env->GetStaticMethodID(cls, "openMusicFolder", "(Ljava/lang/String;)V");
+    if (method) {
+        jstring jUri = env->NewStringUTF(uri.c_str());
+        env->CallStaticVoidMethod(cls, method, jUri);
+        env->DeleteLocalRef(jUri);
+    }
     if (env->ExceptionCheck()) env->ExceptionClear();
     env->DeleteLocalRef(cls);
 }
@@ -545,6 +556,14 @@ void startCheck(const std::shared_ptr<UpdateState>& state, const std::string& cu
         state->version.clear();
         state->url.clear();
         state->name.clear();
+        state->assetUrl.clear();
+        state->assetName.clear();
+        state->assetSize = 0;
+        state->downloading = false;
+        state->downloaded = false;
+        state->progress = 0;
+        state->path.clear();
+        state->downloadError.clear();
         state->restart = false;
         if (state->active) {
             // A cancelled request is still unwinding: stop it and start the
@@ -578,6 +597,14 @@ void cancelCheck(const std::shared_ptr<UpdateState>& state) {
     state->version.clear();
     state->url.clear();
     state->name.clear();
+    state->assetUrl.clear();
+    state->assetName.clear();
+    state->assetSize = 0;
+    state->downloading = false;
+    state->downloaded = false;
+    state->progress = 0;
+    state->path.clear();
+    state->downloadError.clear();
     state->cancel.store(true, std::memory_order_relaxed);
 }
 

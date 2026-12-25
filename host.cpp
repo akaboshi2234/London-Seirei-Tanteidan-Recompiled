@@ -3592,6 +3592,7 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
         }
         if(op=="tick"||op=="playTick"){
             int width=arg.empty()?320:std::stoi(arg);
+            const bool fastForward=arg.find(":ff")!=S::npos;
             require(width>=320&&width<=560,"Unsupported view width");
             auto& source=module(game->english);
             if(source.viewBegin){
@@ -3621,6 +3622,17 @@ static int dispatch(const char* operation,const char* argument,int keys,void* rg
             const int speed=op=="playTick"?std::clamp(battleSpeedOption,0,3):0;
             const int extras=kBattleSpeedSubticks[speed];
             auto& holdModule=module(game->english);
+            // Fast-forward: run the extra game frame with the vblank audio
+            // update held, so music/SFX keep the 1x clock while the picture
+            // advances two frames per displayed frame.
+            if(fastForward && holdModule.battleHold && !restored){
+                holdModule.battleHold(1);
+                ++battleKeyFrame;
+                const bool r=game->tick(keys|autoKey(),(B*)rgb,(short*)samples,false,false);
+                holdModule.battleHold(0);
+                if(portuguese&&game->english)patchEnglishDialogue(*game);
+                if(r)restored=true;
+            }
             if(extras>0&&modeBefore==6&&holdModule.battleHold){
                 const auto start=std::chrono::steady_clock::now();
                 for(int k=0;k<extras;k++){

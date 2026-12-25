@@ -11,7 +11,7 @@
 // that fits 160x180 (clear of the atlas border) is the stable representative.
 // Everything lives in the profile, never in game saves.
 // ---------------------------------------------------------------------------
-struct GuideFrame { int w=0,h=0; std::vector<B> rgba; };
+struct GuideFrame { int w=0,h=0; bool front=false; std::vector<B> rgba; };
 struct GuideStats { int hp=-1, sp=-1, atk=-1, def=-1; };
 struct GuideEntry {
     int id=0;
@@ -21,6 +21,7 @@ struct GuideEntry {
     int seenChapter=-1, defeatChapter=-1;
     GuideStats stats;
     int sprW=0, sprH=0;
+    bool front=false;
 };
 static std::map<int,GuideEntry> guideEntries;
 static bool guideLoaded=false;
@@ -207,11 +208,15 @@ static bool guideTimFrame(const S& data,GuideFrame& out){
         comps.push_back(c);
     }
     constexpr int maxW=160,maxH=180;
-    int best=-1; long bestScore=-1;
+    int first=-1,best=-1; long bestScore=-1;
     for(size_t k=0;k<comps.size();k++){
         const auto& c=comps[k];
         int cw=c.maxx-c.minx+1,ch=c.maxy-c.miny+1;
         if(cw>maxW||ch>maxH||c.n<60)continue;
+        // The front frame is the first (top-left) frame of the enemy sheet.
+        if(first<0||c.miny<comps[size_t(first)].miny||
+           (c.miny==comps[size_t(first)].miny&&c.minx<comps[size_t(first)].minx))
+            first=int(k);
         bool touches=c.minx<=0||c.miny<=0||c.maxx>=w-1||c.maxy>=h-1;
         long score=(long(c.n)<<2)+(touches?0:1);
         if(score>bestScore||(score==bestScore&&best>=0&&
@@ -219,6 +224,8 @@ static bool guideTimFrame(const S& data,GuideFrame& out){
             best=int(k);bestScore=score;
         }
     }
+    bool front=false;
+    if(first>=0){best=first;front=true;}
     if(best<0){
         for(size_t k=0;k<comps.size();k++){
             const auto& c=comps[k];
@@ -229,6 +236,7 @@ static bool guideTimFrame(const S& data,GuideFrame& out){
         if(best<0)return false;
     }
     auto c=comps[size_t(best)];
+    out.front=front;
     int cw=c.maxx-c.minx+1,ch=c.maxy-c.miny+1;
     out.w=cw+2;out.h=ch+2;
     out.rgba.assign(size_t(out.w)*size_t(out.h)*4,0);
@@ -249,13 +257,20 @@ static bool guideWritePendingSprite(int id,GuideEntry& g){
                   S((const char*)guidePendingFrame.rgba.data(),guidePendingFrame.rgba.size()));
     }catch(const std::exception&){return false;}
     g.sprW=guidePendingFrame.w;g.sprH=guidePendingFrame.h;
+    g.front=guidePendingFrame.front;
     return true;
+}
+static bool guideUpdateSprite(int id,GuideEntry& g){
+    if(!guidePendingFrameOk)return false;
+    if(g.sprW>0&&g.front)return false;
+    if(g.sprW>0&&!guidePendingFrame.front)return false;
+    return guideWritePendingSprite(id,g);
 }
 static void guideSave(){
     J list=J::array();
     for(const auto& [id,g]:guideEntries){
         J e={{"id",g.id},{"name",g.name},{"seenAt",g.seenAt},{"seenChapter",g.seenChapter},
-             {"defeated",g.defeated}};
+             {"defeated",g.defeated},{"front",g.front}};
         if(g.defeated){
             e["defeatAt"]=g.defeatAt;e["defeatChapter"]=g.defeatChapter;
             e["stats"]={{"hp",g.stats.hp},{"sp",g.stats.sp},{"atk",g.stats.atk},{"def",g.stats.def}};
@@ -294,6 +309,7 @@ static void guideLoad(){
                 g.defeatAt=e.value("defeatAt",(long long)0);
                 g.defeatChapter=e.value("defeatChapter",-1);
                 g.sprW=e.value("spriteW",0);g.sprH=e.value("spriteH",0);
+                g.front=e.value("front",false);
                 if(version<guideSchemaVersion){g.sprW=0;g.sprH=0;}
                 if(e.contains("stats")&&e["stats"].is_object()){
                     const auto& s=e["stats"];
@@ -332,7 +348,7 @@ static void guideMarkSeen(int id,int chapter){
         guideSave();
         return;
     }
-    if(it->second.sprW<=0&&guideWritePendingSprite(id,it->second))guideSave();
+    if(guideUpdateSprite(id,it->second))guideSave();
 }
 static void guideMarkDefeated(int id,int chapter){
     if(id<1||id>80)return;
@@ -352,7 +368,7 @@ static void guideMarkDefeated(int id,int chapter){
     g.stats.sp=int(raw[26])|(int(raw[27])<<8);   // MONS max SP
     g.stats.atk=int(raw[44]);                    // MONS attack (verified: 0=battle attack)
     g.stats.def=int(raw[52]);                    // MONS defense (verified: 0=battle defense)
-    if(g.sprW<=0)guideWritePendingSprite(id,g);
+    guideUpdateSprite(id,g);
     guideSave();
 }
 static void guideNoteDiscOpen(const S& key){

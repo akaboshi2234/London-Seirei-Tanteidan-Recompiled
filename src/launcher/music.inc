@@ -241,6 +241,7 @@
         const Str uri=london::update::androidTakeMusicFolder();
         if(!uri.empty()){
             musicChosenUri=uri;musicCopyDone=false;
+            musicStore();
             const int pending=musicFolderPickTrack;
             musicFolderPickTrack=-1;
             musicRequestExport(musicDefaultDir(),pending,false,false);
@@ -274,7 +275,7 @@
     }
     void musicOpenFolder(const Str& dir){
 #ifdef __ANDROID__
-        if(!musicChosenUri.empty()){london::update::androidOpenMusicFolder();return;}
+        if(!musicChosenUri.empty()){london::update::androidOpenMusicFolder(musicChosenUri);return;}
 #endif
         Str path=dir;
         for(char& c:path)if(c=='\\')c='/';

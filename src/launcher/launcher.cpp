@@ -558,7 +558,8 @@ struct App {
              {"memoryCardFile1",memCardFile1},{"memoryCardFile2",memCardFile2},
              {"enhancedAudio",enhancedAudio},{"gameVolume",gameVolume},
              {"battleSpeed",battleSpeed},{"autobattle",autobattle},
-             {"musicVolume",musicVolume},{"musicRepeat",musicRepeat},{"musicShuffle",musicShuffle}};
+             {"musicVolume",musicVolume},{"musicRepeat",musicRepeat},{"musicShuffle",musicShuffle},
+             {"musicFolderUri",musicChosenUri}};
         cfg.update(picture());
         command("settings",cfg.dump());
     }
@@ -658,6 +659,7 @@ struct App {
         musicVolume=std::clamp(cfg.value("musicVolume",80),0,100);
         musicRepeat=std::clamp(cfg.value("musicRepeat",0),0,2);
         musicShuffle=cfg.value("musicShuffle",false);
+        musicChosenUri=cfg.value("musicFolderUri",Str{});
         const bool legacyControls=!(cfg.contains("schema") && cfg["schema"].is_number_integer() &&
                                    cfg["schema"].get<int>()>=controlsSchema);
         loadControls(cfg);
@@ -986,6 +988,10 @@ struct App {
     // Rewind wins if both are held, matching the original F2/F3 precedence.
     int playRate(){
         const bool focused=SDL_GetKeyboardFocus()==win;
+#ifdef __ANDROID__
+        if(touchRewind)return -1;
+        if(touchFast)return 2;
+#endif
         if(bindingDown(rewindAction,focused))return -1;
         if(bindingDown(fastAction,focused))return 2;
         return 1;
@@ -1707,14 +1713,12 @@ struct App {
         if(testRate)rate=testRate;
         int result=0;
         const auto widthArg=std::to_string(requested);
+        const std::string viewArg=rate==2?widthArg+":ff":widthArg;
         const int controls=input();
-        for(int i=0;i<(rate==2?2:1);++i){
-            result=host(rate<0?"rewind":"playTick",widthArg.c_str(),controls,pixels,pcm.data(),output);
-            if(result<0){error=output;pause();return false;}
-            if(result&1)break;
-        }
-        if(sound && rate!=1)clearAudio();
-        if(sound && rate==1){
+        result=host(rate<0?"rewind":"playTick",viewArg.c_str(),controls,pixels,pcm.data(),output);
+        if(result<0){error=output;pause();return false;}
+        if(sound && rate<0)clearAudio();
+        if(sound && rate>=1){
             const int maxBlocks=enhancedAudio?3:6;
             if((result&1) || SDL_GetAudioStreamQueued(sound)>audioBlockBytes()*maxBlocks)clearAudio();
             queueAudio(london::audio::tickFrames,gameVolume,true);

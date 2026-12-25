@@ -92,12 +92,13 @@ public class GameActivity extends SDLActivity {
         } catch (Exception ignored) {}
     }
 
-    public static void openMusicFolder() {
+    public static void openMusicFolder(String uri) {
         GameActivity activity = current;
-        if (activity == null || musicFolderUri == null) return;
+        String target = (uri != null && !uri.isEmpty()) ? uri : musicFolderUri;
+        if (activity == null || target == null) return;
         activity.runOnUiThread(() -> {
             try {
-                android.net.Uri tree = android.net.Uri.parse(musicFolderUri);
+                android.net.Uri tree = android.net.Uri.parse(target);
                 String docId = android.provider.DocumentsContract.getTreeDocumentId(tree);
                 android.net.Uri dir = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, docId);
                 Intent intent = new Intent(Intent.ACTION_VIEW);

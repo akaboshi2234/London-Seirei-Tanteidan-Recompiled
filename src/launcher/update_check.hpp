@@ -204,6 +204,9 @@ struct UpdateRelease {
     std::string version;  // normalized remote version when it is newer than local
     std::string url;      // release page when it is newer than local
     std::string name;     // release title, may be empty
+    std::string assetName;
+    std::string assetUrl;
+    long long assetSize = 0;
 };
 
 namespace detail {
@@ -222,7 +225,43 @@ inline bool jsonBoolFlag(const nlohmann::json& item, const char* key, bool& out)
     }
 }
 
-inline UpdateRelease releaseFromJson(const nlohmann::json& item, std::string_view current) noexcept {
+inline std::string currentPlatform() {
+#if defined(__ANDROID__)
+    return "android";
+#elif defined(_WIN32)
+    return "windows";
+#else
+    return "linux";
+#endif
+}
+
+inline bool platformAsset(const nlohmann::json& item, const std::string& platform,
+                          std::string& name, std::string& url, long long& size) {
+    if (!item.contains("assets") || !item["assets"].is_array()) return false;
+    for (const auto& asset : item["assets"]) {
+        if (!asset.is_object()) continue;
+        if (!asset.contains("name") || !asset["name"].is_string()) continue;
+        if (!asset.contains("browser_download_url") || !asset["browser_download_url"].is_string()) continue;
+        const std::string assetName = asset["name"].get<std::string>();
+        const bool match = platform == "android" ? assetName.find("-android.apk") != std::string::npos
+            : platform == "windows" ? assetName.find("-Windows-x64.zip") != std::string::npos
+            : assetName.find("-Linux-x64.tar.gz") != std::string::npos;
+        if (!match) continue;
+        const std::string assetUrl = asset["browser_download_url"].get<std::string>();
+        if (assetUrl.rfind("https://", 0) != 0) continue;
+        long long assetSize = 0;
+        if (asset.contains("size") && asset["size"].is_number_integer())
+            assetSize = asset["size"].get<long long>();
+        name = assetName;
+        url = assetUrl;
+        size = assetSize;
+        return true;
+    }
+    return false;
+}
+
+inline UpdateRelease releaseFromJson(const nlohmann::json& item, std::string_view current,
+                                     const std::string& platform = currentPlatform()) noexcept {
     try {
         if (!item.is_object()) return {};
         if (!item.contains("tag_name") || !item["tag_name"].is_string()) return {};
@@ -248,6 +287,7 @@ inline UpdateRelease releaseFromJson(const nlohmann::json& item, std::string_vie
         if (!isNewer(current, tag)) return release;
         release.version = (tag.front() == 'v' || tag.front() == 'V') ? tag.substr(1) : tag;
         release.url = url;
+        platformAsset(item, platform, release.assetName, release.assetUrl, release.assetSize);
         return release;
     } catch (...) {
         return {};
@@ -259,11 +299,12 @@ inline UpdateRelease releaseFromJson(const nlohmann::json& item, std::string_vie
 // Parses a GitHub "release" object.  Drafts, prereleases and malformed tags
 // yield valid=false; a valid release older than or equal to `current` yields
 // valid=true with an empty version (no update).
-inline UpdateRelease updateRelease(const std::string& body, const std::string& current) noexcept {
+inline UpdateRelease updateRelease(const std::string& body, const std::string& current,
+                                  const std::string& platform = detail::currentPlatform()) noexcept {
     try {
         const auto doc = nlohmann::json::parse(body, nullptr, false);
         if (!doc.is_object()) return {};
-        return detail::releaseFromJson(doc, current);
+        return detail::releaseFromJson(doc, current, platform);
     } catch (...) {
         return {};
     }
@@ -271,14 +312,15 @@ inline UpdateRelease updateRelease(const std::string& body, const std::string& c
 
 // Scans a GitHub "releases" array and picks the highest valid version newer
 // than `current` (used when the latest release is not a launcher version).
-inline UpdateRelease updateReleaseList(const std::string& body, const std::string& current) noexcept {
+inline UpdateRelease updateReleaseList(const std::string& body, const std::string& current,
+                                      const std::string& platform = detail::currentPlatform()) noexcept {
     try {
         const auto doc = nlohmann::json::parse(body, nullptr, false);
         if (!doc.is_array()) return {};
         UpdateRelease best;
         bool bestNewer = false;
         for (const auto& item : doc) {
-            auto release = detail::releaseFromJson(item, current);
+            auto release = detail::releaseFromJson(item, current, platform);
             if (!release.valid) continue;
             if (release.version.empty()) {
                 if (!best.valid) best = std::move(release);
@@ -301,6 +343,9 @@ struct CheckOutcome {
     std::string version;
     std::string url;
     std::string name;
+    std::string assetName;
+    std::string assetUrl;
+    long long assetSize = 0;
     std::string error;
 };
 
@@ -313,7 +358,8 @@ using FetchFn =
 // compare against `currentVersion`.  Any failure becomes Status::Error with a
 // short machine-readable message; malformed responses never throw.
 inline CheckOutcome evaluateCheck(const std::string& currentVersion, const FetchFn& fetch,
-                                  const std::atomic<bool>* cancel = nullptr) noexcept {
+                                  const std::atomic<bool>* cancel = nullptr,
+                                  const std::string& platform = detail::currentPlatform()) noexcept {
     auto failed = [](std::string message) {
         CheckOutcome out;
         out.status = CheckOutcome::Status::Error;
@@ -330,13 +376,13 @@ inline CheckOutcome evaluateCheck(const std::string& currentVersion, const Fetch
         if (!fetch(kLatestUrl, body, error, cancel))
             return failed(error.empty() ? "network error" : error);
         if (cancelled()) return failed("cancelled");
-        UpdateRelease release = updateRelease(body, currentVersion);
+        UpdateRelease release = updateRelease(body, currentVersion, platform);
         if (!release.valid) {
             std::string listBody, listError;
             if (!fetch(kReleasesUrl, listBody, listError, cancel))
                 return failed(listError.empty() ? "network error" : listError);
             if (cancelled()) return failed("cancelled");
-            release = updateReleaseList(listBody, currentVersion);
+            release = updateReleaseList(listBody, currentVersion, platform);
         }
         if (!release.valid) return failed("unexpected release");
         CheckOutcome out;
@@ -348,6 +394,9 @@ inline CheckOutcome evaluateCheck(const std::string& currentVersion, const Fetch
         out.version = std::move(release.version);
         out.url = std::move(release.url);
         out.name = std::move(release.name);
+        out.assetName = std::move(release.assetName);
+        out.assetUrl = std::move(release.assetUrl);
+        out.assetSize = release.assetSize;
         return out;
     } catch (...) {
         return failed("update check failed");
@@ -381,6 +430,12 @@ struct UpdateState {
     bool checked = false;
     unsigned generation = 0;
     std::string error, version, url, name;
+    std::string assetUrl, assetName;
+    long long assetSize = 0;
+    bool downloading = false;
+    bool downloaded = false;
+    int progress = 0;
+    std::string path, downloadError;
     bool active = false;
     bool restart = false;
     std::atomic<bool> cancel{false};
@@ -403,14 +458,32 @@ void startCheck(const std::shared_ptr<UpdateState>& state, const std::string& cu
 // the network and is safe to call from the UI thread.
 void cancelCheck(const std::shared_ptr<UpdateState>& state);
 
+using ProgressFn = std::function<void(long long now, long long total)>;
+using DownloadFn = std::function<bool(const std::string& url, const std::string& dest,
+                                      const ProgressFn& progress, std::string& error,
+                                      const std::atomic<bool>* cancel)>;
+
+// Downloads the verified HTTPS asset from the release selected by the last
+// check.  The destination is written atomically (partial file removed on
+// failure); progress is 0..100 in UpdateState::progress.
+void startDownload(const std::shared_ptr<UpdateState>& state, const std::string& dest,
+                   DownloadFn download = {});
+void downloadFile(const std::string& url, const std::string& dest, const ProgressFn& progress,
+                  std::string& error, const std::atomic<bool>* cancel);
+
+// Applies a downloaded PC package when the launcher exits, then starts the new
+// launcher.  Android gives the downloaded APK to the system installer instead.
+void applyAndRestart(const std::string& archive, const std::string& base);
+
 #if defined(__ANDROID__)
+void androidInstallUpdate(const std::string& path);
 // Opens the Android import screen again (used by Settings > Advanced when a
 // recompilation is already complete and the home import button is hidden).
 void androidStartImport();
 void androidChooseMusicFolder();
 std::string androidTakeMusicFolder();
 void androidCopyMusic(const std::string& uri, const std::string& srcDir);
-void androidOpenMusicFolder();
+void androidOpenMusicFolder(const std::string& uri);
 #endif
 
 }  // namespace london::update
