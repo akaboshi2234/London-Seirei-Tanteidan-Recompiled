@@ -1,6 +1,6 @@
     struct Touch { float x,y; int mask; const char* name; int action; };
     static constexpr Touch touchButtons[]{
-        {.76,.62,32,"O",0},{.62,.78,64,"X",0},{.90,.78,16,"T",0},
+        {.78,.58,16,"T",0},{.78,.82,64,"X",0},{.92,.70,32,"O",0},
         {.42,.93,2048,"START",0},
         {.2,.10,0,"<<",2},{.5,.10,0,"II",1},{.8,.10,0,">>",3}};
     std::map<SDL_FingerID,int> fingers;
