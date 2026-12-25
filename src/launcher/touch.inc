@@ -1,8 +1,8 @@
     struct Touch { float x,y; int mask; const char* name; int action; };
     static constexpr Touch touchButtons[]{
-        {.78,.58,16,"T",0},{.78,.705,64,"X",0},{.905,.6425,32,"O",0},
-        {.42,.93,2048,"START",0},
-        {.2,.10,0,"<<",2},{.5,.10,0,"II",1},{.8,.10,0,">>",3}};
+        {.84,.62,16,"T",0},{.90,.745,32,"O",0},{.76,.87,64,"X",0},
+        {.62,.93,2048,"START",0},
+        {.10,.08,0,"<<",2},{.50,.08,0,"II",1},{.90,.08,0,">>",3}};
     std::map<SDL_FingerID,int> fingers;
     SDL_FingerID stickFinger=0;
     bool stickActive=false;
@@ -148,23 +148,16 @@
                 SDL_RenderFillRect(renderer,&slit);
             }
         }
-        if(touchVisible()){
-            const float baseX=(ox+w*.23f)/2.f,baseY=(oy+h*.846f)/2.f;
-            const float baseR=.16f*h*(useTouchSize?touchSize/100.f:1.f)/2.f;
-            circle(baseX,baseY,baseR,240,230,210,.42f*a);
-            circle(baseX,baseY,baseR*.93f,15,28,42,.55f*a);
-            if(stickActive){
-                const float radius=.16f*h*(useTouchSize?touchSize/100.f:1.f);
-                float dx=stickX-stickOriginX,dy=stickY-stickOriginY;
-                const float len=sqrtf(dx*dx+dy*dy);
-                if(len>radius*.999f){dx*=radius/len;dy*=radius/len;}
-                const float cx=(ox+w*stickOriginX)/2.f,cy=(oy+h*stickOriginY)/2.f;
-                const float kx=(ox+w*(stickOriginX+dx))/2.f,ky=(oy+h*(stickOriginY+dy))/2.f;
-                circle(cx,cy,radius/2.f,15,28,42,.55f*a);
-                circle(kx,ky,radius*.42f/2.f,255,245,220,.85f*a);
-            }else{
-                circle(baseX,baseY,baseR*.38f,255,245,220,.65f*a);
-            }
+        if(touchVisible() && stickActive){
+            const float radius=.16f*h*(useTouchSize?touchSize/100.f:1.f);
+            float dx=stickX-stickOriginX,dy=stickY-stickOriginY;
+            const float len=sqrtf(dx*dx+dy*dy);
+            if(len>radius*.999f){dx*=radius/len;dy*=radius/len;}
+            const float cx=(ox+w*stickOriginX)/2.f,cy=(oy+h*stickOriginY)/2.f;
+            const float kx=(ox+w*(stickOriginX+dx))/2.f,ky=(oy+h*(stickOriginY+dy))/2.f;
+            circle(cx,cy,radius/2.f,15,28,42,.55f*a);
+            circle(cx,cy,radius*.42f/2.f,240,230,210,.55f*a);
+            circle(kx,ky,radius*.42f/2.f,255,245,220,.85f*a);
         }
         SDL_SetRenderScale(renderer,1,1);
     }
