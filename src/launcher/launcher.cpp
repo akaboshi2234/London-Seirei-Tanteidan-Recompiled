@@ -213,6 +213,7 @@ struct App {
     // inside the 60 Hz grid so the frame lands on the next display refresh.
     bool lowLatency=true;
     Uint64 lastPlayTickNs=0;
+    float frameEmaNs=0.f,tickDebt=0.f;
     bool smokeRun=false;
     int aspect=0;
     float buttonScale=1.f;
@@ -1742,9 +1743,19 @@ struct App {
         int ticks=1;
         if(!testRate && rate==1 && lastPlayTickNs){
             const Uint64 gap=nowNs-lastPlayTickNs;
-            if(gap<100000000ull)
-                ticks=std::clamp(int((gap+FrameClock::tick/2)/FrameClock::tick),1,4);
-        }
+            if(gap<200000000ull){
+                const float gapNs=float(gap),periodNs=float(FrameClock::tick);
+                frameEmaNs=frameEmaNs>0.f?frameEmaNs*.9f+gapNs*.1f:gapNs;
+                // Catch up only when the loop is consistently late, and never
+                // more than one extra tick per displayed frame: a single hitch
+                // must not burst the music clock, and a sustained slow loop
+                // (vertical mode / accelerated battles) stays at real time.
+                if(frameEmaNs>periodNs*1.25f){
+                    tickDebt=std::min(3.f,tickDebt+std::max(0.f,gapNs-periodNs)/periodNs);
+                    if(tickDebt>=.75f){ticks=2;tickDebt-=1.f;}
+                }else tickDebt=0.f;
+            }else{frameEmaNs=0.f;tickDebt=0.f;}
+        }else{frameEmaNs=0.f;tickDebt=0.f;}
         lastPlayTickNs=(!testRate && rate==1)?nowNs:0;
         for(int tickIndex=0;tickIndex<ticks;++tickIndex){
             result=host(rate<0?"rewind":"playTick",viewArg.c_str(),controls,pixels,pcm.data(),output);
