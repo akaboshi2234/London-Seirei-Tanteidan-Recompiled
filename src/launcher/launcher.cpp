@@ -212,6 +212,7 @@ struct App {
     // the idle wait on queued input and vsync'd gameplay ticks start late
     // inside the 60 Hz grid so the frame lands on the next display refresh.
     bool lowLatency=true;
+    Uint64 lastPlayTickNs=0;
     bool smokeRun=false;
     int aspect=0;
     float buttonScale=1.f;
@@ -1399,11 +1400,12 @@ struct App {
         float w=std::min(baseW,dim.x-split-64);
         float baseH=(home?(split?540.f:615.f):670.f)*uiScale;
         float top=portrait?(home?dim.y*.40f:26.f):std::max(26.f,(dim.y-baseH)/2);
+        const float portraitBand=portrait&&page!="home"?std::clamp(dim.y*.22f,140.f,dim.y*.30f):0.f;
         SetCursorPos({split+(dim.x-split-w)/2,top});
         // Keep independent scrolling, but navigate buttons directly rather
         // than requiring activation of the child window first.
         const Str shown=page;
-        BeginChild(shown.c_str(),{w,dim.y-top-26},ImGuiChildFlags_NavFlattened);
+        BeginChild(shown.c_str(),{w,dim.y-top-26-portraitBand},ImGuiChildFlags_NavFlattened);
         childPos=GetWindowPos();childSize=GetWindowSize();childScrollMax=GetScrollMaxY();
         // Touch drag scrolling for list-heavy pages (the language list and other
         // selectable lists do not scroll from the mouse wheel on Android).
@@ -1450,10 +1452,6 @@ struct App {
             const Str backLabel=Str(tr("back"))+"##back";
             const bool back=Button(backLabel.c_str());
             backCenter=GetItemRectMin();backCenter.x+=6;backCenter.y+=6;
-            if(!split&&!roster.empty()&&dim.x>=400){
-                auto end=GetWindowPos();
-                drawParty(GetWindowDrawList(),end.x+w-56,end.y+21,.24f);
-            }
             if(back){capture=-1;detectedInput.clear();goHome=true;}
             else {SameLine();TextColored(gold,"%s",tr(page));}
         }
@@ -1740,13 +1738,23 @@ struct App {
         const auto widthArg=requestedH>240?("320x"+std::to_string(requestedH)):std::to_string(requested);
         const std::string viewArg=rate==2?widthArg+":ff":widthArg;
         const int controls=input();
-        result=host(rate<0?"rewind":"playTick",viewArg.c_str(),controls,pixels,pcm.data(),output);
-        if(result<0){error=output;pause();return false;}
-        if(sound && rate<0)clearAudio();
-        if(sound && rate>=1){
-            const int maxBlocks=enhancedAudio?3:6;
-            if((result&1) || SDL_GetAudioStreamQueued(sound)>audioBlockBytes()*maxBlocks)clearAudio();
-            queueAudio(london::audio::tickFrames,gameVolume,true);
+        const Uint64 nowNs=SDL_GetTicksNS();
+        int ticks=1;
+        if(!testRate && rate==1 && lastPlayTickNs){
+            const Uint64 gap=nowNs-lastPlayTickNs;
+            if(gap<100000000ull)
+                ticks=std::clamp(int((gap+FrameClock::tick/2)/FrameClock::tick),1,4);
+        }
+        lastPlayTickNs=(!testRate && rate==1)?nowNs:0;
+        for(int tickIndex=0;tickIndex<ticks;++tickIndex){
+            result=host(rate<0?"rewind":"playTick",viewArg.c_str(),controls,pixels,pcm.data(),output);
+            if(result<0){error=output;pause();return false;}
+            if(sound && rate<0)clearAudio();
+            if(sound && rate>=1){
+                const int maxBlocks=enhancedAudio?3:6;
+                if((result&1) || SDL_GetAudioStreamQueued(sound)>audioBlockBytes()*maxBlocks)clearAudio();
+                queueAudio(london::audio::tickFrames,gameVolume,true);
+            }
         }
 
         int width=(result&2)?requested:320;
