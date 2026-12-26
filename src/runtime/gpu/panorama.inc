@@ -144,6 +144,67 @@ struct MapView {
         building=page;strips=0;
         return true;
     }
+    // Map NPCs/objects are submitted as GP0 textured sprites; the 240-line
+    // drawing area clips the ones above/below the window. Mirror those pixels
+    // into the tall strips using the guest VRAM texture and the same 15-bit
+    // semi-transparency rules as paint().
+    static uint16_t tallTexel(const uint16_t* tex,U u,U v,U page,U clut){
+        U format=(page>>7)&3;
+        U x=(page&15)*64,y=((page&16)*16+(v&255))&511;
+        u&=255;
+        if(format>=2)return tex[y*1024+((x+u)&1023)];
+        U bits=format?8:4;
+        U word=tex[y*1024+((x+u*bits/16)&1023)];
+        U idx=(word>>((u*bits)&15))&((1u<<bits)-1);
+        return tex[((clut&32767)*16+idx)&0x7ffff];
+    }
+    void tallSprite(const Machine& m,const U* p){
+        if(height<=240||width!=320)return;
+        U op=p[0]>>24;
+        if(!(op&4)||op<0x60||op>=0x80)return;
+        U packet[4]={p[0],p[1],p[2],p[3]};
+        if(op>=0x68&&op<0x80){
+            U size=(op&24)==8?1:(op&24)==16?8:16;
+            packet[3]=size*0x10001;op&=~24u;
+        }
+        const I x=Machine::pos(packet[1])+Machine::pos(m.env[5]),y=Machine::pos(packet[1]>>16)+Machine::pos(m.env[5]>>11);
+        const I w=I(packet[3]&1023),h=I((packet[3]>>16)&511);
+        if(w<=0||h<=0)return;
+        const int topExtra=(height-240)/2;
+        const int pageTop=(m.env[3]>>10);
+        const int page=pageTop/240;
+        auto& tall=tallFrames[page];
+        if(tall.size()!=size_t(320)*height)return;
+        const int mode=(m.env[1]>>5)&3;
+        for(I j=0;j<h;j++){
+            const I ty=topExtra+(y+j)-pageTop;
+            if(ty<mapTop[page]||ty>=mapBottom[page])continue;
+            for(I i=0;i<w;i++){
+                const I tx=x+i;
+                if(tx<0||tx>=320)continue;
+                uint16_t pixel=tallTexel(m.vram,(packet[2]&255)+i,((packet[2]>>8)&255)+j,m.env[1],packet[2]>>16);
+                if(!pixel)continue;
+                if(!(op&1)){
+                    U out=pixel&0x8000;
+                    for(U k=0;k<3;k++){
+                        U c=((pixel>>(5*k))&31)*((packet[0]>>(8*k))&255)/128;
+                        out|=(c>31?31:c)<<(5*k);
+                    }
+                    pixel=uint16_t(out);
+                }
+                uint16_t& dst=tall[size_t(ty)*320+tx];
+                if((op&2)&&(pixel&0x8000)){
+                    U out=pixel&0x8000;
+                    for(U k=0;k<15;k+=5){
+                        U b=(dst>>k)&31,f=(pixel>>k)&31;
+                        U c=mode==0?(b/2+f/2):mode==1?b+f:mode==2?(b>f?b-f:0):b+f/4;
+                        out|=(c>31?31:c)<<k;
+                    }
+                    dst=uint16_t(out);
+                }else dst=pixel;
+            }
+        }
+    }
     void observe(const Machine& m){
         const U* p=m.packet;
         U op=p[0]>>24;
@@ -168,6 +229,7 @@ struct MapView {
         int page=top/240;
         ready[page]=false;
         if(page!=building)return;
+        if(height>240&&width==320&&(op&4))tallSprite(m,p);
         // The final four solid black rectangles mask the TV overscan area.
         // Omit only these exact masks in the mirror. Keep guest VRAM intact.
         if(p[0]==0x60010101 && p[2]==0x000f0140 &&
