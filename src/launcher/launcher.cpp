@@ -130,7 +130,7 @@ static void SDLCALL musicFolderSelected(void*,const char* const* files,int){
     if(files && *files) musicFolderPicked=*files;
 }
 
-static const char* APP_VERSION = "0.7.0";
+static const char* APP_VERSION = "0.7.1";
 
 static Str guideTimeLabel(long long t){
     if(t<=0)return "-";

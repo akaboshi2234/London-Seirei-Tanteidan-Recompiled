@@ -75,8 +75,8 @@ cmake --build build-portable
 python3 scripts/package-portable-linux.py --build build-portable
 ```
 
-The packaging script stages `build-portable/London-Recompiled-v0.7.0-Linux-x64/`
-and `build-portable/London-Recompiled-v0.7.0-Linux-x64.tar.gz`. To bundle a Linux
+The packaging script stages `build-portable/London-Recompiled-v0.7.1-Linux-x64/`
+and `build-portable/London-Recompiled-v0.7.1-Linux-x64.tar.gz`. To bundle a Linux
 Zig directory in the package, add `--zig /path/to/zig-linux-x64`.
 
 The package contains the launcher, UI locales, translations metadata, runtime
@@ -86,8 +86,8 @@ C++ sources, licences and the complete launcher development source tree
 cloning the repository:
 
 ```sh
-tar -xzf London-Recompiled-v0.7.0-Linux-x64.tar.gz
-cd London-Recompiled-v0.7.0-Linux-x64
+tar -xzf London-Recompiled-v0.7.1-Linux-x64.tar.gz
+cd London-Recompiled-v0.7.1-Linux-x64
 scripts/build-launcher-linux.sh --build /tmp/london-build
 ```
 
@@ -226,9 +226,9 @@ layout work on both platforms.
 ### Headless checks
 
 ```sh
-scripts/test-portable.sh build-portable/London-Recompiled-v0.7.0-Linux-x64 \
+scripts/test-portable.sh build-portable/London-Recompiled-v0.7.1-Linux-x64 \
   "/path/Japan.bin" /tmp/london-portable-test
-scripts/test-portable.sh build-portable/London-Recompiled-v0.7.0-Linux-x64 \
+scripts/test-portable.sh build-portable/London-Recompiled-v0.7.1-Linux-x64 \
   "/path/Japan.chd"
 ```
 
