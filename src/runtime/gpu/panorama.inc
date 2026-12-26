@@ -14,6 +14,10 @@ struct MapView {
     int mapTop[2]{},mapBottom[2]{};
     uint16_t frames[2][240*maxView]{};
     std::vector<uint16_t> tallFrames[2];
+    // Unused columns of the 1024x512 mirror hold the two portrait bands.
+    // begin/end are relative to the original 240 lines, not to the map.
+    struct Band { int x,begin,end; } bands[2]{};
+    static_assert(3*320<=1024 && (maxTall-240+1)/2<=512);
     std::unique_ptr<Machine> canvas,decoder;
     ExtraBlock cache[12];
     unsigned hand=0;
@@ -77,132 +81,61 @@ struct MapView {
         if(!canvas)canvas=std::make_unique<Machine>();
         auto& target=*canvas;
         target.fault=0;target.used=0;target.pixels=0;
-        // PSX image strips are 16 pixels wide in each 160 x 128 map block.
-        for(int y=0;y<240;){
-            int sy=y0+y,nrows=std::min(128-sy%128,240-y);
-            for(int x=first;x<last;){
-                int sx=x0+x,id=(sy/128)*cols+sx/160;
-                const uint8_t* tile=nullptr;
-                for(int i=0;i<9;i++)if(ring[i]==id && ring[i+10]<9){
-                    tile=ring+24+40960*ring[i+10];break;
-                }
-                if(!tile)tile=reinterpret_cast<const uint8_t*>(extra(m,id,map,kind));
-                if(!tile)return false;
-                int stop=x+std::min(160-sx%160,last-x);
-                while(x<stop){
-                    sx=x0+x;
-                    int n=std::min(16-sx%16,stop-x);
-                    int offset=2048*((sx%160)/16)+16*(sy%128)+sx%16;
-                    for(int j=0;j<nrows;++j)
-                        std::memcpy(target.vram+(y+j)*1024+x,tile+2*(offset+j*16),2*n);
-                    x+=n;
-                }
-            }
-            y+=nrows;
-        }
-        if(height>240&&width==320){
-            const int topExtra=(height-240)/2;
-            const int bottomExtra=height-240-topExtra;
-            auto& tall=tallFrames[page];
-            if(tall.size()!=size_t(320)*height)tall.assign(size_t(320)*height,0);
-            else std::fill(tall.begin(),tall.end(),0);
-            // Rows above and below the original 240-line view come from the
-            // same map blocks; rows outside the map stay empty for surroundV.
-            auto fillRows=[&](int outStart,int count,int syStart){
-                for(int y=0;y<count;){
-                    int sy=syStart+y;
-                    if(sy>=rows*128)break;
-                    if(sy<0){y+=std::min(-sy,count-y);continue;}
-                    int nrows=std::min(128-sy%128,count-y);
-                    for(int x=first;x<last;){
-                        int sx=x0+x,id=(sy/128)*cols+sx/160;
-                        const uint8_t* tile=nullptr;
-                        for(int i=0;i<9;i++)if(ring[i]==id && ring[i+10]<9){
-                            tile=ring+24+40960*ring[i+10];break;
-                        }
-                        if(!tile)tile=reinterpret_cast<const uint8_t*>(extra(m,id,map,kind));
-                        if(!tile)return false;
-                        int stop=x+std::min(160-sx%160,last-x);
-                        while(x<stop){
-                            sx=x0+x;
-                            int n=std::min(16-sx%16,stop-x);
-                            int offset=2048*((sx%160)/16)+16*(sy%128)+sx%16;
-                            for(int j=0;j<nrows;++j)
-                                std::memcpy(tall.data()+size_t(outStart+y+j)*320+x,tile+2*(offset+j*16),2*n);
-                            x+=n;
-                        }
+        auto fill=[&](Band band){
+            // PSX image strips are 16 pixels wide in each 160 x 128 map block.
+            for(int y=band.begin;y<band.end;){
+                int sy=y0+y,nrows=std::min(128-sy%128,band.end-y);
+                for(int x=first;x<last;){
+                    int sx=x0+x,id=(sy/128)*cols+sx/160;
+                    const uint8_t* tile=nullptr;
+                    for(int i=0;i<9;i++)if(ring[i]==id && ring[i+10]<9){
+                        tile=ring+24+40960*ring[i+10];break;
                     }
-                    y+=nrows;
+                    if(!tile)tile=reinterpret_cast<const uint8_t*>(extra(m,id,map,kind));
+                    if(!tile)return false;
+                    int stop=x+std::min(160-sx%160,last-x);
+                    while(x<stop){
+                        sx=x0+x;
+                        int n=std::min(16-sx%16,stop-x);
+                        int offset=2048*((sx%160)/16)+16*(sy%128)+sx%16;
+                        for(int j=0;j<nrows;++j)
+                            std::memcpy(target.vram+(y-band.begin+j)*1024+band.x+x,tile+2*(offset+j*16),2*n);
+                        x+=n;
+                    }
                 }
-                return true;
-            };
+                y+=nrows;
+            }
+            return true;
+        };
+        if(!fill({0,0,240}))return false;
+        if(height>240){
+            const int topExtra=(height-240)/2;
             mapTop[page]=std::max(0,topExtra-y0);
             mapBottom[page]=std::min(height,topExtra+rows*128-y0);
-            if(topExtra&&!fillRows(0,topExtra,y0-topExtra))return false;
-            if(bottomExtra&&!fillRows(topExtra+240,bottomExtra,y0+240))return false;
+            bands[0]={320,mapTop[page]-topExtra,0};
+            bands[1]={640,240,mapBottom[page]-topExtra};
+            for(auto band:bands)if(!fill(band))return false;
         }
         building=page;strips=0;
         return true;
     }
-    // Map NPCs/objects are submitted as GP0 textured sprites; the 240-line
-    // drawing area clips the ones above/below the window. Mirror those pixels
-    // into the tall strips using the guest VRAM texture and the same 15-bit
-    // semi-transparency rules as paint().
-    static uint16_t tallTexel(const uint16_t* tex,U u,U v,U page,U clut){
-        U format=(page>>7)&3;
-        U x=(page&15)*64,y=((page&16)*16+(v&255))&511;
-        u&=255;
-        if(format>=2)return tex[y*1024+((x+u)&1023)];
-        U bits=format?8:4;
-        U word=tex[y*1024+((x+u*bits/16)&1023)];
-        U idx=(word>>((u*bits)&15))&((1u<<bits)-1);
-        return tex[((clut&32767)*16+idx)&0x7ffff];
-    }
-    void tallSprite(const Machine& m,const U* p){
-        if(height<=240||width!=320)return;
-        U op=p[0]>>24;
-        if(!(op&4)||op<0x60||op>=0x80)return;
-        U packet[4]={p[0],p[1],p[2],p[3]};
-        if(op>=0x68&&op<0x80){
-            U size=(op&24)==8?1:(op&24)==16?8:16;
-            packet[3]=size*0x10001;op&=~24u;
-        }
-        const I x=Machine::pos(packet[1])+Machine::pos(m.env[5]),y=Machine::pos(packet[1]>>16)+Machine::pos(m.env[5]>>11);
-        const I w=I(packet[3]&1023),h=I((packet[3]>>16)&511);
-        if(w<=0||h<=0)return;
-        const int topExtra=(height-240)/2;
-        const int pageTop=(m.env[3]>>10);
-        const int page=pageTop/240;
-        auto& tall=tallFrames[page];
-        if(tall.size()!=size_t(320)*height)return;
-        const int mode=(m.env[1]>>5)&3;
-        for(I j=0;j<h;j++){
-            const I ty=topExtra+(y+j)-pageTop;
-            if(ty<mapTop[page]||ty>=mapBottom[page])continue;
-            for(I i=0;i<w;i++){
-                const I tx=x+i;
-                if(tx<0||tx>=320)continue;
-                uint16_t pixel=tallTexel(m.vram,(packet[2]&255)+i,((packet[2]>>8)&255)+j,m.env[1],packet[2]>>16);
-                if(!pixel)continue;
-                if(!(op&1)){
-                    U out=pixel&0x8000;
-                    for(U k=0;k<3;k++){
-                        U c=((pixel>>(5*k))&31)*((packet[0]>>(8*k))&255)/128;
-                        out|=(c>31?31:c)<<(5*k);
-                    }
-                    pixel=uint16_t(out);
-                }
-                uint16_t& dst=tall[size_t(ty)*320+tx];
-                if((op&2)&&(pixel&0x8000)){
-                    U out=pixel&0x8000;
-                    for(U k=0;k<15;k+=5){
-                        U b=(dst>>k)&31,f=(pixel>>k)&31;
-                        U c=mode==0?(b/2+f/2):mode==1?b+f:mode==2?(b>f?b-f:0):b+f/4;
-                        out|=(c>31?31:c)<<k;
-                    }
-                    dst=uint16_t(out);
-                }else dst=pixel;
-            }
+    // The field submits heads, bodies, shadows and foreground objects as
+    // textured polygons (GP0 2C..2F), even wholly outside the drawing area.
+    // Replay them and textured rectangles in submission order with the same
+    // rasterizer and guest textures. Only the mirror's clip and offset move.
+    void drawBands(const Machine& m,int page){
+        auto& target=*canvas;
+        const int left=std::max(leftEdge[page],int(m.env[3]&1023));
+        const int right=std::min(rightEdge[page]-1,int(m.env[4]&1023));
+        if(left>right)return;
+        for(auto band:bands){
+            if(band.begin>=band.end)continue;
+            target.env[1]=m.env[1];
+            target.env[3]=band.x+left;
+            target.env[4]=((band.end-band.begin-1)<<10)|(band.x+right);
+            target.env[5]=((Machine::pos(m.env[5])+band.x)&2047)|
+                (((Machine::pos(m.env[5]>>11)-page*240-band.begin)&2047)<<11);
+            for(U i=0;i<m.needed;i++)target.gp0(m.packet[i]);
         }
     }
     void observe(const Machine& m){
@@ -229,7 +162,6 @@ struct MapView {
         int page=top/240;
         ready[page]=false;
         if(page!=building)return;
-        if(height>240&&width==320&&(op&4))tallSprite(m,p);
         // The final four solid black rectangles mask the TV overscan area.
         // Omit only these exact masks in the mirror. Keep guest VRAM intact.
         if(p[0]==0x60010101 && p[2]==0x000f0140 &&
@@ -239,6 +171,14 @@ struct MapView {
             if(strips!=38&&strips!=57)return;
             for(int y=0;y<240;++y)
                 std::memcpy(frames[page]+y*width,canvas->vram+y*1024,2*width);
+            if(height>240){
+                auto& tall=tallFrames[page];
+                tall.assign(size_t(320)*height,0);
+                const int first=leftEdge[page],last=rightEdge[page];
+                for(auto band:bands)for(int y=band.begin;y<band.end;y++)
+                    std::memcpy(tall.data()+((height-240)/2+y)*320+first,
+                                canvas->vram+(y-band.begin)*1024+band.x+first,2*(last-first));
+            }
             ready[page]=true;
             return;
         }
@@ -273,6 +213,7 @@ struct MapView {
                 v=(v&0xffff0000)|uint16_t(i%2?-160-margin:width-160-margin);
             target.gp0(v);
         }
+        if(height>240 && bottom==239 && (op&4) && (op<0x40||op>=0x60))drawBands(m,page);
         textureSource=nullptr;
         if(target.fault||target.used)building=-1;
     }

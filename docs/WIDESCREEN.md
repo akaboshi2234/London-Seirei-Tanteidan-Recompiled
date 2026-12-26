@@ -8,7 +8,7 @@ Select **Modern** in Settings for automatic widescreen. To choose a fixed ratio,
 | 16:10 | 384 × 240 |
 | 16:9 | 427 × 240 |
 | 21:9 | 560 × 240 |
-| Adaptive | 320–560 columns at 240 lines, rounded to the nearest column |
+| Adaptive | 320–560 × 240 in landscape, 320 × 240–800 in portrait |
 
 The renderer draws extra scenery on supported maps and scales both axes equally. Fractional nearest-neighbour scaling fits the viewport. Choose Adaptive to follow the window within the supported range. Legacy stretch settings are ignored.
 
@@ -22,7 +22,9 @@ Before displaying a wide frame, the renderer compares the central 289 × 210 reg
 
 For widths above 320 the output stays the same size even when reconstruction is unavailable, e.g. during a page change or save restore. The renderer returns 1 for verified scenery and 2 for an intact 320 × 240 frame centered in the same output. Missing columns get a muted gradient sampled from the current picture. This is decorative fill only. It cannot show additional objects or remove black bands encoded in fixed artwork. No previous scene is reused. The player can select Original 4:3 to bypass the mirror and fill.
 
-The game still controls collisions, events, AI and sprite submission. A sprite culled before submission may appear late. Only background blocks are loaded beyond the original map cache.
+In portrait, the camera stays fixed. The two extra bands above and below the original 240 lines occupy unused columns of the mirror while it renders. The game submits field characters in pieces as textured polygons (GP0 `2C`–`2F`), including their shadows, even when the whole character is off screen. The mirror replays those polygons and textured rectangles in draw order with the same texture pages, palettes and blending. The original clipping and overscan checks still apply to the center. Outside the map, the view fades to a sampled color.
+
+The game still controls collisions, events, AI and sprite submission. A sprite culled before submission may appear late. Only background blocks are loaded beyond the original map cache. Full-screen fades and untextured overlays can still stop at the original top and bottom edges.
 
 ## Observed behavior in Windows tests
 
