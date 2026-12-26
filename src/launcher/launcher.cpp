@@ -1818,15 +1818,18 @@ struct App {
             if(dest.y+dest.h<safe.y+safe.h-.5f){row(195,224,1.f,br,bg,bb);row(195,224,.5f,br2,bg2,bb2);quad(dest.y+dest.h,safe.y+safe.h,br,bg,bb,br2,bg2,bb2);}
         }
         scanlines(dest,dest.h/height);
+        bool drawTouch=false;
 #ifdef __ANDROID__
+        gameScreen=true;
         touchAspect=std::clamp(float(safe.w)/std::max(1,safe.h),0.3f,3.f);
-        touchDraw(safe.x,safe.y,w,h);
+        drawTouch=touchVisible();
 #endif
         bool hasSubtitle=output[0]!=0;
-        if(rate!=1 || hasSubtitle || SDL_GetTicks()<notifyUntil){
+        if(drawTouch || rate!=1 || hasSubtitle || SDL_GetTicks()<notifyUntil){
             ImGui_ImplSDLRenderer3_NewFrame();ImGui_ImplSDL3_NewFrame();NewFrame();
             auto dim=GetIO().DisplaySize;
             auto area=safeArea(int(dim.x),int(dim.y));
+            if(drawTouch)touchDraw(area.x,area.y,area.w,area.h);
             if(rate!=1){
                 SetNextWindowPos({area.x+12.f,area.y+12.f});
                 Begin("##speed",nullptr,ImGuiWindowFlags_NoInputs|ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoSavedSettings);
